@@ -57,8 +57,13 @@ Available decor kinds: `crate`, `barrel`, `tyre`, `anvil`, `lantern`, `tree`,
 `crystal` (solid, mostly shootable) and `flowers`, `grass`, `rug` (flat).
 
 Rooms with no `href` need a `locked` label — their target is chained shut and
-shooting it just rattles the chains. That's how "The Workshop" and
-"The Greenhouse" are parked until there's something behind them.
+shooting it just rattles the chains. That's how "The Workshop" is parked
+until there's something behind it.
+
+A room can hold several targets instead of one: give it a `targets` list
+(`id`, `label`, `blurb`, `href`, optional `logo` image, `accent`, and
+`dx`/`dy` tile offsets from the room centre). "Friends & Allies" uses this -
+each friend's logo replaces the bullseye and opens their site.
 
 ## Adding a feature (modules)
 

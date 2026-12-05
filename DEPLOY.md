@@ -29,6 +29,9 @@ Run the ssh command above, or upload, next to each other at the web root:
 index.html        the tank page
 classic.html      plain card list
 sitemap.xml       sitemap
+logo.png, favicon.ico, favicon-32.png, apple-touch-icon.png   the L logo
+friends/          friends page + their logos
+baby-names/       Name Nursery (page + backend, see below)
 garrison/         the whole directory, folders intact
 bg.jpg            only used by classic.html; already there
 ```

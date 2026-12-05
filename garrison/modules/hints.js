@@ -37,7 +37,7 @@ export default {
     g.textBaseline = 'middle';
     g.font = '11px "VT323", "Pixelify Sans", ui-monospace, monospace';
     const msg = best.locked ? best.locked : (best.blurb || 'SHOOT TO ENTER');
-    const sub = best.locked ? 'sealed for now' : 'shoot the target to enter';
+    const sub = best.locked ? 'sealed for now' : best.external ? 'shoot it to visit' : 'shoot the target to enter';
 
     const y = best.y + 46;
     g.font = '16px "VT323", "Pixelify Sans", ui-monospace, monospace';

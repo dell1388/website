@@ -1,4 +1,4 @@
-import { TILE } from './world.js';
+import { TILE, targetSpots } from './world.js';
 import { makeRng } from '../core/rng.js';
 
 const BLOCKING = {
@@ -31,8 +31,7 @@ export function buildProps(world) {
         }
       }
       if (!open) { continue; }
-      const dcx = Math.abs(tx - (r.x + r.w / 2)), dcy = Math.abs(ty - (r.y + r.h / 2));
-      if (dcx < 3.5 && dcy < 3.5) { continue; }
+      if (targetSpots(r).some((s) => Math.abs(tx - s.tx) < 3.5 && Math.abs(ty - s.ty) < 3.5)) { continue; }
       const x = (tx + 0.5) * TILE, y = (ty + 0.5) * TILE;
       if (props.some((p) => Math.hypot(p.x - x, p.y - y) < TILE * 1.4)) { continue; }
       const kind = rng.pick(kinds);

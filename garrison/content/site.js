@@ -95,16 +95,25 @@ export const ROOMS = [
     decor: ['crate', 'anvil', 'lantern'],
   },
   {
-    id: 'greenhouse',
-    name: 'The Greenhouse',
-    blurb: 'Sunlight, soil and absolutely no tanks allowed.',
+    id: 'friends',
+    name: 'Friends & Allies',
+    blurb: 'Sites I keep coming back to.',
     x: 34, y: 3, w: 16, h: 12,
     floor: 'grass',
-    accent: '#5aa05a',
-    href: null,
-    locked: 'SEASONAL',
+    accent: '#e8b44a',
+    href: '/friends/',
     corridor: { order: 'v' },
-    decor: ['flowers', 'tree', 'grass', 'crystal'],
+    decor: ['flowers', 'grass', 'lantern'],
+    // Several targets instead of one: each shows the friend's logo and
+    // opens their site. dx/dy are tile offsets from the room centre.
+    targets: [
+      { id: 'ryan', label: 'Ryan Moffitt', blurb: 'sintfoap.xyz', href: 'https://sintfoap.xyz',
+        logo: '/friends/ryan-moffitt.svg', accent: '#d6ae5e', dx: -5, dy: 0.5 },
+      { id: 'josh', label: 'Josh Hammer', blurb: 'joshammer.com', href: 'https://joshammer.com',
+        logo: '/friends/josh-hammer.png', accent: '#40e0d0', dx: 0, dy: -0.5 },
+      { id: 'rhys', label: 'Rhys Fuller', blurb: 'rhysfuller.com', href: 'https://rhysfuller.com',
+        logo: '/friends/rhys-fuller.png', accent: '#46beff', dx: 5, dy: 0.5 },
+    ],
   },
   {
     id: 'archive',

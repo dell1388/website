@@ -110,6 +110,19 @@ export function drawTank(g, t, time) {
 }
 
 /* ---------------------------------------------------------------- target */
+const logos = new Map();
+
+/** Logo images load once and draw once ready; until then a dark disc stands in. */
+function logoImage(src) {
+  let im = logos.get(src);
+  if (!im) {
+    im = new Image();
+    im.src = src;
+    logos.set(src, im);
+  }
+  return im.complete && im.naturalWidth ? im : null;
+}
+
 export function drawTarget(g, t, time) {
   const bob = Math.sin(time * 2 + t.bob) * 2.2;
   const sx = t.shake > 0 ? (Math.random() * 2 - 1) * t.shake * 4 : 0;
@@ -148,6 +161,35 @@ export function drawTarget(g, t, time) {
     g.fillStyle = P.gold;
     g.beginPath(); g.arc(0, 0, 7, 0, TAU); g.fill();
     g.fillStyle = P.ink; g.fillRect(-2, -1, 4, 6);
+  } else if (t.logo) {
+    // friend's logo as a round medallion, accent rim
+    const hurt = 1 - t.hp / t.maxHp;
+    g.fillStyle = P.ink;
+    g.beginPath(); g.arc(0, 0, 29, 0, TAU); g.fill();
+    g.save();
+    g.beginPath(); g.arc(0, 0, 25, 0, TAU); g.clip();
+    const im = logoImage(t.logo);
+    if (im) { g.drawImage(im, -25, -25, 50, 50); } else { g.fillStyle = '#111'; g.fill(); }
+    if (hurt > 0) {
+      g.strokeStyle = 'rgba(255,255,255,0.7)'; g.lineWidth = 2;
+      const n = Math.round(hurt * 3) + 1;
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * TAU + t.bob;
+        g.beginPath();
+        g.moveTo(Math.cos(a) * 4, Math.sin(a) * 4);
+        g.lineTo(Math.cos(a + 0.4) * 24, Math.sin(a + 0.4) * 24);
+        g.stroke();
+      }
+    }
+    g.restore();
+    g.strokeStyle = t.accent; g.lineWidth = 3;
+    g.beginPath(); g.arc(0, 0, 26.5, 0, TAU); g.stroke();
+    if (t.visited) {
+      g.fillStyle = P.green;
+      g.beginPath(); g.arc(20, -20, 8, 0, TAU); g.fill();
+      g.strokeStyle = P.cream; g.lineWidth = 2.4; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(16.5, -20); g.lineTo(19, -17); g.lineTo(23.5, -23.5); g.stroke();
+    }
   } else {
     const hurt = 1 - t.hp / t.maxHp;
     const rings = [

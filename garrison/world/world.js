@@ -103,6 +103,12 @@ export function buildWorld() {
   return world;
 }
 
+/** Where a room's target(s) stand, in tile coords (room centre + offsets). */
+export function targetSpots(r) {
+  const cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+  return (r.targets || [{}]).map((t) => ({ tx: cx + (t.dx || 0), ty: cy + (t.dy || 0) }));
+}
+
 /** Non-blocking scatter: flowers, tufts, pebbles, rugs. Purely visual. */
 function buildDecor(world) {
   const out = [];
@@ -116,8 +122,7 @@ function buildDecor(world) {
       const ty = r.y + rng.int(0, r.h - 1);
       if (world.isWall(tx, ty)) { continue; }
       // keep the middle of the room clear for the target + driving room
-      const dcx = Math.abs(tx - (r.x + r.w / 2)), dcy = Math.abs(ty - (r.y + r.h / 2));
-      if (dcx < 2.5 && dcy < 2.5) { continue; }
+      if (targetSpots(r).some((s) => Math.abs(tx - s.tx) < 2.5 && Math.abs(ty - s.ty) < 2.5)) { continue; }
       let kind = 'pebble';
       const roll = rng();
       if (kinds.includes('flowers') && roll < 0.42) { kind = 'flower'; }

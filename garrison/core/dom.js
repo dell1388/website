@@ -28,6 +28,7 @@ const LINKS = [
   ['/vehicle-spotter/', 'Vehicle Spotter'],
   ['/russian-vocab/', 'Транссиб'],
   ['/baby-names/', 'Name Nursery'],
+  ['/friends/', 'Friends'],
   ['/classic.html', 'Field Notes'],
 ];
 
