@@ -32,8 +32,13 @@ jobs:
         if: steps.cfg.outputs.ok == 'true'
         run: |
           mkdir -p ~/.ssh && chmod 700 ~/.ssh
-          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_deploy
+          # Keys pasted from Windows carry \r and stray spaces, which ssh rejects.
+          printf '%s\n' "$SSH_KEY" | tr -d '\r' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//;/^$/d' > ~/.ssh/id_deploy
           chmod 600 ~/.ssh/id_deploy
+          ssh-keygen -y -f ~/.ssh/id_deploy > /dev/null || {
+            echo "::error::SSH_KEY secret is not a valid private key (first line: $(head -c 40 ~/.ssh/id_deploy | head -1 | tr -cd 'A-Z -'))"
+            exit 1
+          }
           if [ -n "$SSH_KNOWN_HOSTS" ]; then
             printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
           else
