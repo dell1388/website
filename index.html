@@ -5,6 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
   <meta name="description" content="A tank you drive with WASD. Shoot the target in each room to open a page." />
   <meta name="theme-color" content="#8a5a2e" />
+  <script>
+    // Old domain: send visitors to the same page on benpewitt.com.
+    if (location.hostname === 'igry.mooo.com') {
+      location.replace('https://benpewitt.com' + location.pathname + location.search + location.hash);
+    }
+  </script>
   <title>Garrison · drive, aim, breach</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
