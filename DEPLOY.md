@@ -1,4 +1,4 @@
-# Deploying to igry.mooo.com
+# Deploying to benpewitt.com
 
 ## Automatic (GitHub Actions)
 
@@ -47,15 +47,15 @@ have overwritten Aetherfall's client and broken the wizard game.
 ## Checking a deploy
 
 ```
-curl -sI http://igry.mooo.com/garrison/main.js             # 200
-curl -sI http://igry.mooo.com/garrison/render/renderer.js  # 200
-curl -s  http://igry.mooo.com/js/main.js | head -3         # still Aetherfall's client
+curl -sI https://benpewitt.com/garrison/main.js             # 200
+curl -sI https://benpewitt.com/garrison/render/renderer.js  # 200
+curl -s  https://benpewitt.com/js/main.js | head -3         # still Aetherfall's client
 ```
 
 In the browser console the page announces itself:
 
 ```
-[garrison] <version> loaded from http://igry.mooo.com/garrison/main.js?v=N
+[garrison] <version> loaded from https://benpewitt.com/garrison/main.js?v=N
 ```
 
 No banner means the wrong script answered, and the on-screen failsafe panel

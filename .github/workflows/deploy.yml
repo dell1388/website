@@ -52,7 +52,7 @@ jobs:
         if: steps.cfg.outputs.ok == 'true'
         run: |
           for p in / /garrison/main.js /garrison/content/site.js; do
-            code=$(curl -s -o /dev/null -w '%{http_code}' "http://igry.mooo.com$p")
+            code=$(curl -s -o /dev/null -w '%{http_code}' -L "http://benpewitt.com$p")
             echo "$p -> $code"
             [ "$code" = 200 ] || exit 1
           done
