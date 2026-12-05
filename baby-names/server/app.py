@@ -445,6 +445,11 @@ class Limiter:
         self.hits = {}
         self.lock = threading.Lock()
 
+    def count(self, key):
+        now = time.time()
+        with self.lock:
+            return sum(1 for t in self.hits.get(key, []) if now - t < self.window)
+
     def hit(self, ip):
         now = time.time()
         with self.lock:
@@ -461,7 +466,8 @@ class Limiter:
 
 VOTES = Limiter(40, 60)
 ADDS = Limiter(15, 3600)
-LOGINS = Limiter(10, 900)
+LOGINS = Limiter(10, 900)      # attempts per IP
+FAILS = Limiter(30, 3600)      # failed attempts per username, from anywhere
 
 
 def make_handler(store, git, cfg):
@@ -549,9 +555,16 @@ def make_handler(store, git, cfg):
                 b = self.body()
                 if not LOGINS.hit(ip):
                     raise ApiError(429, 'Too many tries - wait 15 minutes.')
-                u = str(b.get('user') or '').lower()
-                if not check_password(cfg, u, str(b.get('password') or '')):
-                    raise ApiError(401, 'Wrong name or password.')
+                u = str(b.get('user') or '').strip().lower()[:40]
+                pw = str(b.get('password') or '')[:200]
+                # Same message, same work and same limits whether or not the
+                # username exists, so the form can't be used to find accounts.
+                if FAILS.count(u) >= FAILS.n:
+                    raise ApiError(429, 'Too many tries - try again in an hour.')
+                if not check_password(cfg, u, pw):
+                    FAILS.hit(u)
+                    log('failed login for %r from %s' % (u, ip))
+                    raise ApiError(401, 'Wrong username or password.')
                 exp = int(time.time()) + SESSION_DAYS * 86400
                 cookie = ('bn_session=%s; Path=/baby-names/; Max-Age=%d; HttpOnly; Secure; SameSite=Strict'
                           % (sign(u, exp), SESSION_DAYS * 86400))
@@ -657,8 +670,8 @@ def main():
         except FileNotFoundError:
             cfg = {'users': {}}
         pw = os.environ.get('BABY_NAMES_PASSWORD') or getpass.getpass('New password for %s: ' % user)
-        if len(pw) < 6:
-            sys.exit('Use at least 6 characters.')
+        if len(pw) < 10:
+            sys.exit('Use at least 10 characters - this login is open to the internet.')
         cfg.setdefault('users', {})[user] = hash_password(pw)
         cfg.setdefault('secret', secrets.token_hex(32))
         save_config(cfg)

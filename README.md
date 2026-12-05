@@ -109,7 +109,10 @@ A baby-name picker with a public side and a private one.
 
 - **Public**: head-to-head voting (two names, tap the better one) feeding an
   Elo leaderboard, plus an "add a name" form. New names go into voting at once.
-- **Private** (Ben / Sarah logins): each person has a girl and a boy ranker.
+- **Private** (typed username `ben` or `sarah` + password, 10+ characters):
+  each person has a girl and a boy ranker. Login errors never say whether a
+  username exists; 10 tries per IP per 15 min and 30 failures per username
+  per hour (from anywhere) before it locks for a while.
   A name is placed by binary insertion through head-to-head picks; with 8+
   names sorted, the first pick is against the bottom-quartile mark, and
   losing it drops the name into an unsorted bottom bin with no more questions.

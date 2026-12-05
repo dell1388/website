@@ -346,7 +346,8 @@ async function viewAdd() {
 async function viewLogin() {
   keyHandler = null;
   const msg = h('p', { class: 'note' }, ' ');
-  const user = h('select', { name: 'user' }, h('option', { value: 'ben' }, 'Ben'), h('option', { value: 'sarah' }, 'Sarah'));
+  const user = h('input', { type: 'text', name: 'username', autocomplete: 'username', autocapitalize: 'none',
+    spellcheck: 'false', maxlength: '40', required: true });
   const pass = h('input', { type: 'password', name: 'password', autocomplete: 'current-password', required: true });
   const last = store('bn.user');
   if (last) { user.value = last; }
@@ -355,7 +356,7 @@ async function viewLogin() {
     msg.className = 'note';
     msg.textContent = 'Checking…';
     try {
-      const r = await api('/login', { user: user.value, password: pass.value });
+      const r = await api('/login', { user: user.value.trim().toLowerCase(), password: pass.value });
       me = r.user;
       store('bn.user', me);
       priv = null;
@@ -366,13 +367,13 @@ async function viewLogin() {
       pass.select();
     }
   } },
-  h('label', { class: 'f' }, 'Who', user),
+  h('label', { class: 'f' }, 'Username', user),
   h('label', { class: 'f' }, 'Password', pass),
   h('div', {}, h('button', { class: 'btn', type: 'submit' }, 'Log in')),
   msg);
   setView(panel('Family log in', h('p', { class: 'note', style: 'margin-bottom:12px' },
-    'For Ben and Sarah: private rankings and the dashboard.'), form));
-  pass.focus();
+    'Family only.'), form));
+  (last ? pass : user).focus();
 }
 
 // ---------------------------------------------------------------- private: ranker
