@@ -27,6 +27,7 @@ const LINKS = [
   ['/wizardgame/', 'Aetherfall'],
   ['/vehicle-spotter/', 'Vehicle Spotter'],
   ['/russian-vocab/', 'Транссиб'],
+  ['/baby-names/', 'Name Nursery'],
   ['/classic.html', 'Field Notes'],
 ];
 

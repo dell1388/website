@@ -1,0 +1,18 @@
+[Unit]
+Description=Name Nursery API (benpewitt.com/baby-names)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=babynames
+Group=babynames
+ExecStart=/usr/bin/python3 /var/www/html/baby-names/server/app.py serve
+# app.py exits after a deploy changes it; this brings it straight back.
+Restart=always
+RestartSec=2
+NoNewPrivileges=true
+ProtectSystem=full
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

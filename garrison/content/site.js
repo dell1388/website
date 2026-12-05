@@ -72,6 +72,17 @@ export const ROOMS = [
     decor: ['crate', 'lantern', 'tree'],
   },
   {
+    id: 'nursery',
+    name: 'Name Nursery',
+    blurb: 'Two baby names. Tap the one you like more.',
+    x: 9, y: 24, w: 16, h: 11,
+    floor: 'tile',
+    accent: '#d98bb0',
+    href: '/baby-names/',
+    corridor: { order: 'h' },
+    decor: ['flowers', 'rug', 'lantern'],
+  },
+  {
     id: 'workshop',
     name: 'The Workshop',
     blurb: 'Where the next thing gets built. Empty for now.',

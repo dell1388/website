@@ -60,3 +60,22 @@ In the browser console the page announces itself:
 
 No banner means the wrong script answered, and the on-screen failsafe panel
 will say which file is missing.
+
+## Name Nursery backend (one-time)
+
+`/baby-names/` needs its API running. As root on the server, after a deploy
+has put `baby-names/` in place:
+
+```
+bash /var/www/html/baby-names/server/setup.sh
+```
+
+First run prints a deploy key: add it to
+https://github.com/dell1388/baby-names/settings/keys/new with **Allow write
+access**, then run the script again. It asks for Ben's and Sarah's passwords
+(change one later with `sudo -u babynames python3
+/var/www/html/baby-names/server/app.py set-password ben`), installs the
+`baby-names` service and copies the nginx snippet. Add
+`include snippets/baby-names.conf;` to the benpewitt.com `server { }` block
+if it says so. Logs: `journalctl -u baby-names`.
+

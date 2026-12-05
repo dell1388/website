@@ -102,3 +102,36 @@ If the game script fails to load or throws on startup, a fallback panel with
 those plain links takes over the page - the front page never becomes a dead
 end. Saved state (visited rooms, mute, stats) goes through `garrison/core/storage.js`,
 which falls back to memory where `localStorage` is blocked.
+
+## Name Nursery (`/baby-names/`)
+
+A baby-name picker with a public side and a private one.
+
+- **Public**: head-to-head voting (two names, tap the better one) feeding an
+  Elo leaderboard, plus an "add a name" form. New names go into voting at once.
+- **Private** (Ben / Sarah logins): each person has a girl and a boy ranker.
+  A name is placed by binary insertion through head-to-head picks; with 8+
+  names sorted, the first pick is against the bottom-quartile mark, and
+  losing it drops the name into an unsorted bottom bin with no more questions.
+  Unisex names are in both lists. Plus a review pool for public suggestions
+  and a combined dashboard (agreement, overlap, splits, Ben-vs-Sarah scatter).
+
+```
+baby-names/
+  index.html, app.js, style.css   the page (static, served by nginx)
+  server/app.py                   the API - Python stdlib only
+  server/setup.sh                 one-time server setup (user, deploy key, service, nginx)
+  server/baby-names.service       systemd unit
+  server/nginx.conf               proxy /baby-names/api/ -> 127.0.0.1:8787
+```
+
+The data does **not** live in this public repo. The server keeps a checkout
+of the private `dell1388/baby-names` repo: `names.json` (the list, which is
+public), `rankings.json` (Ben's and Sarah's orderings, private) and
+`public.json` (public Elo). Every change is written at once and committed +
+pushed every 5 minutes; hand edits made on GitHub are merged in on the next
+sync. The first run converts the old inline `ranks` in `names.json` into
+`rankings.json`.
+
+A deploy that changes `server/app.py` makes it save, push and exit; systemd
+restarts it on the new code.

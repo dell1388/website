@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="Help pick a baby name: two names, tap the one you like more." />
+  <meta name="theme-color" content="#8a5a2e" />
+  <script>
+    if (location.hostname === 'igry.mooo.com') {
+      location.replace('https://benpewitt.com' + location.pathname + location.search + location.hash);
+    }
+  </script>
+  <title>Name Nursery · Garrison</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&family=Pixelify+Sans&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css?v=1" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' fill='%238a5a2e'/><rect x='4' y='3' width='8' height='8' fill='%23f6e3bd'/><rect x='6' y='6' width='1' height='1' fill='%233b2a1b'/><rect x='9' y='6' width='1' height='1' fill='%233b2a1b'/><rect x='3' y='11' width='10' height='3' fill='%23e8b44a'/></svg>" />
+</head>
+<body>
+  <div class="wrap">
+    <header class="sign">
+      <div class="title-row">
+        <h1><a href="#vote">NAME NURSERY</a></h1>
+        <a class="back" href="/">↰ BACK TO THE TANK</a>
+      </div>
+      <nav id="nav" aria-label="Sections"></nav>
+    </header>
+    <main id="view" aria-live="polite">
+      <section class="panel"><p class="muted">Loading names…</p></section>
+    </main>
+    <p class="foot" id="foot"></p>
+  </div>
+  <noscript>
+    <section class="panel" style="max-width:960px;margin:18px auto">
+      <p>The name picker needs JavaScript.</p>
+    </section>
+  </noscript>
+  <script type="module" src="app.js?v=1"></script>
+</body>
+</html>
