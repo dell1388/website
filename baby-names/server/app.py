@@ -301,27 +301,35 @@ class Store:
                 'public': self.public_view(),
             }
 
-    def place(self, user, gender, name, position, expect, comparisons):
+    def place(self, user, gender, name, position, after, comparisons):
+        """Insert a name into one of the user's lists.
+
+        `after` is the name it was judged to come right after (None = top),
+        so the insert stays correct even if the list changed in another tab
+        since the page loaded. Placing an already-placed name is a no-op.
+        """
         if gender not in GENDERS:
             raise ApiError(400, 'bad list')
         with self.lock:
             lst = self.rankings[user][gender]
-            if expect != [len(lst['sorted']), len(lst['bottom'])]:
-                raise ApiError(409, 'Your list changed in another tab - reloading.')
             n = self.find(name)
             if not n or n['status'] != 'family' or not covers(n['gender'], gender):
                 raise ApiError(400, 'That name is not in this list.')
             if n['name'] in lst['sorted'] or n['name'] in lst['bottom']:
-                raise ApiError(409, 'Already placed - reloading.')
+                return {'ok': True, 'already': True, 'list': lst}
             if position == 'bottom':
                 lst['bottom'].append(n['name'])
             else:
-                try:
-                    pos = int(position)
-                except (TypeError, ValueError):
-                    raise ApiError(400, 'bad position')
-                if not 0 <= pos <= len(lst['sorted']):
-                    raise ApiError(400, 'bad position')
+                if after is not None and after in lst['sorted']:
+                    pos = lst['sorted'].index(after) + 1
+                elif after is None:
+                    pos = 0
+                else:
+                    try:
+                        pos = int(position)
+                    except (TypeError, ValueError):
+                        raise ApiError(400, 'bad position')
+                    pos = max(0, min(pos, len(lst['sorted'])))
                 lst['sorted'].insert(pos, n['name'])
             try:
                 comparisons = max(0, min(int(comparisons or 0), 50))
@@ -329,7 +337,7 @@ class Store:
                 comparisons = 0
             self.rankings[user]['stats']['comparisons'] += comparisons
             self.save()
-            return {'ok': True}
+            return {'ok': True, 'list': lst}
 
     def rerank(self, user, gender, name):
         if gender not in GENDERS:
@@ -653,7 +661,7 @@ def make_handler(store, git, cfg):
             b = self.body()
             if path == '/private/place':
                 return self.send(200, store.place(u, b.get('gender'), b.get('name'), b.get('position'),
-                                                  b.get('expect'), b.get('comparisons')))
+                                                  b.get('after'), b.get('comparisons')))
             if path == '/private/rerank':
                 return self.send(200, store.rerank(u, b.get('gender'), b.get('name')))
             if path == '/private/add':

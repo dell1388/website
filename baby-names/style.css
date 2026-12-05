@@ -97,7 +97,7 @@ nav a, .btn {
   box-shadow: 0 4px 0 rgba(37, 23, 11, 0.5);
 }
 
-nav a.on { background: var(--gold); }
+nav a.on, .btn.on { background: var(--gold); }
 nav a.private { border-style: dashed; }
 .btn:hover, nav a:hover { filter: brightness(1.06); }
 .btn:active, nav a:active { transform: translateY(2px); box-shadow: 0 2px 0 rgba(37, 23, 11, 0.5); }

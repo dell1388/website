@@ -219,11 +219,11 @@ function nextPair(pool) {
   return null;
 }
 
-function card(n, onPick, key) {
+function card(n, onPick, key, badge) {
   return h('button', { type: 'button', class: 'pick', onclick: onPick },
     h('span', { class: 'nm' }, n.name),
     h('span', { class: 'meta' }, metaLine(n) || ' '),
-    h('span', { class: 'row' }, n.new ? h('span', { class: 'tag new' }, 'NEW') : null, genderTag(n.gender)),
+    h('span', { class: 'row' }, badge || (n.new ? h('span', { class: 'tag new' }, 'NEW') : null), genderTag(n.gender)),
     key ? h('kbd', {}, key) : null);
 }
 
@@ -239,6 +239,7 @@ async function viewVote() {
     }
     const [a, b] = nextPair(pool);
     const vote = async (win, lose) => {
+      if (!settled()) { return; }
       // Optimistic: same Elo as the server, so the next pair is drawn from fresh ratings.
       const exp = 1 / (1 + 10 ** ((lose.r - win.r) / 400));
       const d = ELO_K * (1 - exp);
@@ -263,6 +264,7 @@ async function viewVote() {
       if (e.key === 'ArrowLeft' || e.key === '1') { vote(a, b); }
       if (e.key === 'ArrowRight' || e.key === '2') { vote(b, a); }
     };
+    shown();
   };
   setView(panel(null,
     h('div', { class: 'row spread' },
@@ -275,8 +277,16 @@ async function viewVote() {
 
 let keyHandler = null;
 document.addEventListener('keydown', (e) => {
+  if (e.repeat) { return; }   // a held key must not answer a run of questions
   if (keyHandler && !e.metaKey && !e.ctrlKey && !e.altKey) { keyHandler(e); }
 });
+
+// A fast double-click/tap would answer the next question before it was read.
+// Picks are ignored for a moment after a new pair appears.
+const SETTLE_MS = 350;
+let shownAt = 0;
+function settled() { return performance.now() - shownAt >= SETTLE_MS; }
+function shown() { shownAt = performance.now(); }
 
 // ---------------------------------------------------------------- public: leaderboard
 
@@ -383,18 +393,50 @@ async function viewLogin() {
  * first pick is against the bottom-quartile mark: losing it sends the
  * name to the unsorted bottom bin with no further questions.
  */
+// Variety mode: instead of always the exact middle (which shows the same few
+// names for every new name), compare against whichever name in the middle part
+// of the range was shown least recently. Still correct, a pick or two slower.
+let variety = false;
+try { variety = localStorage.getItem('bn-variety') === '1'; } catch (e) { /* storage blocked */ }
+const lastShown = new Map();   // name -> tick it was last compared against
+let tick = 0;
+
+function freshest(S, from, to) {   // inclusive range of indexes into S
+  let best = [];
+  let bestAt = Infinity;
+  for (let i = from; i <= to; i++) {
+    const at = lastShown.get(S[i]) ?? -1;
+    if (at < bestAt) { bestAt = at; best = [i]; } else if (at === bestAt) { best.push(i); }
+  }
+  return best[Math.floor(Math.random() * best.length)];
+}
+
+function pickPivot(S, lo, hi) {
+  const mid = (lo + hi) >> 1;
+  const n = hi - lo;
+  if (!variety || n < 3) { return mid; }
+  const q = Math.floor(n / 4);
+  return freshest(S, lo + q, hi - 1 - q);
+}
+
+function pickCut(S, cut) {
+  if (!variety) { return cut; }
+  const w = Math.max(2, Math.round(S.length * 0.1));   // "about" the bottom quartile
+  return freshest(S, Math.max(1, cut - w), Math.min(S.length - 1, cut + w));
+}
+
 function startInsertion(name, L) {
   const S = L.sorted;
   const N = S.length + L.bottom.length;
   if (S.length === 0) { return { name, done: 0, comps: 0, hist: [] }; }
   if (S.length >= CUTOFF_MIN) {
-    const cut = Math.min(S.length - 1, Math.ceil(0.75 * (N + 1)) - 1);
+    const cut = pickCut(S, Math.min(S.length - 1, Math.ceil(0.75 * (N + 1)) - 1));
     return { name, phase: 'cut', cut, lo: 0, hi: cut, pivot: cut, comps: 0, hist: [] };
   }
-  return { name, phase: 'bin', lo: 0, hi: S.length, pivot: S.length >> 1, comps: 0, hist: [] };
+  return { name, phase: 'bin', lo: 0, hi: S.length, pivot: pickPivot(S, 0, S.length), comps: 0, hist: [] };
 }
 
-function answer(st, wins) {
+function answer(st, wins, S) {
   const next = { ...st, sides: undefined, comps: st.comps + 1, hist: [...st.hist, st] };
   if (st.phase === 'cut') {
     if (!wins) { return { ...next, done: 'bottom' }; }
@@ -407,7 +449,7 @@ function answer(st, wins) {
     next.lo = st.pivot + 1;
   }
   if (next.lo >= next.hi) { return { ...next, done: next.lo }; }
-  next.pivot = (next.lo + next.hi) >> 1;
+  next.pivot = pickPivot(S, next.lo, next.hi);
   return next;
 }
 
@@ -428,7 +470,17 @@ let ranking = null;        // current insertion state, survives re-renders
 async function viewRank() {
   const head = h('div', { class: 'row spread' },
     h('h2', { style: 'margin:0' }, `${cap(me)}'s ranker`),
-    genderSeg(() => { ranking = null; viewRank(); }));
+    h('div', { class: 'row' },
+      h('button', {
+        type: 'button', class: 'btn small' + (variety ? ' on' : ''), 'aria-pressed': String(variety),
+        title: 'Compare against different names instead of the same middle ones (a pick or two slower)',
+        onclick: () => {
+          variety = !variety;
+          try { localStorage.setItem('bn-variety', variety ? '1' : '0'); } catch (e) { /* storage blocked */ }
+          viewRank();
+        },
+      }, variety ? 'Variety: on' : 'Variety: off'),
+      genderSeg(() => { ranking = null; viewRank(); })));
   const stage = h('div');
   const msg = h('p', { class: 'flash note' }, ' ');
   setView(panel(null, head, stage, msg));
@@ -458,28 +510,40 @@ async function viewRank() {
     keyHandler = null;
     stage.replaceChildren(h('p', { class: 'note', style: 'margin:14px 0' }, 'Saving…'));
     try {
-      await api('/private/place', {
-        gender, name: st.name, position: st.done,
-        expect: [L.sorted.length, L.bottom.length], comparisons: st.comps,
+      const r = await api('/private/place', {
+        gender, name: st.name, position: st.done, comparisons: st.comps,
+        after: st.done === 'bottom' || st.done === 0 ? null : L.sorted[st.done - 1],
       });
-      if (st.done === 'bottom') { L.bottom.push(st.name); } else { L.sorted.splice(st.done, 0, st.name); }
-      myLists().stats.comparisons += st.comps;
-      lastPlaced = st.done === 'bottom'
-        ? `${st.name} → bottom bin`
-        : `${st.name} → #${st.done + 1} of ${L.sorted.length}`;
+      // The server's copy wins: it already includes anything another tab did.
+      L.sorted = r.list.sorted;
+      L.bottom = r.list.bottom;
+      const at = L.sorted.indexOf(st.name);
+      lastPlaced = at < 0 ? `${st.name} → bottom bin` : `${st.name} → #${at + 1} of ${L.sorted.length}`;
+      ranking = null;
     } catch (e) {
-      lastPlaced = e.message;
-      if (e.status === 409) { await loadPrivate(); }
+      // Keep the answers: the same save can be retried without re-ranking.
+      keyHandler = null;
+      stage.replaceChildren(
+        h('p', { class: 'err', style: 'margin:14px 0' }, `Couldn't save ${st.name}: ${e.message}`),
+        h('div', { class: 'row' },
+          h('button', { type: 'button', class: 'btn', onclick: () => viewRank() }, 'Try again'),
+          h('button', { type: 'button', class: 'btn ghost', onclick: () => { ranking = null; viewRank(); } }, 'Start this name over')));
+      return;
     }
-    ranking = null;
     return viewRank();
   }
 
-  const cand = byName.get(st.name);
-  const piv = byName.get(L.sorted[st.pivot]) || { name: L.sorted[st.pivot], gender };
-  const [left, right] = st.sides || (st.sides = shuffle2(cand, piv));
+  const cand = byName.get(st.name) || { name: st.name, gender };
+  const pivName = L.sorted[st.pivot];
+  const piv = byName.get(pivName) || { name: pivName, gender };
+  // Sides are fixed per question (so a re-render doesn't swap them) but
+  // stored as names, never as objects that a data reload replaces.
+  if (!st.sides) { lastShown.set(pivName, ++tick); }
+  const sides = st.sides || (st.sides = shuffle2(st.name, pivName));
+  const [left, right] = sides.map((nm) => (nm === st.name ? cand : piv));
   const choose = (picked) => {
-    ranking.state = answer(st, picked === cand);
+    if (!settled()) { return; }
+    ranking.state = answer(st, picked.name === st.name, L.sorted);
     viewRank();
   };
   keyHandler = (e) => {
@@ -494,13 +558,20 @@ async function viewRank() {
     viewRank();
   };
   const left_ = picksLeft(st);
+  const role = (n) => (n.name === st.name
+    ? h('span', { class: 'tag new' }, 'PLACING')
+    : h('span', { class: 'tag' }, `YOUR #${st.pivot + 1}`));
   stage.replaceChildren(
-    h('p', { class: 'note', style: 'margin-top:8px' },
-      `Placing `, h('b', {}, st.name), ` · about ${left_} more pick${left_ === 1 ? '' : 's'} · ${queue.length} name${queue.length === 1 ? '' : 's'} to go`),
+    h('p', { style: 'margin-top:8px' },
+      'Where does ', h('b', {}, st.name), ' go? ',
+      h('span', { class: 'note' }, `Pick ${st.comps + 1} of about ${st.comps + left_} for this name · ${queue.length} name${queue.length === 1 ? '' : 's'} left`)),
+    h('p', { class: 'note' }, variety
+      ? 'Variety is on: each pick uses a different name from your list where it can.'
+      : 'Each name is compared with a few names already on your list until its spot is found. Seeing the same ones a lot? Turn on Variety.'),
     h('div', { class: 'versus' },
-      card(left, () => choose(left), '← or 1'),
+      card(left, () => choose(left), '← or 1', role(left)),
       h('span', { class: 'vs' }, 'OR'),
-      card(right, () => choose(right), '→ or 2')),
+      card(right, () => choose(right), '→ or 2', role(right))),
     h('div', { class: 'row spread' },
       h('div', { class: 'row' },
         h('button', { type: 'button', class: 'btn small', onclick: undo, disabled: !st.hist.length }, 'Undo'),
@@ -508,7 +579,8 @@ async function viewRank() {
           skipped.add(st.name); ranking = null; viewRank();
         } }, 'Skip this name')),
       h('span', { class: 'note' }, `${L.sorted.length} sorted · ${L.bottom.length} bottom`)));
-  msg.textContent = lastPlaced || ' ';
+  msg.textContent = lastPlaced ? `Saved: ${lastPlaced}` : ' ';
+  shown();
 }
 
 let lastPlaced = '';
