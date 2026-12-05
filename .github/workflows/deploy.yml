@@ -13,28 +13,20 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     env:
-      SSH_HOST: ${{ secrets.SSH_HOST }}
-      SSH_USER: ${{ secrets.SSH_USER }}
+      SSH_HOST: 150.136.7.214
+      SSH_USER: root
       SSH_KEY: ${{ secrets.SSH_KEY }}
       SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
-      DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
     steps:
       - name: Check secrets
         id: cfg
         run: |
-          missing=""
-          for v in SSH_HOST SSH_USER SSH_KEY DEPLOY_PATH; do
-            [ -n "${!v}" ] || missing="$missing $v"
-          done
-          if [ -n "$missing" ]; then
-            echo "::warning::Deploy skipped - missing secrets:$missing (see DEPLOY.md)"
+          if [ -z "$SSH_KEY" ]; then
+            echo "::warning::Deploy skipped - SSH_KEY secret not set (see DEPLOY.md)"
             echo "ok=false" >> "$GITHUB_OUTPUT"
           else
             echo "ok=true" >> "$GITHUB_OUTPUT"
           fi
-
-      - uses: actions/checkout@v4
-        if: steps.cfg.outputs.ok == 'true'
 
       - name: Set up SSH
         if: steps.cfg.outputs.ok == 'true'
@@ -49,18 +41,12 @@ jobs:
             ssh-keyscan -H "$SSH_HOST" > ~/.ssh/known_hosts
           fi
 
-      # Only this project's files. Never --delete at the web root: /js/,
-      # /style.css, /wizardgame/, /clockwords/ etc. belong to other projects
-      # (see DEPLOY.md). --delete is scoped to garrison/, which is ours alone.
-      - name: Upload
+      # The server pulls and installs the site itself; see DEPLOY.md.
+      - name: Run update script
         if: steps.cfg.outputs.ok == 'true'
         run: |
-          SSH="ssh -i ~/.ssh/id_deploy -o IdentitiesOnly=yes"
-          DEST="$SSH_USER@$SSH_HOST:${DEPLOY_PATH%/}"
-          rsync -rtvz --chmod=D755,F644 -e "$SSH" \
-            index.html classic.html sitemap.xml bg.jpg "$DEST/"
-          rsync -rtvz --delete --chmod=D755,F644 -e "$SSH" \
-            garrison/ "$DEST/garrison/"
+          ssh -i ~/.ssh/id_deploy -o IdentitiesOnly=yes "$SSH_USER@$SSH_HOST" \
+            "sh /root/update-website.sh 2>&1"
 
       - name: Smoke test
         if: steps.cfg.outputs.ok == 'true'
