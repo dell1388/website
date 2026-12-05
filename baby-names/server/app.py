@@ -40,6 +40,8 @@ STATUSES = ('family', 'pending', 'public')
 ELO_START = 1500.0
 ELO_K = 32.0
 SESSION_DAYS = 60
+MAX_PENDING = 300      # public suggestions waiting for review
+MAX_NAMES = 3000
 NAME_RE = re.compile(r"^[^\W\d_]+(?:[ '\-][^\W\d_]+)*$", re.UNICODE)
 
 
@@ -275,6 +277,9 @@ class Store:
                     self.save('%s promoted %s' % (by, existing['name']))
                     return {'name': existing['name'], 'existed': True, 'promoted': True}
                 return {'name': existing['name'], 'existed': True}
+            if status == 'pending' and (sum(1 for x in self.names if x['status'] == 'pending') >= MAX_PENDING
+                                        or len(self.names) >= MAX_NAMES):
+                raise ApiError(429, 'The suggestion box is full right now - try again later.')
             n = {'name': name, 'gender': gender, 'status': status,
                  'addedBy': by, 'added': date.today().isoformat()}
             if origin:
@@ -311,15 +316,24 @@ class Store:
             if position == 'bottom':
                 lst['bottom'].append(n['name'])
             else:
-                pos = int(position)
+                try:
+                    pos = int(position)
+                except (TypeError, ValueError):
+                    raise ApiError(400, 'bad position')
                 if not 0 <= pos <= len(lst['sorted']):
                     raise ApiError(400, 'bad position')
                 lst['sorted'].insert(pos, n['name'])
-            self.rankings[user]['stats']['comparisons'] += max(0, min(int(comparisons or 0), 50))
+            try:
+                comparisons = max(0, min(int(comparisons or 0), 50))
+            except (TypeError, ValueError):
+                comparisons = 0
+            self.rankings[user]['stats']['comparisons'] += comparisons
             self.save()
             return {'ok': True}
 
     def rerank(self, user, gender, name):
+        if gender not in GENDERS:
+            raise ApiError(400, 'bad list')
         with self.lock:
             lst = self.rankings[user][gender]
             for part in ('sorted', 'bottom'):
@@ -464,7 +478,27 @@ class Limiter:
             return True
 
 
+class DailyCap:
+    """Per-key counter that resets each UTC day; O(1) memory per key."""
+
+    def __init__(self, n):
+        self.n, self.day, self.counts = n, None, {}
+        self.lock = threading.Lock()
+
+    def hit(self, key):
+        today = time.strftime('%Y-%m-%d', time.gmtime())
+        with self.lock:
+            if today != self.day:
+                self.day, self.counts = today, {}
+            c = self.counts.get(key, 0)
+            if c >= self.n:
+                return False
+            self.counts[key] = c + 1
+            return True
+
+
 VOTES = Limiter(40, 60)
+VOTES_DAY = DailyCap(1500)
 ADDS = Limiter(15, 3600)
 LOGINS = Limiter(10, 900)      # attempts per IP
 FAILS = Limiter(30, 3600)      # failed attempts per username, from anywhere
@@ -472,17 +506,36 @@ FAILS = Limiter(30, 3600)      # failed attempts per username, from anywhere
 
 def make_handler(store, git, cfg):
     secret = cfg['secret'].encode()
+    users = {'mtime': None, 'map': cfg['users']}
+
+    def current_users():
+        # Pick up `app.py set-password` without a restart.
+        try:
+            m = os.stat(CONFIG_PATH).st_mtime
+            if m != users['mtime']:
+                users['map'] = load_config()['users']
+                users['mtime'] = m
+        except (OSError, ValueError) as e:
+            log('config reload failed:', e)
+        return users['map']
+
+    def mac_for(user, exp):
+        # The password's salt is part of the signature, so a new password
+        # invalidates every existing session for that user.
+        rec = current_users().get(user)
+        if not rec:
+            return None
+        body = '%s|%s|%s' % (user, exp, rec['salt'])
+        return hmac.new(secret, body.encode(), hashlib.sha256).hexdigest()
 
     def sign(user, exp):
-        body = '%s|%d' % (user, exp)
-        mac = hmac.new(secret, body.encode(), hashlib.sha256).hexdigest()
-        return base64.urlsafe_b64encode(('%s|%s' % (body, mac)).encode()).decode()
+        return base64.urlsafe_b64encode(('%s|%d|%s' % (user, exp, mac_for(user, exp))).encode()).decode()
 
     def verify(token):
         try:
             user, exp, mac = base64.urlsafe_b64decode(token.encode()).decode().split('|')
-            good = hmac.new(secret, ('%s|%s' % (user, exp)).encode(), hashlib.sha256).hexdigest()
-            if hmac.compare_digest(mac, good) and int(exp) > time.time() and user in cfg['users']:
+            good = mac_for(user, exp)
+            if good and hmac.compare_digest(mac, good) and int(exp) > time.time():
                 return user
         except Exception:
             pass
@@ -513,21 +566,33 @@ def make_handler(store, git, cfg):
             self.send_header('Content-Type', 'application/json; charset=utf-8')
             self.send_header('Content-Length', str(len(body)))
             self.send_header('Cache-Control', 'no-store')
+            self.send_header('X-Content-Type-Options', 'nosniff')
+            if status >= 400:
+                self.send_header('Connection', 'close')
+                self.close_connection = True
             if cookie is not None:
                 self.send_header('Set-Cookie', cookie)
             self.end_headers()
             self.wfile.write(body)
 
         def body(self):
-            n = int(self.headers.get('Content-Length') or 0)
+            try:
+                n = int(self.headers.get('Content-Length') or 0)
+            except ValueError:
+                raise ApiError(400, 'bad length')
+            if n < 0:
+                raise ApiError(400, 'bad length')
             if n > 8192:
                 raise ApiError(413, 'too big')
-            if 'application/json' not in (self.headers.get('Content-Type') or ''):
+            if (self.headers.get('Content-Type') or '').split(';')[0].strip().lower() != 'application/json':
                 raise ApiError(415, 'json only')
             try:
-                return json.loads(self.rfile.read(n) or b'{}')
+                b = json.loads(self.rfile.read(n) or b'{}')
             except ValueError:
                 raise ApiError(400, 'bad json')
+            if not isinstance(b, dict):
+                raise ApiError(400, 'bad json')
+            return b
 
         def route(self, method):
             path = urlparse(self.path).path
@@ -540,7 +605,7 @@ def make_handler(store, git, cfg):
             if method == 'GET' and path == '/names':
                 return self.send(200, store.public_view())
             if method == 'POST' and path == '/vote':
-                if not VOTES.hit(ip):
+                if not VOTES.hit(ip) or not VOTES_DAY.hit(ip):
                     raise ApiError(429, 'Slow down a little!')
                 b = self.body()
                 return self.send(200, store.vote(b.get('winner'), b.get('loser')))
@@ -561,7 +626,7 @@ def make_handler(store, git, cfg):
                 # username exists, so the form can't be used to find accounts.
                 if FAILS.count(u) >= FAILS.n:
                     raise ApiError(429, 'Too many tries - try again in an hour.')
-                if not check_password(cfg, u, pw):
+                if not check_password({'users': current_users()}, u, pw):
                     FAILS.hit(u)
                     log('failed login for %r from %s' % (u, ip))
                     raise ApiError(401, 'Wrong username or password.')
