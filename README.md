@@ -7,9 +7,9 @@ open that room's page.
 
 ```
 index.html          the game shell + HUD markup
-classic.html        plain card list, same wooden theme, no scripts (bar the old-domain redirect)
+classic.html        plain card list, wooden theme, no scripts (bar the old-domain redirect)
 garrison/
-  style.css         all styling: wooden panels, keycaps, overlays
+  style.css         all styling: field-map panels, keycaps, overlays
   main.js           wires everything together and runs the frame loop
   content/site.js   >>> THE FILE YOU EDIT TO ADD A PAGE <<<
   core/             rng, input, camera, particles, procedural audio

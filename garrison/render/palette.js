@@ -1,42 +1,40 @@
-/** Stardew-ish: warm woods, cream parchment, saturated but soft naturals. */
+/** Field map: khaki map paper, olive drab, one signal orange. Flat fills, thin ink lines. */
 export const P = {
-  ink: '#3b2a1b',
-  inkSoft: '#5c4430',
-  cream: '#f6e3bd',
-  creamDark: '#e2c89a',
-  wood: '#8a5a2e',
-  woodLight: '#c08a4d',
-  woodDark: '#5c3a1c',
-  gold: '#e8b44a',
-  red: '#c4503f',
-  green: '#6aa84f',
-  greenDark: '#41702f',
-  sky: '#8fd0e8',
-  purple: '#8b7bc4',
-  shadow: 'rgba(40,26,14,0.28)',
+  ink: '#262a1d',
+  inkSoft: '#5a5e4b',
+  cream: '#efe9d6',      // map paper (light)
+  creamDark: '#d9d1b7',
+  wood: '#8a8a5c',       // crate / khaki-olive
+  woodLight: '#a9a57a',
+  woodDark: '#4a4f35',
+  gold: '#d9a441',
+  red: '#c8532d',        // signal orange
+  green: '#5f6b3c',      // olive drab
+  greenDark: '#3e4728',
+  sky: '#8fb3b8',
+  purple: '#8f89ad',
+  shadow: 'rgba(38,42,29,0.18)',
 };
 
+/** Floor tints by room style; all flat, told apart only by a shade. */
 export const FLOORS = [
-  // stone
-  { base: '#b0a488', a: '#bdb294', b: '#a0947a', joint: '#8e836c' },
-  // wood
-  { base: '#b87b41', a: '#c98d52', b: '#a26a35', joint: '#82501f' },
-  // grass
-  { base: '#5d9b3f', a: '#6db04c', b: '#4e8834', joint: '#457a2e' },
-  // dirt
-  { base: '#b28455', a: '#bf9264', b: '#a37748', joint: '#8f6739' },
-  // tile (arcane)
-  { base: '#b9aed6', a: '#c9bfe4', b: '#a79bc8', joint: '#8d80b0' },
-  // sand
-  { base: '#d4bb83', a: '#e0c993', b: '#c4aa73', joint: '#ae9662' },
+  { base: '#dcd6c2' },   // stone
+  { base: '#d7cfb2' },   // wood
+  { base: '#d0d2b1' },   // grass
+  { base: '#d9cdab' },   // dirt
+  { base: '#d5d2c6' },   // tile
+  { base: '#e0d6b4' },   // sand
 ];
 
 export const WALL_C = {
-  outer: '#4a3120',
-  face: '#6d4a2b',
-  faceHi: '#87603a',
-  cap: '#9a6f42',
-  capHi: '#b98a52',
-  top: '#3a2415',
-  moss: '#5d8f3e',
+  face: '#5c6640',       // wall seen from a room
+  top: '#4a5233',        // solid ground between rooms
+  edge: '#2c3122',       // the line where wall meets floor
+  outside: '#3f4630',    // beyond the map
+};
+
+export const FONT = {
+  head: '"Saira Stencil One", "Oswald", "Arial Narrow", sans-serif',
+  label: '"Oswald", "Arial Narrow", sans-serif',
+  body: '"IBM Plex Mono", ui-monospace, monospace',
 };

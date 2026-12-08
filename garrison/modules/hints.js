@@ -1,5 +1,5 @@
 import { TILE } from '../world/world.js';
-import { P } from '../render/palette.js';
+import { P, FONT } from '../render/palette.js';
 import { load, save } from '../core/storage.js';
 
 /** Contextual floating hint above the nearest target, plus first-run coaching. */
@@ -35,23 +35,21 @@ export default {
     g.globalAlpha = alpha * 0.95;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.font = '11px "VT323", "Pixelify Sans", ui-monospace, monospace';
     const msg = best.locked ? best.locked : (best.blurb || 'SHOOT TO ENTER');
     const sub = best.locked ? 'sealed for now' : best.external ? 'shoot it to visit' : 'shoot the target to enter';
 
     const y = best.y + 46;
-    g.font = '16px "VT323", "Pixelify Sans", ui-monospace, monospace';
+    g.font = `500 13px ${FONT.body}`;
     const w = Math.max(g.measureText(msg).width, g.measureText(sub).width) + 28;
-    g.fillStyle = 'rgba(48,32,18,0.82)';
-    g.beginPath();
-    if (g.roundRect) { g.roundRect(best.x - w / 2, y, w, 44, 8); } else { g.rect(best.x - w / 2, y, w, 44); }
-    g.fill();
-    g.strokeStyle = 'rgba(246,227,189,0.35)'; g.lineWidth = 1.5; g.stroke();
+    g.fillStyle = 'rgba(38,42,29,0.88)';
+    g.fillRect(best.x - w / 2, y, w, 44);
     g.fillStyle = P.cream;
     g.fillText(msg, best.x, y + 15);
-    g.fillStyle = best.locked ? '#d8b36a' : '#a9c98a';
-    g.font = '15px "VT323", "Pixelify Sans", ui-monospace, monospace';
+    g.fillStyle = best.locked ? '#d9a441' : '#b9c48f';
+    g.font = `500 11px ${FONT.label}`;
+    if ('letterSpacing' in g) { g.letterSpacing = '1.5px'; }
     g.fillText(sub.toUpperCase(), best.x, y + 32);
     g.globalAlpha = 1;
+    if ('letterSpacing' in g) { g.letterSpacing = '0px'; }
   },
 };

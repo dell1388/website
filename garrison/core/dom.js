@@ -51,7 +51,7 @@ export function showFallback(why) {
     // Inline styling in case the stylesheet is what went missing.
     panel.style.cssText =
       'position:fixed;inset:0;z-index:99;display:grid;place-content:center;' +
-      'padding:24px;background:rgba(24,14,6,0.94);color:#f6e3bd;' +
+      'padding:24px;background:rgba(38,42,29,0.96);color:#efe9d6;' +
       'font-family:ui-monospace,monospace;text-align:center;line-height:1.7';
     document.body.appendChild(panel);
   }
@@ -79,9 +79,9 @@ export function warnStale(missing) {
   bar.textContent = 'This page looks cached — hard-refresh (Ctrl/Cmd + Shift + R) for the latest version.';
   bar.style.cssText =
     'position:fixed;left:50%;transform:translateX(-50%);bottom:10px;z-index:80;' +
-    'padding:8px 16px;border-radius:8px;border:2px solid #402713;' +
-    'background:#8a5a2e;color:#f6e3bd;font:14px ui-monospace,monospace;' +
-    'box-shadow:0 4px 0 rgba(37,23,11,0.5)';
+    'padding:8px 16px;border-radius:2px;border:2px solid #262a1d;' +
+    'background:#5f6b3c;color:#efe9d6;font:14px ui-monospace,monospace;' +
+    'box-shadow:3px 3px 0 rgba(38,42,29,0.35)';
   bar.addEventListener('click', () => bar.remove());
   document.body.appendChild(bar);
 }

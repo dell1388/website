@@ -161,7 +161,7 @@ class Game {
     this.bullets.update(dt, {
       onWall: (x, y) => {
         this.particles.burst(x, y, 7, {
-          color: ['#d9c39a', '#b59367', '#8a6b45'], speed: 150, life: 0.4, size: 3.4, drag: 0.85,
+          color: ['#cfc6a6', '#a9a284', '#6f6d54'], speed: 150, life: 0.4, size: 3.4, drag: 0.85,
         });
         this.renderer.stamp(x, y, 7, 0.12);
         this.audio.thud();
@@ -172,7 +172,7 @@ class Game {
       onTrail: (b) => {
         this.particles.spawn({
           x: b.x, y: b.y, vx: 0, vy: 0, life: 0.35, max: 0.35, size: 3,
-          color: '#e8d4ae', shape: 'smoke', drag: 0.9, fade: 0.6,
+          color: '#ddd6c0', shape: 'smoke', drag: 0.9, fade: 0.6,
         });
       },
     });
@@ -192,7 +192,7 @@ class Game {
           x: this.tank.x - Math.cos(this.tank.angle) * 20,
           y: this.tank.y - Math.sin(this.tank.angle) * 20,
           vx: (Math.random() - 0.5) * 20, vy: (Math.random() - 0.5) * 20,
-          life: 0.7, max: 0.7, size: 5, color: 'rgba(214,196,164,0.55)', shape: 'smoke', drag: 0.94,
+          life: 0.7, max: 0.7, size: 5, color: 'rgba(200,194,170,0.55)', shape: 'smoke', drag: 0.94,
         });
       }
     }
@@ -225,7 +225,7 @@ class Game {
       vx: ca * 130, vy: sa * 130, drag: 0.82, glow: 12, shape: 'spark',
     });
     this.particles.burst(m.x, m.y, 8, {
-      color: 'rgba(226,212,186,0.75)', speed: 70, life: 0.9, size: 6,
+      color: 'rgba(214,208,188,0.75)', speed: 70, life: 0.9, size: 6,
       vx: ca * 40, vy: sa * 40, shape: 'smoke', drag: 0.9, fade: 0.5,
     });
     this.registry.emit('fire', m);
@@ -233,7 +233,7 @@ class Game {
 
   _hitProp(p, b) {
     this.particles.burst(b.x, b.y, 10, {
-      color: p.kind === 'crystal' ? ['#cbbcff', '#9f8ce6', '#fff'] : ['#c78a4e', '#8a5a2e', '#e0c093'],
+      color: p.kind === 'crystal' ? ['#cbbcff', '#9f8ce6', '#fff'] : ['#8a8a5c', '#5f6b3c', '#c9bb8e'],
       speed: 180, life: 0.5, size: 4, drag: 0.86,
     });
     this.camera.kick(3);
@@ -245,7 +245,7 @@ class Game {
         p.dead = true;
         this.renderer.stamp(p.x, p.y, 16, 0.16);
         this.particles.burst(p.x, p.y, 22, {
-          color: ['#c78a4e', '#8a5a2e', '#e0c093', '#5c3a1c'],
+          color: ['#8a8a5c', '#5f6b3c', '#c9bb8e', '#262a1d'],
           speed: 260, life: 0.75, size: 5, drag: 0.88,
         });
         this.audio.ping(300, 0.22, 'square', 0.2);
@@ -265,7 +265,7 @@ class Game {
     if (t.locked || !t.href) {
       this.audio.denied();
       this.particles.burst(b.x, b.y, 10, {
-        color: ['#9c8f7c', '#d8c6a4', '#6a6156'], speed: 150, life: 0.45, size: 4, drag: 0.86,
+        color: ['#8a8a72', '#cfc6a6', '#5a5e4b'], speed: 150, life: 0.45, size: 4, drag: 0.86,
       });
       this.hud.showToast(t.label, t.locked || 'sealed');
       this.registry.emit('target:locked', t);
@@ -275,7 +275,7 @@ class Game {
     t.hp--;
     this.audio.hit();
     this.particles.burst(b.x, b.y, 16, {
-      color: ['#f6e3bd', '#c4503f', '#e8b44a'], speed: 220, life: 0.5, size: 4.5, drag: 0.85,
+      color: ['#efe9d6', '#c8532d', '#262a1d'], speed: 220, life: 0.5, size: 4.5, drag: 0.85,
     });
     this.registry.emit('target:hit', t);
 
@@ -286,10 +286,10 @@ class Game {
       this.camera.kick(14);
       this.audio.fanfare();
       this.particles.burst(t.x, t.y, 46, {
-        color: ['#f6e3bd', '#c4503f', '#e8b44a', t.accent], speed: 340, life: 1.1, size: 6, drag: 0.9,
+        color: ['#efe9d6', '#c8532d', '#262a1d', t.accent], speed: 340, life: 1.1, size: 6, drag: 0.9,
       });
       this.particles.burst(t.x, t.y, 20, {
-        color: 'rgba(240,226,196,0.7)', speed: 120, life: 1.4, size: 10, shape: 'smoke', drag: 0.93, fade: 0.4,
+        color: 'rgba(225,220,200,0.7)', speed: 120, life: 1.4, size: 10, shape: 'smoke', drag: 0.93, fade: 0.4,
       });
       this.registry.emit('target:destroyed', t);
       this.overlays.breach(t, () => { location.href = t.href; });
@@ -302,7 +302,7 @@ class Game {
     const g = this.g;
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     g.clearRect(0, 0, this.camera.viewW, this.camera.viewH);
-    g.fillStyle = '#2b1d10';
+    g.fillStyle = '#3f4630';
     g.fillRect(0, 0, this.camera.viewW, this.camera.viewH);
 
     g.save();

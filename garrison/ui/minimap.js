@@ -28,13 +28,13 @@ export class Minimap {
         const i = ty * w.W + tx;
         if (w.grid[i] !== FLOOR) { continue; }
         const room = w.roomAt[i] >= 0 ? w.rooms[w.roomAt[i]] : null;
-        g.fillStyle = room ? (room.hub ? '#e9d4a4' : '#dcc292') : '#c9ab7c';
+        g.fillStyle = room ? (room.hub ? '#c9c3a6' : '#d8d1b7') : '#b8b195';
         g.fillRect(this.ox + tx * s, this.oy + ty * s, Math.ceil(s), Math.ceil(s));
       }
     }
     // room outlines
     for (const r of w.rooms) {
-      g.strokeStyle = 'rgba(90,60,32,0.55)';
+      g.strokeStyle = 'rgba(38,42,29,0.6)';
       g.lineWidth = 1;
       g.strokeRect(this.ox + r.x * s + 0.5, this.oy + r.y * s + 0.5, r.w * s - 1, r.h * s - 1);
     }
@@ -52,14 +52,14 @@ export class Minimap {
     for (const t of this.world.targets) {
       const x = this.ox + (t.x / TILE) * s, y = this.oy + (t.y / TILE) * s;
       if (t.state === 'done') {
-        g.fillStyle = '#6aa84f';
+        g.fillStyle = '#5f6b3c';
       } else if (t.locked) {
-        g.fillStyle = '#9c8f7c';
+        g.fillStyle = '#8a8a72';
       } else {
-        g.fillStyle = t.visited ? '#3f7a2c' : '#c4503f';
+        g.fillStyle = t.visited ? '#5f6b3c' : '#c8532d';
       }
       g.beginPath(); g.arc(x, y, 3.4, 0, TAU); g.fill();
-      g.strokeStyle = '#3b2a1b'; g.lineWidth = 1; g.stroke();
+      g.strokeStyle = '#262a1d'; g.lineWidth = 1; g.stroke();
     }
 
     const tk = state.tank;
@@ -67,9 +67,9 @@ export class Minimap {
     g.save();
     g.translate(x, y);
     g.rotate(tk.angle);
-    g.fillStyle = '#3b2a1b';
+    g.fillStyle = '#262a1d';
     g.beginPath(); g.moveTo(5, 0); g.lineTo(-3.5, 3.5); g.lineTo(-3.5, -3.5); g.closePath(); g.fill();
-    g.fillStyle = '#f6e3bd';
+    g.fillStyle = '#efe9d6';
     g.beginPath(); g.moveTo(3.4, 0); g.lineTo(-2.2, 2.2); g.lineTo(-2.2, -2.2); g.closePath(); g.fill();
     g.restore();
   }
