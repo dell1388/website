@@ -13,7 +13,7 @@ garrison/
   main.js           wires everything together and runs the frame loop
   content/site.js   >>> THE FILE YOU EDIT TO ADD A PAGE <<<
   core/             rng, input, camera, particles, procedural audio
-  world/            map builder (rooms + corridors), scenery props
+  world/            map builder (rooms + corridors, road arrows)
   entities/         tank, shells, targets
   render/           palette, procedural sprites, tile/wall renderer
   ui/               HUD, minimap, pause/breach overlays
@@ -45,16 +45,18 @@ Open `garrison/content/site.js` and add a room:
   accent: '#6fb6d8',            // colour for the sign, halo and minimap pip
   href: '/observatory/',        // omit (or null) + add `locked: 'SOON'`
   corridor: { order: 'h' },     // 'h' = go sideways first, 'v' = vertically
-  decor: ['crate', 'lantern', 'flowers'],
 }
 ```
 
 That single object gets you the carved room, a corridor dug from the hub, a
-doorway, scenery, a shootable target, a waymarker trail of chevrons in the
+doorway, a shootable target, a waymarker trail of chevrons in the
 corridor, a minimap pin and a HUD objective row.
 
-Available decor kinds: `crate`, `barrel`, `tyre`, `anvil`, `lantern`, `tree`,
-`crystal` (solid, mostly shootable) and `flowers`, `grass`, `rug` (flat).
+Enemy tanks live in `ENEMIES` in the same file: `patrol` ones drive a
+`route` of tile points on a loop, `guard` ones hold an `at` point and sweep
+their turret. They fire when they can see you, never into the hub, and come
+back about half a minute after you destroy them. You have 5 armor that
+regenerates; running out tows you back to the hub.
 
 Rooms with no `href` need a `locked` label — their target is chained shut and
 shooting it just rattles the chains. That's how "The Workshop" is parked

@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Saira+Stencil+One&family=Oswald:wght@400;600&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="garrison/style.css?v=6" />
+  <link rel="stylesheet" href="garrison/style.css?v=7" />
   <link rel="icon" href="/favicon.ico" sizes="48x48" />
   <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -59,6 +59,10 @@
 
     <div class="corner bc">
       <div class="panel gauge-panel">
+        <div class="gauge">
+          <span class="gauge-label" id="armorLabel">ARMOR</span>
+          <div class="bar"><i id="armorFill" class="fill armor"></i></div>
+        </div>
         <div class="gauge">
           <span class="gauge-label" id="reloadLabel">SHELL READY</span>
           <div class="bar"><i id="reloadFill" class="fill ready"></i></div>
@@ -223,6 +227,6 @@
     </div>
   </noscript>
 
-  <script type="module" src="garrison/main.js?v=9"></script>
+  <script type="module" src="garrison/main.js?v=10"></script>
 </body>
 </html>

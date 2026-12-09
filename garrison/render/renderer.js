@@ -2,7 +2,7 @@ import { TILE, FLOOR } from '../world/world.js';
 import { FLOORS, WALL_C, P, FONT } from './palette.js';
 import { TAU } from '../core/rng.js';
 
-import { drawDecor, drawProp, drawTarget, drawTank, roundRect } from './sprites.js';
+import { drawDecor, drawTarget, drawTank, roundRect } from './sprites.js';
 
 export class Renderer {
   constructor(world) {
@@ -134,30 +134,33 @@ export class Renderer {
   drawEntities(g, state, time) {
     const { world, tank, particles, bullets } = state;
     const view = state.camera.view();
+    const near = (o, m) => o.x > view.x0 - m && o.x < view.x1 + m && o.y > view.y0 - m && o.y < view.y1 + m;
     const sortable = [];
-    for (const p of world.props) {
-      if (p.dead) { continue; }
-      if (p.x < view.x0 - 60 || p.x > view.x1 + 60 || p.y < view.y0 - 60 || p.y > view.y1 + 60) { continue; }
-      sortable.push({ y: p.y, draw: (gg) => drawProp(gg, p, time) });
+    for (const e of world.enemies || []) {
+      if (e.dead || !near(e, 80)) { continue; }
+      sortable.push({ y: e.y, draw: (gg) => drawTank(gg, e, time) });
     }
     for (const t of world.targets) {
       if (t.state === 'done') { continue; }
       sortable.push({ y: t.y, draw: (gg) => drawTarget(gg, t, time) });
     }
-    sortable.push({ y: tank.y, draw: (gg) => drawTank(gg, tank, time) });
+    // after a respawn your tank blinks while it cannot be hurt
+    const blink = tank.shield > 0 && Math.floor(time * 10) % 2 === 0;
+    if (!tank.dead && !blink) { sortable.push({ y: tank.y, draw: (gg) => drawTank(gg, tank, time) }); }
     sortable.sort((a, b) => a.y - b.y);
     for (const s of sortable) { s.draw(g); }
 
-    // shells
+    // shells: yours ink, theirs signal orange
     for (const b of bullets.list) {
+      const c = b.team === 'enemy' ? P.red : P.ink;
       g.save();
       g.translate(b.x, b.y);
       g.rotate(b.angle);
       g.globalAlpha = 0.25;
-      g.fillStyle = P.ink;
+      g.fillStyle = c;
       g.fillRect(-20, -1, 20, 2);
       g.globalAlpha = 1;
-      g.fillStyle = P.ink; roundRect(g, -6, -3, 12, 6, 3); g.fill();
+      g.fillStyle = c; roundRect(g, -6, -3, 12, 6, 3); g.fill();
       g.restore();
     }
     particles.draw(g);

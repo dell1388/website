@@ -1,5 +1,5 @@
 import { MAP, ROOMS, SPAWN } from '../content/site.js';
-import { makeRng, hash2 } from '../core/rng.js';
+import { makeRng } from '../core/rng.js';
 
 export const TILE = 40;
 export const WALL = 0;
@@ -109,36 +109,9 @@ export function targetSpots(r) {
   return (r.targets || [{}]).map((t) => ({ tx: cx + (t.dx || 0), ty: cy + (t.dy || 0) }));
 }
 
-/** Non-blocking scatter: flowers, tufts, pebbles, rugs. Purely visual. */
+/** Painted road arrows down each corridor, pointing at its room. Nothing else is scattered. */
 function buildDecor(world) {
   const out = [];
-  const rng = makeRng(99117);
-  for (const r of world.rooms) {
-    const kinds = r.decor || [];
-    const area = r.w * r.h;
-    const count = Math.round(area * 0.22);
-    for (let i = 0; i < count; i++) {
-      const tx = r.x + rng.int(0, r.w - 1);
-      const ty = r.y + rng.int(0, r.h - 1);
-      if (world.isWall(tx, ty)) { continue; }
-      // keep the middle of the room clear for the target + driving room
-      if (targetSpots(r).some((s) => Math.abs(tx - s.tx) < 2.5 && Math.abs(ty - s.ty) < 2.5)) { continue; }
-      let kind = 'pebble';
-      const roll = rng();
-      if (kinds.includes('flowers') && roll < 0.42) { kind = 'flower'; }
-      else if (kinds.includes('grass') && roll < 0.6) { kind = 'tuft'; }
-      else if (roll < 0.72) { kind = 'tuft'; }
-      else if (roll < 0.86) { kind = 'pebble'; }
-      else { kind = 'crack'; }
-      out.push({
-        kind,
-        x: (tx + rng.range(0.2, 0.8)) * TILE,
-        y: (ty + rng.range(0.2, 0.8)) * TILE,
-        v: hash2(tx, ty, 7),
-        s: rng.range(0.75, 1.3),
-      });
-    }
-  }
   // painted waymarkers down the middle of each corridor, pointing at the room
   const inAnyRoom = (tx, ty) => world.rooms.some(
     (r) => tx >= r.x - 1 && tx < r.x + r.w + 1 && ty >= r.y - 1 && ty < r.y + r.h + 1);
@@ -159,19 +132,5 @@ function buildDecor(world) {
     }
   }
 
-  // sparse tufts along the corridors so they do not look bare
-  for (let ty = 1; ty < world.H - 1; ty++) {
-    for (let tx = 1; tx < world.W - 1; tx++) {
-      if (world.grid[world.idx(tx, ty)] !== FLOOR) { continue; }
-      if (world.roomAt[world.idx(tx, ty)] !== -1) { continue; }
-      if (!rng.chance(0.16)) { continue; }
-      out.push({
-        kind: rng.chance(0.4) ? 'tuft' : 'pebble',
-        x: (tx + rng.range(0.15, 0.85)) * TILE,
-        y: (ty + rng.range(0.15, 0.85)) * TILE,
-        v: hash2(tx, ty, 13), s: rng.range(0.6, 1.0),
-      });
-    }
-  }
   return out;
 }

@@ -1,7 +1,7 @@
 import { buildWorld, TILE } from './world/world.js';
-import { buildProps } from './world/props.js';
 import { buildTargets, markVisited } from './entities/target.js';
 import { Tank } from './entities/tank.js';
+import { buildEnemies } from './entities/enemy.js';
 import { Bullets } from './entities/bullet.js';
 import { Input } from './core/input.js';
 import { Camera } from './core/camera.js';
@@ -22,10 +22,12 @@ class Game {
     this.canvas = view.canvas;
     this.g = view.ctx;
     this.world = buildWorld();
-    this.world.props = buildProps(this.world);
+    this.world.enemies = buildEnemies(this.world);
     this.world.targets = buildTargets(this.world);
 
     this.tank = new Tank(this.world);
+    this.enemies = this.world.enemies;
+    this.hurtT = 0;           // red flash after you take a hit
     this.bullets = new Bullets(this.world);
     this.particles = new Particles();
     this.camera = new Camera();
@@ -154,11 +156,30 @@ class Game {
       ? this.camera.screenToWorld(input.mouse.x, input.mouse.y)
       : null;
 
-    this.tank.update(dt, input, aim);
+    const tank = this.tank;
+    if (tank.dead) {
+      tank.speed = 0; tank.vx = 0; tank.vy = 0;
+      tank.respawnT -= dt;
+      if (tank.respawnT <= 0) { this._respawn(); }
+    } else {
+      tank.update(dt, input, aim);
+      if (input.fireHeld && tank.canFire()) { this._fire(); }
+      if (tank.shield > 0) { tank.shield -= dt; }
+      // armor creeps back once you have been out of trouble for a while
+      tank.calm += dt;
+      if (tank.calm > 5 && tank.hp < tank.maxHp) { tank.hp = Math.min(tank.maxHp, tank.hp + dt / 2.5); }
+    }
+    if (this.hurtT > 0) { this.hurtT -= dt; }
 
-    if (input.fireHeld && this.tank.canFire()) { this._fire(); }
+    for (const e of this.enemies) {
+      const shot = e.think(dt, { player: tank, world: this.world });
+      if (shot) { this._enemyFire(e, shot); }
+    }
+    this._separateTanks();
 
     this.bullets.update(dt, {
+      tanks: [tank, ...this.enemies],
+      onTank: (tk, b) => (tk === tank ? this._hurtPlayer(b) : this._hitEnemy(tk, b)),
       onWall: (x, y) => {
         this.particles.burst(x, y, 7, {
           color: ['#cfc6a6', '#a9a284', '#6f6d54'], speed: 150, life: 0.4, size: 3.4, drag: 0.85,
@@ -167,19 +188,19 @@ class Game {
         this.audio.thud();
         this.registry.emit('wall:hit', { x, y });
       },
-      onProp: (p, b) => this._hitProp(p, b),
       onTarget: (t, b) => this._hitTarget(t, b),
       onTrail: (b) => {
         this.particles.spawn({
           x: b.x, y: b.y, vx: 0, vy: 0, life: 0.35, max: 0.35, size: 3,
-          color: '#ddd6c0', shape: 'smoke', drag: 0.9, fade: 0.6,
+          color: b.team === 'enemy' ? 'rgba(200,83,45,0.45)' : '#ddd6c0', shape: 'smoke', drag: 0.9, fade: 0.6,
         });
       },
     });
 
     // tread marks
     this.treadT -= dt;
-    if (Math.abs(this.tank.speed) > 25 && this.treadT <= 0) {
+    // (enemies leave none: driving the same loop forever would wear a black groove)
+    if (!this.tank.dead && Math.abs(this.tank.speed) > 25 && this.treadT <= 0) {
       this.treadT = 0.035;
       const a = this.tank.angle + Math.PI / 2;
       for (const side of [-1, 1]) {
@@ -197,7 +218,6 @@ class Game {
       }
     }
 
-    for (const p of this.world.props) { if (p.hitFlash > 0) { p.hitFlash -= dt; } }
     for (const t of this.world.targets) { if (t.shake > 0) { t.shake = Math.max(0, t.shake - dt * 3); } }
 
     this.particles.update(dt);
@@ -231,30 +251,89 @@ class Game {
     this.registry.emit('fire', m);
   }
 
-  _hitProp(p, b) {
-    this.particles.burst(b.x, b.y, 10, {
-      color: p.kind === 'crystal' ? ['#cbbcff', '#9f8ce6', '#fff'] : ['#8a8a5c', '#5f6b3c', '#c9bb8e'],
-      speed: 180, life: 0.5, size: 4, drag: 0.86,
+  _enemyFire(e, shot) {
+    this.bullets.spawn(shot.x, shot.y, shot.angle, { team: 'enemy', speed: shot.speed });
+    const ca = Math.cos(shot.angle), sa = Math.sin(shot.angle);
+    this.particles.burst(shot.x + ca * 4, shot.y + sa * 4, 8, {
+      color: ['#fff3c4', '#ffd47a', '#ff9d4d'], speed: 200, life: 0.25, size: 4,
+      vx: ca * 100, vy: sa * 100, drag: 0.82, shape: 'spark',
     });
-    this.camera.kick(3);
-    p.hitFlash = 0.08;
-    if (p.hp > 0) {
-      p.hp--;
-      this.audio.hit();
-      if (p.hp <= 0) {
-        p.dead = true;
-        this.renderer.stamp(p.x, p.y, 16, 0.16);
-        this.particles.burst(p.x, p.y, 22, {
-          color: ['#8a8a5c', '#5f6b3c', '#c9bb8e', '#262a1d'],
-          speed: 260, life: 0.75, size: 5, drag: 0.88,
-        });
-        this.audio.ping(300, 0.22, 'square', 0.2);
-        this.camera.kick(6);
-        this.registry.emit('prop:destroyed', p);
+    const d = Math.hypot(e.x - this.tank.x, e.y - this.tank.y);
+    this.audio.enemyFire(Math.max(0.15, 1 - d / 900));
+    this.registry.emit('enemy:fire', e);
+  }
+
+  /** Tanks push each other apart instead of driving through one another. */
+  _separateTanks() {
+    const all = [this.tank, ...this.enemies].filter((t) => !t.dead);
+    for (let i = 0; i < all.length; i++) {
+      for (let j = i + 1; j < all.length; j++) {
+        const a = all[i], b = all[j];
+        const dx = b.x - a.x, dy = b.y - a.y;
+        const d = Math.hypot(dx, dy), min = a.r + b.r + 6;
+        if (d >= min || d < 0.001) { continue; }
+        const push = (min - d) / 2, nx = dx / d, ny = dy / d;
+        a._move(-nx * push, -ny * push);
+        b._move(nx * push, ny * push);
       }
-    } else {
-      this.audio.thud();
     }
+  }
+
+  _hitEnemy(e, b) {
+    this.audio.hit();
+    this.camera.kick(4);
+    this.particles.burst(b.x, b.y, 12, {
+      color: ['#efe9d6', '#c8532d', '#4a4e47'], speed: 200, life: 0.45, size: 4, drag: 0.86,
+    });
+    this.registry.emit('enemy:hit', e);
+    if (e.damage()) {
+      this._explode(e.x, e.y);
+      this.hud.showToast('Enemy tank down', 'it will be back in a while');
+      this.registry.emit('enemy:destroyed', e);
+    }
+  }
+
+  _hurtPlayer(b) {
+    const tank = this.tank;
+    this.particles.burst(b.x, b.y, 12, {
+      color: ['#fff3c4', '#c8532d', '#5f6b3c'], speed: 200, life: 0.45, size: 4, drag: 0.86,
+    });
+    if (tank.shield > 0) { this.audio.thud(); return; }
+    tank.hp = Math.floor(tank.hp) - 1;
+    tank.calm = 0;
+    this.hurtT = 0.35;
+    this.camera.kick(10);
+    this.audio.hurt();
+    this.registry.emit('player:hit', tank);
+    if (tank.hp <= 0) {
+      tank.hp = 0;
+      tank.dead = true;
+      tank.respawnT = 2.2;
+      this._explode(tank.x, tank.y);
+      this.hud.showToast('Knocked out', 'towing you back to the Motor Pool…');
+      this.registry.emit('player:down', tank);
+    }
+  }
+
+  _explode(x, y) {
+    this.camera.kick(14);
+    this.audio.boom();
+    this.renderer.stamp(x, y, 26, 0.22);
+    this.particles.burst(x, y, 34, {
+      color: ['#fff3c4', '#ffd47a', '#c8532d', '#262a1d'], speed: 300, life: 0.8, size: 6, drag: 0.88,
+    });
+    this.particles.burst(x, y, 16, {
+      color: 'rgba(80,82,70,0.6)', speed: 110, life: 1.6, size: 12, shape: 'smoke', drag: 0.93, fade: 0.4,
+    });
+  }
+
+  _respawn() {
+    const t = this.tank, s = this.world.spawn;
+    t.x = s.x; t.y = s.y; t.angle = s.angle; t.turret = s.angle;
+    t.speed = 0; t.hp = t.maxHp; t.dead = false; t.shield = 2.5; t.calm = 0;
+    // enemy shells still in the air would be unfair
+    this.bullets.list = this.bullets.list.filter((b) => b.team !== 'enemy');
+    this.registry.emit('player:respawn', t);
   }
 
   _hitTarget(t, b) {
@@ -320,6 +399,11 @@ class Game {
     this.renderer.drawLighting(g, this);
     this.registry.drawWorld(g);   // modules draw above the light pass
     g.restore();
+
+    if (this.hurtT > 0) {
+      g.fillStyle = `rgba(200,83,45,${(this.hurtT / 0.35) * 0.22})`;
+      g.fillRect(0, 0, this.camera.viewW, this.camera.viewH);
+    }
 
     this.registry.drawUI(g);
     if (this.minimap) { this.minimap.draw(this, dt); }

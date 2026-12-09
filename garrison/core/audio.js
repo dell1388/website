@@ -117,6 +117,32 @@ export class Audio {
     o.connect(og); og.connect(this.master); o.start(t); o.stop(t + 0.4);
   }
 
+  /** A shorter, duller crack than yours, quieter with distance (vol 0..1). */
+  enemyFire(vol = 1) {
+    if (!this.ctx) { return; }
+    const c = this.ctx, t = c.currentTime;
+    const src = c.createBufferSource(); src.buffer = this._noiseBuffer(0.4);
+    const f = c.createBiquadFilter(); f.type = 'lowpass';
+    f.frequency.setValueAtTime(1400, t); f.frequency.exponentialRampToValueAtTime(100, t + 0.3);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.55 * vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
+    src.connect(f); f.connect(g); g.connect(this.master); src.start(t); src.stop(t + 0.4);
+  }
+
+  /** Big low boom for a destroyed tank. */
+  boom() {
+    if (!this.ctx) { return; }
+    const c = this.ctx, t = c.currentTime;
+    const src = c.createBufferSource(); src.buffer = this._noiseBuffer(1.2);
+    const f = c.createBiquadFilter(); f.type = 'lowpass';
+    f.frequency.setValueAtTime(900, t); f.frequency.exponentialRampToValueAtTime(60, t + 1);
+    const g = c.createGain();
+    g.gain.setValueAtTime(1, t); g.gain.exponentialRampToValueAtTime(0.001, t + 1.1);
+    src.connect(f); f.connect(g); g.connect(this.master); src.start(t); src.stop(t + 1.2);
+  }
+
+  hurt() { this.ping(220, 0.18, 'sawtooth', 0.2); this.ping(110, 0.25, 'square', 0.18); }
+
   ping(freq = 880, dur = 0.16, type = 'triangle', vol = 0.3) {
     if (!this.ctx) { return; }
     const c = this.ctx, t = c.currentTime;

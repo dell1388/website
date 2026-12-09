@@ -17,7 +17,7 @@ export default {
 
   on(ev, data, ctx) {
     if (ev === 'fire') { this.data.shots++; }
-    if (ev === 'target:hit' || ev === 'prop:destroyed') { this.data.hits++; }
+    if (ev === 'target:hit' || ev === 'enemy:hit') { this.data.hits++; }
     if (ev === 'target:destroyed') { this.data.opened++; this._save(); }
     if (ev === 'pause') { this._save(); }
   },

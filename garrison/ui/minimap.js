@@ -62,6 +62,14 @@ export class Minimap {
       g.strokeStyle = '#262a1d'; g.lineWidth = 1; g.stroke();
     }
 
+    // enemies: small dark squares with an orange core
+    for (const e of this.world.enemies || []) {
+      if (e.dead) { continue; }
+      const ex = this.ox + (e.x / TILE) * s, ey = this.oy + (e.y / TILE) * s;
+      g.fillStyle = '#262a1d'; g.fillRect(ex - 3, ey - 3, 6, 6);
+      g.fillStyle = '#c8532d'; g.fillRect(ex - 1.5, ey - 1.5, 3, 3);
+    }
+
     const tk = state.tank;
     const x = this.ox + (tk.x / TILE) * s, y = this.oy + (tk.y / TILE) * s;
     g.save();

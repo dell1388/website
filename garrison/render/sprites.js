@@ -39,11 +39,17 @@ export function shadow(g, x, y, rx, ry = rx * 0.6, alpha = 0.14) {
 }
 
 /* ------------------------------------------------------------------ tank */
-const OLIVE = '#5f6b3c';
-const OLIVE_LT = '#6f7b49';
 const TREAD = '#2f3326';
+const SKINS = {
+  player: { hull: '#5f6b3c', top: '#6f7b49', mark: 'star' },
+  enemy:  { hull: '#4b4f4c', top: '#5d625d', mark: 'ring' },
+};
 
 export function drawTank(g, t, time) {
+  const skin = SKINS[t.team] || SKINS.player;
+  const flash = t.hitFlash > 0;
+  const OLIVE = flash ? '#efe9d6' : skin.hull;
+  const OLIVE_LT = flash ? '#efe9d6' : skin.top;
   shadow(g, t.x + 3, t.y + 5, 25, 17);
   g.save();
   g.translate(t.x, t.y);
@@ -71,9 +77,22 @@ export function drawTank(g, t, time) {
   rr(g, 6 + recoil, -3, 36, 6, 1.5); shape(g, OLIVE_LT);
   rr(g, 38 + recoil, -4.5, 6, 9, 1.5); shape(g, OLIVE);
   g.beginPath(); g.arc(recoil * 0.4, 0, 12, 0, TAU); shape(g, OLIVE_LT);
-  star(g, recoil * 0.4, 0, 6); g.fillStyle = P.cream; g.fill();
+  if (skin.mark === 'star') {
+    star(g, recoil * 0.4, 0, 6); g.fillStyle = P.cream; g.fill();
+  } else {
+    g.beginPath(); g.arc(recoil * 0.4, 0, 5.5, 0, TAU);
+    g.strokeStyle = P.red; g.lineWidth = 3; g.stroke();
+  }
 
   g.restore();
+
+  // damage pips over a hurt enemy
+  if (t.team === 'enemy' && t.hp < t.maxHp) {
+    for (let i = 0; i < t.maxHp; i++) {
+      g.fillStyle = i < t.hp ? P.red : 'rgba(38,42,29,0.35)';
+      g.fillRect(t.x - t.maxHp * 5 + i * 10 + 1, t.y - 36, 8, 4);
+    }
+  }
 }
 
 /* ---------------------------------------------------------------- target */
@@ -175,61 +194,6 @@ export function drawSign(g, x, y, text, accent) {
   g.fillRect(-w / 2, h / 2 - 3, w, 3);
   g.fillStyle = P.cream;
   g.fillText(text, 0, -1);
-  g.restore();
-}
-
-/* ----------------------------------------------------------------- props */
-export function drawProp(g, p, time) {
-  shadow(g, p.x + 2, p.y + 3, p.shadow, p.shadow * 0.75);
-  g.save();
-  g.translate(p.x, p.y);
-  const flash = p.hitFlash > 0;
-  if (flash) { g.translate((Math.random() * 2 - 1) * 2, (Math.random() * 2 - 1) * 2); }
-  const lit = (c) => (flash ? P.cream : c);
-  switch (p.kind) {
-    case 'crate': {      // ammo box
-      rr(g, -15, -15, 30, 30, 2); shape(g, lit(P.wood));
-      g.fillStyle = P.ink;
-      g.fillRect(-15, -4, 30, 1.5); g.fillRect(-15, 3, 30, 1.5);
-      break;
-    }
-    case 'barrel': {     // fuel drum, from above
-      g.beginPath(); g.arc(0, 0, 13, 0, TAU); shape(g, lit('#55603a'));
-      g.strokeStyle = 'rgba(38,42,29,0.55)'; g.lineWidth = 1.5;
-      g.beginPath(); g.arc(0, 0, 8.5, 0, TAU); g.stroke();
-      g.fillStyle = P.ink; g.beginPath(); g.arc(4, -4, 2, 0, TAU); g.fill();
-      break;
-    }
-    case 'tyre': {
-      g.beginPath(); g.arc(0, 0, 14, 0, TAU); shape(g, lit(TREAD));
-      g.beginPath(); g.arc(0, 0, 6, 0, TAU); shape(g, '#8a8a72', 1.5);
-      break;
-    }
-    case 'anvil': {
-      rr(g, -15, -6, 30, 12, 2); shape(g, lit('#7b7f74'));
-      rr(g, -6, 6, 12, 8, 1.5); shape(g, lit('#6a6e63'));
-      break;
-    }
-    case 'lantern': {    // field lamp: a dot with a faint pool of light
-      g.fillStyle = 'rgba(217,164,65,0.07)';
-      g.beginPath(); g.arc(0, 0, 22, 0, TAU); g.fill();
-      g.beginPath(); g.arc(0, 0, 4.5, 0, TAU); shape(g, P.gold, 1.5);
-      break;
-    }
-    case 'tree': {       // map symbol for woodland
-      g.beginPath(); g.arc(0, -4, 18, 0, TAU); shape(g, lit('#76844f'));
-      g.fillStyle = P.ink; g.beginPath(); g.arc(0, -4, 2.2, 0, TAU); g.fill();
-      break;
-    }
-    case 'crystal': {
-      g.beginPath(); g.moveTo(0, -20); g.lineTo(10, 0); g.lineTo(0, 13); g.lineTo(-10, 0); g.closePath();
-      shape(g, lit(P.purple));
-      g.strokeStyle = 'rgba(38,42,29,0.45)'; g.lineWidth = 1.2;
-      g.beginPath(); g.moveTo(0, -20); g.lineTo(0, 13); g.stroke();
-      break;
-    }
-    default: break;
-  }
   g.restore();
 }
 

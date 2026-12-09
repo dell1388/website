@@ -24,6 +24,12 @@ export class Tank {
     this.r = HULL_R;
     this.maxSpeed = 235;
     this.bumped = 0;
+    this.team = 'player';
+    this.hp = 5;
+    this.maxHp = 5;
+    this.dead = false;
+    this.calm = 0;         // s since you were last hit (armor regenerates after a while)
+    this.shield = 0;       // s of invulnerability after a respawn
   }
 
   get speed01() { return Math.min(1, Math.abs(this.speed) / this.maxSpeed); }
@@ -86,26 +92,11 @@ export class Tank {
 
   /** Axis-separated circle-vs-tile resolution. */
   _move(dx, dy) {
-    const w = this.world;
     let hit = false;
     this.x += dx;
     if (this._collides()) { this.x -= dx; hit = true; this.speed *= 0.3; }
     this.y += dy;
     if (this._collides()) { this.y -= dy; hit = true; this.speed *= 0.3; }
-    // props
-    for (const p of w.props) {
-      if (p.dead) { continue; }
-      const ddx = this.x - p.x, ddy = this.y - p.y;
-      const dist = Math.hypot(ddx, ddy);
-      const min = this.r + p.r;
-      if (dist < min && dist > 0.001) {
-        const push = (min - dist);
-        this.x += (ddx / dist) * push;
-        this.y += (ddy / dist) * push;
-        this.speed *= 0.55;
-        hit = true;
-      }
-    }
     if (hit && this.bumped <= 0) { this.bumped = 0.25; }
     return hit;
   }

@@ -212,7 +212,9 @@ body {
   transition: transform 0.05s linear;
 }
 .fill.ready { background: var(--olive); }
-.fill.speed { background: var(--signal); }
+.fill.speed { background: var(--ink-soft); }
+.fill.armor { background: var(--olive); transition: transform 0.2s ease; }
+.fill.armor.low { background: var(--signal); }
 
 .keyhint {
   font-size: 12px;

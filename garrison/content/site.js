@@ -25,7 +25,6 @@ export const ROOMS = [
     floor: 'stone',
     accent: '#c98f4b',
     hub: true,
-    decor: ['lantern', 'crate', 'flowers'],
   },
   {
     id: 'armory',
@@ -36,7 +35,6 @@ export const ROOMS = [
     accent: '#b0533f',
     href: '/clockwords/',
     corridor: { order: 'h' },
-    decor: ['crate', 'barrel', 'rug'],
   },
   {
     id: 'spire',
@@ -47,7 +45,6 @@ export const ROOMS = [
     accent: '#7a6bd6',
     href: '/wizardgame/',
     corridor: { order: 'h' },
-    decor: ['lantern', 'crystal', 'rug'],
   },
   {
     id: 'yard',
@@ -58,7 +55,6 @@ export const ROOMS = [
     accent: '#7d9b4e',
     href: '/vehicle-spotter/',
     corridor: { order: 'h' },
-    decor: ['crate', 'barrel', 'tyre', 'grass'],
   },
   {
     id: 'depot',
@@ -69,7 +65,6 @@ export const ROOMS = [
     accent: '#c0503a',
     href: '/russian-vocab/',
     corridor: { order: 'h' },
-    decor: ['crate', 'lantern', 'tree'],
   },
   {
     id: 'nursery',
@@ -80,7 +75,6 @@ export const ROOMS = [
     accent: '#d98bb0',
     href: '/baby-names/',
     corridor: { order: 'h' },
-    decor: ['flowers', 'rug', 'lantern'],
   },
   {
     id: 'workshop',
@@ -92,7 +86,6 @@ export const ROOMS = [
     href: null,               // no href => target is a "locked" sign, cannot be shot open
     locked: 'UNDER CONSTRUCTION',
     corridor: { order: 'h' },
-    decor: ['crate', 'anvil', 'lantern'],
   },
   {
     id: 'friends',
@@ -103,7 +96,6 @@ export const ROOMS = [
     accent: '#e8b44a',
     href: '/friends/',
     corridor: { order: 'v' },
-    decor: ['flowers', 'grass', 'lantern'],
     // Several targets instead of one: each shows the friend's logo and
     // opens their site. dx/dy are tile offsets from the room centre.
     targets: [
@@ -124,8 +116,18 @@ export const ROOMS = [
     accent: '#8d7bb0',
     href: '/classic.html',
     corridor: { order: 'v' },
-    decor: ['crate', 'lantern', 'rug'],
   },
+];
+
+/**
+ * AI tanks (tile coords). They never enter or fire into the hub.
+ *   patrol: drives `route` on a loop, firing on the move.
+ *   guard:  holds `at`, turret sweeping; `facing` is radians (0 = east, PI/2 = south).
+ */
+export const ENEMIES = [
+  { id: 'yard-patrol', mode: 'patrol', route: [[11, 43], [22, 43], [22, 50], [11, 50]] },
+  { id: 'spire-patrol', mode: 'patrol', route: [[72, 14], [61, 14], [61, 8], [72, 8]] },
+  { id: 'armory-guard', mode: 'guard', at: [11, 7], facing: Math.PI / 4 },
 ];
 
 /** Where the tank starts (tile coords, inside the hub). */
