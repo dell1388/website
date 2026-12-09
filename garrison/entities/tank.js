@@ -12,7 +12,9 @@ export class Tank {
     this.turret = world.spawn.angle;     // turret heading
     this.speed = 0;
     this.vx = 0; this.vy = 0;
-    this.treadOffset = 0;
+    this.treadOffset = 0;   // kept for anything that just wants "is it rolling"
+    this.treadL = 0;        // distance each track's surface has travelled
+    this.treadR = 0;
     this.reload = 0;
     this.reloadTime = 0.85;
     this.recoil = 0;
@@ -46,6 +48,7 @@ export class Tank {
 
     // Tanks pivot in place, but turn faster when rolling.
     const rate = (1.75 + Math.min(1, Math.abs(this.speed) / 170) * 0.9) * (1 - this.boost * 0.2);
+    const before = this.angle;
     this.angle += turn * rate * dt * (this.speed < -5 ? -1 : 1);
     this.angle = (this.angle + TAU * 2) % TAU;
 
@@ -54,7 +57,14 @@ export class Tank {
     this.vx = nx; this.vy = ny;
     this._move(nx * dt, ny * dt);
 
-    this.treadOffset += (this.speed * dt) / 6 + Math.abs(turn) * dt * 7;
+    // Each track moves at hull speed plus or minus its share of the turn
+    // (left is local -y, right +y; a clockwise turn slows the right track).
+    // The scale keeps the pattern slow enough that it never strobes backwards.
+    const spin = dt > 0 ? angleDelta(before, this.angle) / dt : 0;
+    const TRACK = 30;
+    this.treadL += ((this.speed + spin * TRACK) * dt) / 6;
+    this.treadR += ((this.speed - spin * TRACK) * dt) / 6;
+    this.treadOffset += (Math.abs(this.speed) * dt) / 6 + Math.abs(spin) * dt * 5;
 
     // Turret aim
     if (aimWorld) {

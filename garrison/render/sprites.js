@@ -54,7 +54,9 @@ export function drawTank(g, t, time) {
     const ty = side * 15;
     rr(g, -24, ty - 7, 48, 14, 3); shape(g, TREAD);
     g.fillStyle = 'rgba(239,233,214,0.16)';
-    const off = ((t.treadOffset * side) % 7 + 7) % 7;
+    // lines slide toward the back as the track rolls forward, so they read as gripping the ground
+    const run = side < 0 ? t.treadL : t.treadR;
+    const off = ((-run % 7) + 7) % 7;
     for (let x = -22 + off; x < 22; x += 7) { g.fillRect(x, ty - 5, 1.5, 10); }
   }
 
