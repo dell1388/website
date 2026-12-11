@@ -8,13 +8,17 @@ DATA=/var/lib/visitors
 PW=/etc/nginx/visitors.htpasswd
 USER_NAME=ben
 
-echo "== visitors: where is nginx?"
-command -v nginx || echo "   nginx not on PATH"
-ps -eo pid,user,args | grep -i "[n]ginx" | head -5 || true
-nginx -V 2>&1 | tr ' ' '\n' | grep -E -- '--(conf-path|error-log-path|http-log-path|prefix)=' || true
-command -v docker >/dev/null && docker ps --format '{{.Names}} {{.Image}} {{.Ports}}' 2>/dev/null | head || true
-ls -d /etc/nginx /usr/local/nginx /usr/local/etc/nginx /opt/nginx /www/server/nginx 2>&1 | head
-ls /var/log/nginx 2>&1 | head
+if [ -e /etc/NIXOS ]; then
+  echo "== visitors: NixOS host, probing"
+  nixos-version 2>/dev/null
+  for c in python3 python openssl sqlite3 systemd-run crontab; do printf '   %-12s %s\n' $c "$(command -v $c || echo -)"; done
+  ls -la /etc/systemd/system 2>&1 | head -2
+  ls /etc/nixos 2>&1
+  grep -c "virtualHosts" /etc/nixos/*.nix 2>/dev/null
+  grep -n "imports\|services.nginx\|root = \|/var/www" /etc/nixos/*.nix 2>/dev/null | cut -c1-90 | head -20
+  grep -c "git clean" /root/update-website.sh 2>/dev/null
+  exit 0
+fi
 set -e
 echo "== visitors: files"
 mkdir -p $DATA/www /etc/visitors
