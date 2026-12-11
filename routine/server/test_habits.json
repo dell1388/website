@@ -1,0 +1,20 @@
+{
+  "tz": "America/Chicago",
+  "habits": [
+    {"id": "wake", "name": "Up by 6:30", "short": "up", "kind": "daily", "deadline": "06:45",
+     "aliases": ["up", "awake", "woke up", "im up", "i'm up"],
+     "nudges": [{"at": "06:30", "text": "6:30, up. {today} Reply \"up\"."},
+                {"at": "06:45", "text": "Up?"}]},
+    {"id": "reading", "name": "Reading", "short": "reading", "kind": "daily",
+     "aliases": ["read", "reading"], "nudges": [{"at": "21:00", "text": "No reading yet."}]},
+    {"id": "gym", "name": "Gym", "short": "gym", "kind": "weekly", "target": 3, "slack": 1,
+     "aliases": ["gym", "lifted"],
+     "nudges": [{"at": "16:45", "text": "Gym: {count}/{target} this week, {days_left} days left."}]},
+    {"id": "trash", "name": "Trash", "short": "trash", "kind": "interval", "every_days": 2,
+     "aliases": ["trash", "took out the trash"],
+     "nudges": [{"at": "18:00", "text": "Trash is due today."}]},
+    {"id": "dishes", "name": "Dishes", "short": "dishes", "kind": "daily",
+     "aliases": ["dishes", "did the dishes"],
+     "nudges": [{"at": "20:30", "text": "Dishes time."}]}
+  ]
+}

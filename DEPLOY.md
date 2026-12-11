@@ -32,6 +32,7 @@ sitemap.xml       sitemap
 logo.png, favicon.ico, favicon-32.png, apple-touch-icon.png   the L logo
 friends/          friends page + their logos
 baby-names/       Name Nursery (page + backend, see below)
+routine/          routine tracker (page + backend, see routine/README.md)
 garrison/         the whole directory, folders intact
 bg.jpg            only used by classic.html; already there
 ```
@@ -96,3 +97,17 @@ It asks for the bot's Matrix login, your Matrix ID and a Claude token or API
 key, installs the `element-bot` service and copies the nginx snippet. Add
 `include snippets/element-bot.conf;` to the benpewitt.com `server { }` block
 if it says so. Details in `element-bot/README.md`. Logs: `journalctl -u element-bot`.
+
+## Routine tracker backend (one-time)
+
+`/routine/` needs its API running. As root, after a deploy (and after the
+Element bot setup, so the two get linked):
+
+```
+bash /var/www/html/routine/server/setup.sh
+```
+
+It asks for the page password, puts the habit list in
+`/etc/routine/routine.json` (not in git), installs the `routine` service,
+copies the nginx snippet (add `include snippets/routine.conf;` if it says
+so) and links the Element bot. Details: `routine/README.md`.

@@ -1,0 +1,45 @@
+{
+  "tz": "America/Chicago",
+  "week_starts": "monday",
+  "habits": [
+    {
+      "id": "wake",
+      "name": "Up by 6:30",
+      "short": "up",
+      "kind": "daily",
+      "deadline": "06:45",
+      "aliases": ["up", "awake", "woke up", "wake up", "im up", "i'm up", "wake"],
+      "nudges": [
+        {"at": "06:30", "text": "6:30, time to get up. {today} Reply \"up\" when you're up."},
+        {"at": "06:45", "text": "Not checked in yet this morning. Up?"}
+      ]
+    },
+    {
+      "id": "reading",
+      "name": "Read for 20 minutes",
+      "short": "reading",
+      "kind": "daily",
+      "aliases": ["read", "reading", "book"],
+      "nudges": [{"at": "21:00", "text": "No reading logged today yet."}]
+    },
+    {
+      "id": "gym",
+      "name": "Gym",
+      "short": "gym",
+      "kind": "weekly",
+      "target": 3,
+      "slack": 1,
+      "aliases": ["gym", "lifted", "workout", "worked out"],
+      "nudges": [{"at": "17:00", "text": "Gym: {count}/{target} this week, {days_left} days left. Going today?"}]
+    },
+    {
+      "id": "plants",
+      "name": "Water the plants",
+      "short": "plants",
+      "kind": "interval",
+      "every_days": 3,
+      "aliases": ["plants", "watered", "watered the plants"],
+      "nudges": [{"at": "18:00", "text": "Plants are due today."}]
+    }
+  ]
+}

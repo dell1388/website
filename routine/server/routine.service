@@ -1,0 +1,18 @@
+[Unit]
+Description=Routine tracker API (benpewitt.com/routine)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=routine
+Group=routine
+ExecStart=/usr/bin/python3 /var/www/html/routine/server/app.py serve
+# app.py exits after a deploy changes it or routine.json; this brings it straight back.
+Restart=always
+RestartSec=2
+NoNewPrivileges=true
+ProtectSystem=full
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
