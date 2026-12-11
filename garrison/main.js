@@ -2,6 +2,9 @@ import { buildWorld, TILE } from './world/world.js';
 import { buildTargets, markVisited } from './entities/target.js';
 import { Tank } from './entities/tank.js';
 import { buildEnemies } from './entities/enemy.js';
+import { PLAYER_TANKS, DEFAULT_TANK } from './content/tanks.js';
+import { MOTOR_POOL } from './content/site.js';
+import { load, save } from './core/storage.js';
 import { Bullets } from './entities/bullet.js';
 import { Input } from './core/input.js';
 import { Camera } from './core/camera.js';
@@ -26,6 +29,15 @@ class Game {
     this.world.targets = buildTargets(this.world);
 
     this.tank = new Tank(this.world);
+    const saved = load('garrison.tank');
+    const pick = PLAYER_TANKS[saved] ? saved : DEFAULT_TANK;
+    this.tank.applySpec(pick, PLAYER_TANKS[pick]);
+    // parking bays in the Motor Pool; the one matching your tank stands empty
+    this.world.bays = MOTOR_POOL.filter((b) => PLAYER_TANKS[b.model]).map((b) => ({
+      ...b, x: (b.x + 0.5) * TILE, y: (b.y + 0.5) * TILE, spec: PLAYER_TANKS[b.model],
+    }));
+    this.swapT = 0;
+    this.aimPoint = null;
     this.enemies = this.world.enemies;
     this.hurtT = 0;           // red flash after you take a hit
     this.bullets = new Bullets(this.world);
@@ -163,7 +175,9 @@ class Game {
       if (tank.respawnT <= 0) { this._respawn(); }
     } else {
       tank.update(dt, input, aim);
+      this.aimPoint = this._aimPoint(aim);
       if (input.fireHeld && tank.canFire()) { this._fire(); }
+      this._garage(dt);
       if (tank.shield > 0) { tank.shield -= dt; }
       // armor creeps back once you have been out of trouble for a while
       tank.calm += dt;
@@ -180,6 +194,7 @@ class Game {
     this.bullets.update(dt, {
       tanks: [tank, ...this.enemies],
       onTank: (tk, b) => (tk === tank ? this._hurtPlayer(b) : this._hitEnemy(tk, b)),
+      onSplash: (b) => this._splash(b),
       onWall: (x, y) => {
         this.particles.burst(x, y, 7, {
           color: ['#cfc6a6', '#a9a284', '#6f6d54'], speed: 150, life: 0.4, size: 3.4, drag: 0.85,
@@ -191,7 +206,7 @@ class Game {
       onTarget: (t, b) => this._hitTarget(t, b),
       onTrail: (b) => {
         this.particles.spawn({
-          x: b.x, y: b.y, vx: 0, vy: 0, life: 0.35, max: 0.35, size: 3,
+          x: b.x, y: b.y - (b.h || 0) * 0.6, vx: 0, vy: 0, life: 0.35, max: 0.35, size: 3,
           color: b.team === 'enemy' ? 'rgba(200,83,45,0.45)' : '#ddd6c0', shape: 'smoke', drag: 0.9, fade: 0.6,
         });
       },
@@ -234,9 +249,50 @@ class Game {
     this.hud.update(dt, this);
   }
 
+  /** Where a howitzer shell would land: the cursor, or ahead of the gun, within range. */
+  _aimPoint(aim) {
+    const t = this.tank, arty = t.spec && t.spec.arty;
+    if (!arty) { return null; }
+    let ax, ay;
+    if (aim) { ax = aim.x; ay = aim.y; } else {
+      ax = t.x + Math.cos(t.turret) * arty.range * 0.6;
+      ay = t.y + Math.sin(t.turret) * arty.range * 0.6;
+    }
+    const d = Math.hypot(ax - t.x, ay - t.y) || 1;
+    const k = clamp(d, 110, arty.range) / d;
+    return { x: t.x + (ax - t.x) * k, y: t.y + (ay - t.y) * k };
+  }
+
+  /** Motor Pool: drive into a parked tank to take it. */
+  _garage(dt) {
+    if (this.swapT > 0) { this.swapT -= dt; return; }
+    const t = this.tank;
+    const room = this.world.roomAtPx(t.x, t.y);
+    if (!room || !room.hub) { return; }
+    for (const bay of this.world.bays) {
+      if (bay.model === t.model) { continue; }
+      if (Math.hypot(t.x - bay.x, t.y - bay.y) > t.r + 22) { continue; }
+      t.x = bay.x; t.y = bay.y; t.angle = bay.angle; t.turret = bay.angle;
+      t.applySpec(bay.model, bay.spec);
+      this.swapT = 1;
+      save('garrison.tank', bay.model);
+      this.hud.showToast(bay.spec.name, bay.spec.tip);
+      this.audio.ui();
+      this.registry.emit('tank:swap', bay.model);
+      return;
+    }
+  }
+
   _fire() {
-    const m = this.tank.fire();
-    this.bullets.spawn(m.x, m.y, m.angle);
+    const t = this.tank;
+    const m = t.fire();
+    if (t.spec.arty && this.aimPoint) {
+      const a = t.spec.arty;
+      this.bullets.spawnArc(m.x, m.y, this.aimPoint.x, this.aimPoint.y,
+        { flight: a.flight, splash: a.splash, damage: t.damage });
+    } else {
+      this.bullets.spawn(m.x, m.y, m.angle, { damage: t.damage });
+    }
     this.camera.kick(7);
     this.audio.fire();
     const ca = Math.cos(m.angle), sa = Math.sin(m.angle);
@@ -252,7 +308,7 @@ class Game {
   }
 
   _enemyFire(e, shot) {
-    this.bullets.spawn(shot.x, shot.y, shot.angle, { team: 'enemy', speed: shot.speed });
+    this.bullets.spawn(shot.x, shot.y, shot.angle, { team: 'enemy', speed: shot.speed, damage: shot.damage });
     const ca = Math.cos(shot.angle), sa = Math.sin(shot.angle);
     this.particles.burst(shot.x + ca * 4, shot.y + sa * 4, 8, {
       color: ['#fff3c4', '#ffd47a', '#ff9d4d'], speed: 200, life: 0.25, size: 4,
@@ -286,9 +342,9 @@ class Game {
       color: ['#efe9d6', '#c8532d', '#4a4e47'], speed: 200, life: 0.45, size: 4, drag: 0.86,
     });
     this.registry.emit('enemy:hit', e);
-    if (e.damage()) {
+    if (e.hurt(b.damage || 1)) {
       this._explode(e.x, e.y);
-      this.hud.showToast('Enemy tank down', 'it will be back in a while');
+      this.hud.showToast(`${e.spec.name} destroyed`, 'it will be back in a while');
       this.registry.emit('enemy:destroyed', e);
     }
   }
@@ -299,7 +355,7 @@ class Game {
       color: ['#fff3c4', '#c8532d', '#5f6b3c'], speed: 200, life: 0.45, size: 4, drag: 0.86,
     });
     if (tank.shield > 0) { this.audio.thud(); return; }
-    tank.hp = Math.floor(tank.hp) - 1;
+    tank.hp = Math.ceil(tank.hp) - (b.damage || 1);
     tank.calm = 0;
     this.hurtT = 0.35;
     this.camera.kick(10);
@@ -327,10 +383,30 @@ class Game {
     });
   }
 
+  /** A howitzer shell lands: everything in the blast radius takes the hit. */
+  _splash(b) {
+    this.camera.kick(8);
+    this.audio.boom();
+    this.renderer.stamp(b.x, b.y, 18, 0.16);
+    this.particles.burst(b.x, b.y, 26, {
+      color: ['#fff3c4', '#ffd47a', '#c8532d', '#6f6d54'], speed: 260, life: 0.6, size: 5, drag: 0.86,
+    });
+    this.particles.burst(b.x, b.y, 10, {
+      color: 'rgba(120,118,100,0.55)', speed: 90, life: 1.2, size: 11, shape: 'smoke', drag: 0.92, fade: 0.4,
+    });
+    for (const e of this.enemies) {
+      if (!e.dead && Math.hypot(e.x - b.x, e.y - b.y) < b.splash + e.r) { this._hitEnemy(e, b); }
+    }
+    for (const t of this.world.targets) {
+      if (t.state !== 'done' && Math.hypot(t.x - b.x, t.y - b.y) < b.splash + t.r) { this._hitTarget(t, b); }
+    }
+  }
+
   _respawn() {
     const t = this.tank, s = this.world.spawn;
     t.x = s.x; t.y = s.y; t.angle = s.angle; t.turret = s.angle;
-    t.speed = 0; t.hp = t.maxHp; t.dead = false; t.shield = 2.5; t.calm = 0;
+    t.applySpec(t.model, t.spec);           // full armor, fresh clip
+    t.dead = false; t.shield = 2.5; t.calm = 0;
     // enemy shells still in the air would be unfair
     this.bullets.list = this.bullets.list.filter((b) => b.team !== 'enemy');
     this.registry.emit('player:respawn', t);
@@ -393,6 +469,7 @@ class Game {
       if (d.x < view.x0 - 30 || d.x > view.x1 + 30 || d.y < view.y0 - 30 || d.y > view.y1 + 30) { continue; }
       drawDecor(g, d, this.time);
     }
+    this.renderer.drawGarage(g, view, this.tank);
     this.renderer.drawRoomBanners(g, view, this.time);
     this.renderer.drawWalls(g, view, this.time);
     this.renderer.drawEntities(g, this, this.time);

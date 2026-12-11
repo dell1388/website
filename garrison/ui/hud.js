@@ -73,18 +73,22 @@ export class HUD {
       }
     }
 
-    const r = tank.reload > 0 ? 1 - tank.reload / tank.reloadTime : 1;
+    const r = tank.reload > 0 ? 1 - tank.reload / tank.reloadSpan : 1;
     if (this.reloadFill) {
       this.reloadFill.style.transform = `scaleX(${r})`;
       this.reloadFill.classList.toggle('ready', r >= 1);
     }
-    text(this.reloadLabel, r >= 1 ? 'SHELL READY' : 'RELOADING');
+    const clip = tank.spec && tank.spec.clip;
+    text(this.reloadLabel, clip
+      ? (tank.clipRefill ? 'RELOADING CLIP' : `CLIP ${tank.clipLeft}/${clip.size}`)
+      : (r >= 1 ? 'SHELL READY' : 'RELOADING'));
     const armor = tank.dead ? 0 : tank.hp / tank.maxHp;
     if (this.armorFill) {
       this.armorFill.style.transform = `scaleX(${armor})`;
       this.armorFill.classList.toggle('low', armor <= 0.4);
     }
-    text(this.armorLabel, tank.dead ? 'KNOCKED OUT' : armor <= 0.4 ? 'ARMOR LOW' : 'ARMOR');
+    const nm = tank.spec ? tank.spec.name.toUpperCase() + ' · ' : '';
+    text(this.armorLabel, nm + (tank.dead ? 'KNOCKED OUT' : armor <= 0.4 ? 'ARMOR LOW' : 'ARMOR'));
     if (this.speedFill) { this.speedFill.style.transform = `scaleX(${Math.min(1, tank.speed01)})`; }
 
     if (this.toastT > 0) {

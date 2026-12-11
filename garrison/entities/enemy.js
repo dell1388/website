@@ -1,12 +1,11 @@
 import { TILE } from '../world/world.js';
 import { ENEMIES } from '../content/site.js';
+import { ENEMY_TANKS } from '../content/tanks.js';
 import { Tank } from './tank.js';
 import { clamp, angleDelta, TAU } from '../core/rng.js';
 
 const SIGHT = 540;          // px an enemy can spot you from (with a clear line)
 const FORGET = 2.2;         // s an enemy keeps tracking after losing sight
-const SHELL_SPEED = 520;    // slower than yours, so they can be dodged
-const HP = 3;
 const RESPAWN = 28;         // s before a destroyed enemy comes back
 
 /**
@@ -24,8 +23,9 @@ export class Enemy extends Tank {
     this.mode = def.mode;
     this.route = (def.route || [def.at]).map(([tx, ty]) => ({ x: (tx + 0.5) * TILE, y: (ty + 0.5) * TILE }));
     this.home = { ...this.route[0], angle: def.facing ?? 0 };
-    this.maxSpeed = 105;
-    this.reloadTime = 2.1;
+    const id = ENEMY_TANKS[def.model] ? def.model : 'panther';
+    this.applySpec(id, ENEMY_TANKS[id]);
+    this.shellSpeed = this.spec.shell || 540;   // slower than yours, so they can be dodged
     this.reset();
   }
 
@@ -33,7 +33,7 @@ export class Enemy extends Tank {
     this.x = this.home.x; this.y = this.home.y;
     this.angle = this.home.angle; this.turret = this.home.angle;
     this.speed = 0;
-    this.hp = HP; this.maxHp = HP;
+    this.hp = this.maxHp;
     this.dead = false; this.respawnT = 0;
     this.wp = this.route.length > 1 ? 1 : 0;
     this.stuck = 0;
@@ -105,7 +105,7 @@ export class Enemy extends Tank {
     // --- turret: track you (with a little lead) or sweep
     let aim;
     if (this.alert > 0 && !safe) {
-      const lead = (dist / SHELL_SPEED) * 0.55;
+      const lead = (dist / this.shellSpeed) * 0.55;
       aim = Math.atan2(player.y + player.vy * lead - this.y, player.x + player.vx * lead - this.x);
     } else if (this.mode === 'guard') {
       this.sweep += dt * 0.5;
@@ -125,13 +125,13 @@ export class Enemy extends Tank {
       this.recoil = 1;
       const spread = (Math.random() - 0.5) * 0.09;
       const a = this.turret + spread;
-      return { x: this.x + Math.cos(a) * 44, y: this.y + Math.sin(a) * 44, angle: a, speed: SHELL_SPEED };
+      return { x: this.x + Math.cos(a) * this.muzzle, y: this.y + Math.sin(a) * this.muzzle, angle: a, speed: this.shellSpeed, damage: this.damage };
     }
     return null;
   }
 
-  damage() {
-    this.hp--;
+  hurt(n = 1) {
+    this.hp -= n;
     this.hitFlash = 0.1;
     this.alert = FORGET * 2;      // shooting it gives your position away
     if (this.hp <= 0) {

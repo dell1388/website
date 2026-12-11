@@ -120,14 +120,28 @@ export const ROOMS = [
 ];
 
 /**
- * AI tanks (tile coords). They never enter or fire into the hub.
+ * AI tanks (tile coords), German models from content/tanks.js ENEMY_TANKS.
+ * They never enter or fire into the hub.
  *   patrol: drives `route` on a loop, firing on the move.
  *   guard:  holds `at`, turret sweeping; `facing` is radians (0 = east, PI/2 = south).
  */
 export const ENEMIES = [
-  { id: 'yard-patrol', mode: 'patrol', route: [[11, 43], [22, 43], [22, 50], [11, 50]] },
-  { id: 'spire-patrol', mode: 'patrol', route: [[72, 14], [61, 14], [61, 8], [72, 8]] },
-  { id: 'armory-guard', mode: 'guard', at: [11, 7], facing: Math.PI / 4 },
+  { id: 'yard-patrol', model: 'panther', mode: 'patrol', route: [[11, 43], [22, 43], [22, 50], [11, 50]] },
+  { id: 'spire-patrol', model: 'leopard1', mode: 'patrol', route: [[72, 14], [61, 14], [61, 8], [72, 8]] },
+  { id: 'armory-guard', model: 'tiger2', mode: 'guard', at: [11, 7], facing: Math.PI / 4 },
+];
+
+/**
+ * Parking bays in the Motor Pool (tile coords). Drive into a parked tank to
+ * take it; the one you leave goes back to its own bay. `angle` is the way it
+ * faces (PI/2 = south).
+ */
+export const MOTOR_POOL = [
+  { model: 'is7', x: 37, y: 26.2, angle: Math.PI / 2 },
+  { model: 'hellcat', x: 39.4, y: 26.2, angle: Math.PI / 2 },
+  { model: 'amx50', x: 45, y: 26.2, angle: Math.PI / 2 },
+  { model: 'strv103', x: 47.4, y: 26.2, angle: Math.PI / 2 },
+  { model: 'k9', x: 37.4, y: 33.8, angle: -Math.PI / 2 },
 ];
 
 /** Where the tank starts (tile coords, inside the hub). */

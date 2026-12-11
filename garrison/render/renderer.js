@@ -2,7 +2,8 @@ import { TILE, FLOOR } from '../world/world.js';
 import { FLOORS, WALL_C, P, FONT } from './palette.js';
 import { TAU } from '../core/rng.js';
 
-import { drawDecor, drawTarget, drawTank, roundRect } from './sprites.js';
+import { drawDecor, drawTarget, roundRect } from './sprites.js';
+import { drawModel } from './models.js';
 
 export class Renderer {
   constructor(world) {
@@ -80,6 +81,43 @@ export class Renderer {
     }
   }
 
+  /** Motor Pool: a painted pad and name under every bay. */
+  drawGarage(g, view, tank) {
+    const bays = this.world.bays || [];
+    if (!bays.length) { return; }
+    g.save();
+    for (const b of bays) {
+      if (b.x < view.x0 - 100 || b.x > view.x1 + 100 || b.y < view.y0 - 100 || b.y > view.y1 + 100) { continue; }
+      const mine = b.model === tank.model;
+      g.save();
+      g.translate(b.x, b.y);
+      g.rotate(b.angle);
+      g.setLineDash([7, 5]);
+      g.strokeStyle = mine ? 'rgba(200,83,45,0.7)' : 'rgba(38,42,29,0.35)';
+      g.lineWidth = 2;
+      g.strokeRect(-36, -26, 72, 52);
+      g.restore();
+      // label on the open side of the bay: name, then nation under it
+      const ny = Math.sin(b.angle) > 0 ? b.y + 44 : b.y - 57;
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.font = `600 11px ${FONT.label}`;
+      if ('letterSpacing' in g) { g.letterSpacing = '1px'; }
+      g.fillStyle = mine ? P.red : 'rgba(38,42,29,0.7)';
+      g.fillText(mine ? `${b.spec.name.toUpperCase()} · YOURS` : b.spec.name.toUpperCase(), b.x, ny);
+      g.font = `500 10px ${FONT.body}`;
+      if ('letterSpacing' in g) { g.letterSpacing = '0px'; }
+      g.fillStyle = 'rgba(38,42,29,0.5)';
+      g.fillText(b.spec.nation, b.x, ny + 13);
+    }
+    // one painted instruction on the floor
+    const hub = this.world.hub;
+    g.font = `600 12px ${FONT.label}`;
+    if ('letterSpacing' in g) { g.letterSpacing = '3px'; }
+    g.fillStyle = 'rgba(38,42,29,0.35)';
+    g.fillText('DRIVE INTO A TANK TO TAKE IT', (hub.x + hub.w - 3.2) * TILE, (hub.y + hub.h - 1.4) * TILE);
+    g.restore();
+  }
+
   drawRoomBanners(g, view, time) {
     for (const r of this.world.rooms) {
       const cx = (r.x + r.w / 2) * TILE;
@@ -138,7 +176,12 @@ export class Renderer {
     const sortable = [];
     for (const e of world.enemies || []) {
       if (e.dead || !near(e, 80)) { continue; }
-      sortable.push({ y: e.y, draw: (gg) => drawTank(gg, e, time) });
+      sortable.push({ y: e.y, draw: (gg) => { drawModel(gg, e.model, e); enemyTag(gg, e); } });
+    }
+    for (const b of world.bays || []) {
+      if (b.model === tank.model || !near(b, 80)) { continue; }
+      const still = { x: b.x, y: b.y, angle: b.angle, turret: b.angle };
+      sortable.push({ y: b.y, draw: (gg) => drawModel(gg, b.model, still) });
     }
     for (const t of world.targets) {
       if (t.state === 'done') { continue; }
@@ -146,12 +189,35 @@ export class Renderer {
     }
     // after a respawn your tank blinks while it cannot be hurt
     const blink = tank.shield > 0 && Math.floor(time * 10) % 2 === 0;
-    if (!tank.dead && !blink) { sortable.push({ y: tank.y, draw: (gg) => drawTank(gg, tank, time) }); }
+    if (!tank.dead && !blink) { sortable.push({ y: tank.y, draw: (gg) => drawModel(gg, tank.model, tank) }); }
     sortable.sort((a, b) => a.y - b.y);
     for (const s of sortable) { s.draw(g); }
 
-    // shells: yours ink, theirs signal orange
+    // howitzer: where the next shell will land
+    if (state.aimPoint && !tank.dead) {
+      const a = state.aimPoint, sp = tank.spec.arty.splash;
+      g.save();
+      g.strokeStyle = tank.reload > 0 ? 'rgba(38,42,29,0.35)' : P.red;
+      g.lineWidth = 2; g.setLineDash([6, 5]);
+      g.beginPath(); g.arc(a.x, a.y, sp, 0, TAU); g.stroke();
+      g.setLineDash([]);
+      g.beginPath(); g.moveTo(a.x - 8, a.y); g.lineTo(a.x + 8, a.y); g.moveTo(a.x, a.y - 8); g.lineTo(a.x, a.y + 8); g.stroke();
+      g.restore();
+    }
+
+    // shells: yours ink, theirs signal orange; howitzer shells fly high, shadow below
     for (const b of bullets.list) {
+      if (b.arc) {
+        g.save();
+        g.globalAlpha = 0.25; g.fillStyle = P.ink;
+        g.beginPath(); g.ellipse(b.x, b.y, 5, 3, 0, 0, TAU); g.fill();
+        g.globalAlpha = 1;
+        const s = 1 + b.h / 160;
+        g.translate(b.x, b.y - b.h * 0.6); g.rotate(b.angle); g.scale(s, s);
+        g.fillStyle = P.ink; roundRect(g, -7, -3.5, 14, 7, 3.5); g.fill();
+        g.restore();
+        continue;
+      }
       const c = b.team === 'enemy' ? P.red : P.ink;
       g.save();
       g.translate(b.x, b.y);
@@ -181,3 +247,26 @@ export class Renderer {
 }
 
 export { drawDecor };
+
+/** Small ink tag with the enemy's name in signal orange, plus damage pips once hurt. */
+function enemyTag(g, e) {
+  const name = e.spec.name.toUpperCase();
+  g.save();
+  g.font = `600 10px ${FONT.label}`;
+  if ('letterSpacing' in g) { g.letterSpacing = '1px'; }
+  const w = g.measureText(name).width + 12;
+  const y = e.y - 44;
+  g.fillStyle = 'rgba(38,42,29,0.85)';
+  g.fillRect(e.x - w / 2, y - 8, w, 15);
+  g.fillStyle = P.red;
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(name, e.x, y);
+  if (e.hp < e.maxHp) {
+    const pw = Math.min(10, (w - 4) / e.maxHp);
+    for (let i = 0; i < e.maxHp; i++) {
+      g.fillStyle = i < e.hp ? P.red : 'rgba(38,42,29,0.35)';
+      g.fillRect(e.x - (e.maxHp * pw) / 2 + i * pw + 1, y + 10, pw - 2, 4);
+    }
+  }
+  g.restore();
+}

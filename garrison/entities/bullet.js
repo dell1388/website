@@ -8,19 +8,40 @@ const LIFE = 2.2;
 export class Bullets {
   constructor(world) { this.world = world; this.list = []; }
 
-  spawn(x, y, angle, { team = 'player', speed = SPEED } = {}) {
+  spawn(x, y, angle, { team = 'player', speed = SPEED, damage = 1 } = {}) {
     this.list.push({
       x, y, px: x, py: y,
       vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
-      angle, life: LIFE, trail: 0, team,
+      angle, life: LIFE, trail: 0, team, damage,
+    });
+  }
+
+  /**
+   * Howitzer shell: flies over everything and bursts at (x1, y1).
+   * `h` is its height above the ground (for drawing), 0 at both ends.
+   */
+  spawnArc(x0, y0, x1, y1, { team = 'player', flight = 1, splash = 70, damage = 1 } = {}) {
+    this.list.push({
+      arc: true, x: x0, y: y0, x0, y0, x1, y1, k: 0, h: 0, flight, splash, damage, team,
+      angle: Math.atan2(y1 - y0, x1 - x0), trail: 0,
     });
   }
 
   /** tanks: [{x, y, r, team, dead}] · onWall(x,y) / onTank(tank,b) / onTarget(target,b) / onTrail(b) */
-  update(dt, { tanks = [], onWall, onTank, onTarget, onTrail }) {
+  update(dt, { tanks = [], onWall, onTank, onTarget, onTrail, onSplash }) {
     const w = this.world;
     for (let i = this.list.length - 1; i >= 0; i--) {
       const b = this.list[i];
+      if (b.arc) {
+        b.k = Math.min(1, b.k + dt / b.flight);
+        b.x = b.x0 + (b.x1 - b.x0) * b.k;
+        b.y = b.y0 + (b.y1 - b.y0) * b.k;
+        b.h = Math.sin(Math.PI * b.k) * Math.min(160, 40 + Math.hypot(b.x1 - b.x0, b.y1 - b.y0) * 0.3);
+        if (b.k >= 1) { this.list.splice(i, 1); onSplash && onSplash(b); continue; }
+        b.trail -= dt;
+        if (b.trail <= 0) { b.trail = 0.03; onTrail && onTrail(b); }
+        continue;
+      }
       b.life -= dt;
       if (b.life <= 0) { this.list.splice(i, 1); continue; }
       b.px = b.x; b.py = b.y;

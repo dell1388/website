@@ -30,6 +30,28 @@ export class Tank {
     this.dead = false;
     this.calm = 0;         // s since you were last hit (armor regenerates after a while)
     this.shield = 0;       // s of invulnerability after a respawn
+    this.turnMul = 1;
+    this.damage = 1;
+    this.muzzle = 34;
+    this.spec = null;
+  }
+
+  /** Take on a vehicle's stats from content/tanks.js (full armor, fresh clip). */
+  applySpec(id, spec) {
+    this.model = id;
+    this.spec = spec;
+    this.maxSpeed = spec.speed;
+    this.reloadTime = spec.reload;
+    this.hp = this.maxHp = spec.hp;
+    this.r = spec.r;
+    this.turnMul = spec.turn ?? 1;
+    this.damage = spec.damage ?? 1;
+    this.muzzle = spec.muzzle ?? 34;
+    this.clipLeft = spec.clip ? spec.clip.size : 0;
+    this.clipRefill = false;
+    this.reload = 0;
+    this.speed = 0;
+    if (spec.fixedTurret) { this.turret = this.angle; }
   }
 
   get speed01() { return Math.min(1, Math.abs(this.speed) / this.maxSpeed); }
@@ -43,7 +65,7 @@ export class Tank {
     this.turn = turn;
 
     const maxS = this.maxSpeed * (1 + this.boost * 0.42);
-    const accel = 720 * (1 + this.boost * 0.3);
+    const accel = 720 * (1 + this.boost * 0.3) * Math.max(0.6, this.maxSpeed / 235);
     if (fwd !== 0) {
       this.speed += fwd * accel * dt;
     } else {
@@ -53,7 +75,7 @@ export class Tank {
     this.speed = clamp(this.speed, -maxS * 0.55, maxS);
 
     // Tanks pivot in place, but turn faster when rolling.
-    const rate = (1.75 + Math.min(1, Math.abs(this.speed) / 170) * 0.9) * (1 - this.boost * 0.2);
+    const rate = (1.75 + Math.min(1, Math.abs(this.speed) / 170) * 0.9) * (1 - this.boost * 0.2) * this.turnMul;
     const before = this.angle;
     this.angle += turn * rate * dt * (this.speed < -5 ? -1 : 1);
     this.angle = (this.angle + TAU * 2) % TAU;
@@ -72,8 +94,10 @@ export class Tank {
     this.treadR += ((this.speed - spin * TRACK) * dt) / 6;
     this.treadOffset += (Math.abs(this.speed) * dt) / 6 + Math.abs(spin) * dt * 5;
 
-    // Turret aim
-    if (aimWorld) {
+    // Turret aim (a turretless tank's gun simply follows the hull)
+    if (this.spec && this.spec.fixedTurret) {
+      this.turret = this.angle;
+    } else if (aimWorld) {
       const want = Math.atan2(aimWorld.y - this.y, aimWorld.x - this.x);
       const d = angleDelta(this.turret, want);
       const step = 6.2 * dt;
@@ -85,7 +109,10 @@ export class Tank {
     }
     this.turret = (this.turret + TAU * 2) % TAU;
 
-    if (this.reload > 0) { this.reload = Math.max(0, this.reload - dt); }
+    if (this.reload > 0) {
+      this.reload = Math.max(0, this.reload - dt);
+      if (this.reload === 0 && this.clipRefill) { this.clipLeft = this.spec.clip.size; this.clipRefill = false; }
+    }
     this.recoil *= Math.pow(0.0006, dt);
     if (this.bumped > 0) { this.bumped -= dt; }
   }
@@ -118,11 +145,22 @@ export class Tank {
 
   canFire() { return this.reload <= 0; }
 
+  /** Seconds the current reload takes in total (clip gap or full reload). */
+  get reloadSpan() {
+    return this.spec && this.spec.clip && !this.clipRefill ? this.spec.clip.gap : this.reloadTime;
+  }
+
   fire() {
-    this.reload = this.reloadTime;
+    const clip = this.spec && this.spec.clip;
+    if (clip) {
+      this.clipLeft--;
+      if (this.clipLeft > 0) { this.reload = clip.gap; } else { this.reload = this.reloadTime; this.clipRefill = true; }
+    } else {
+      this.reload = this.reloadTime;
+    }
     this.recoil = 1;
-    const mx = this.x + Math.cos(this.turret) * 34;
-    const my = this.y + Math.sin(this.turret) * 34;
+    const mx = this.x + Math.cos(this.turret) * this.muzzle;
+    const my = this.y + Math.sin(this.turret) * this.muzzle;
     // recoil shove
     this.speed -= 28 * Math.cos(angleDelta(this.angle, this.turret));
     return { x: mx, y: my, angle: this.turret };

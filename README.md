@@ -52,7 +52,12 @@ That single object gets you the carved room, a corridor dug from the hub, a
 doorway, a shootable target, a waymarker trail of chevrons in the
 corridor, a minimap pin and a HUD objective row.
 
-Enemy tanks live in `ENEMIES` in the same file: `patrol` ones drive a
+Tanks: `content/tanks.js` holds the stats for your five (IS-7, Super Hellcat,
+AMX 50 Surbaissé, Strv 103, K9 Vidar) and the German enemies (Panther,
+Tiger II, Leopard 1); `render/models.js` draws each one top-down. Your tanks
+park in `MOTOR_POOL` bays in the hub; drive into one to take it.
+
+Enemy tanks live in `ENEMIES` in the same file (each names a `model`): `patrol` ones drive a
 `route` of tile points on a loop, `guard` ones hold an `at` point and sweep
 their turret. They fire when they can see you, never into the hub, and come
 back about half a minute after you destroy them. You have 5 armor that

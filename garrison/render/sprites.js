@@ -20,79 +20,12 @@ function shape(g, fill, line = LINE) {
   g.strokeStyle = P.ink; g.lineWidth = line; g.stroke();
 }
 
-function star(g, x, y, r) {
-  g.beginPath();
-  for (let i = 0; i < 10; i++) {
-    const a = -Math.PI / 2 + (i * Math.PI) / 5;
-    const rad = i % 2 ? r * 0.42 : r;
-    g.lineTo(x + Math.cos(a) * rad, y + Math.sin(a) * rad);
-  }
-  g.closePath();
-}
-
 export function shadow(g, x, y, rx, ry = rx * 0.6, alpha = 0.14) {
   g.save();
   g.globalAlpha = alpha;
   g.fillStyle = P.ink;
   g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, TAU); g.fill();
   g.restore();
-}
-
-/* ------------------------------------------------------------------ tank */
-const TREAD = '#2f3326';
-const SKINS = {
-  player: { hull: '#5f6b3c', top: '#6f7b49', mark: 'star' },
-  enemy:  { hull: '#4b4f4c', top: '#5d625d', mark: 'ring' },
-};
-
-export function drawTank(g, t, time) {
-  const skin = SKINS[t.team] || SKINS.player;
-  const flash = t.hitFlash > 0;
-  const OLIVE = flash ? '#efe9d6' : skin.hull;
-  const OLIVE_LT = flash ? '#efe9d6' : skin.top;
-  shadow(g, t.x + 3, t.y + 5, 25, 17);
-  g.save();
-  g.translate(t.x, t.y);
-  g.rotate(t.angle);
-
-  // treads: dark bands with moving cross-lines
-  for (const side of [-1, 1]) {
-    const ty = side * 15;
-    rr(g, -24, ty - 7, 48, 14, 3); shape(g, TREAD);
-    g.fillStyle = 'rgba(239,233,214,0.16)';
-    // lines slide toward the back as the track rolls forward, so they read as gripping the ground
-    const run = side < 0 ? t.treadL : t.treadR;
-    const off = ((-run % 7) + 7) % 7;
-    for (let x = -22 + off; x < 22; x += 7) { g.fillRect(x, ty - 5, 1.5, 10); }
-  }
-
-  // hull
-  rr(g, -21, -12, 42, 24, 3); shape(g, OLIVE);
-  g.fillStyle = 'rgba(38,42,29,0.18)';
-  g.fillRect(-19, 6, 38, 5);
-
-  // turret + barrel
-  g.rotate(t.turret - t.angle);
-  const recoil = -t.recoil * 6;
-  rr(g, 6 + recoil, -3, 36, 6, 1.5); shape(g, OLIVE_LT);
-  rr(g, 38 + recoil, -4.5, 6, 9, 1.5); shape(g, OLIVE);
-  g.beginPath(); g.arc(recoil * 0.4, 0, 12, 0, TAU); shape(g, OLIVE_LT);
-  if (skin.mark === 'star') {
-    star(g, recoil * 0.4, 0, 6); g.fillStyle = P.cream; g.fill();
-  } else {
-    g.beginPath(); g.arc(recoil * 0.4, 0, 5.5, 0, TAU);
-    g.strokeStyle = P.red; g.lineWidth = 3; g.stroke();
-  }
-
-  g.restore();
-
-  // damage pips over a hurt enemy
-  if (t.team === 'enemy' && t.hp < t.maxHp) {
-    for (let i = 0; i < t.maxHp; i++) {
-      g.fillStyle = i < t.hp ? P.red : 'rgba(38,42,29,0.35)';
-      g.fillRect(t.x - t.maxHp * 5 + i * 10 + 1, t.y - 36, 8, 4);
-    }
-  }
 }
 
 /* ---------------------------------------------------------------- target */
