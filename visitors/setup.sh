@@ -5,26 +5,9 @@
 #   printf '%s' PASS | bash setup.sh --password-stdin   sets the password (user "ben")
 HERE=$(cd "$(dirname "$0")" && pwd)
 DATA=/var/lib/visitors
-PW=/etc/nginx/visitors.htpasswd
+PW=/var/lib/visitors/htpasswd
 USER_NAME=ben
 
-if [ -e /etc/NIXOS ]; then
-  echo "== visitors: NixOS host, probing"
-  nixos-version 2>/dev/null
-  for c in python3 python openssl sqlite3 systemd-run crontab; do printf '   %-12s %s\n' $c "$(command -v $c || echo -)"; done
-  ls -la /etc/systemd/system 2>&1 | head -2
-  ls /etc/nixos 2>&1
-  grep -n "virtualHosts\|basicAuth\|locations\." /etc/nixos/configuration.nix | cut -c1-100
-  sed -n 2,8p /etc/nixos/configuration.nix
-  python3 -c "
-import re,sys
-sys.path.insert(0,'$HERE'); import visitors as v
-L=open('/var/log/nginx/access.log',errors='replace').read().splitlines()[-500:]
-m=[v.LINE.match(l) for l in L]; print('   log lines', len(L), 'parsed', sum(1 for x in m if x), 'pages', sum(1 for x in m if x and v.is_page(x[3],x[4],int(x[5]))))
-bad=[l for l,x in zip(L,m) if not x][:1]; print('   unparsed shape:', re.sub(r'[0-9a-f.:]{7,}','IP',bad[0])[:60] if bad else '-')
-" 2>&1 | head -5
-  exit 0
-fi
 set -e
 echo "== visitors: files"
 mkdir -p $DATA/www /etc/visitors
@@ -34,9 +17,13 @@ install -m 644 $HERE/visitors.py $DATA/visitors.py      # run from outside the w
 echo "== visitors: password"
 setpw() {   # $1 = password
   local HASH GRP
-  if ! HASH=$(printf '%s' "$1" | openssl passwd -6 -stdin 2>/dev/null); then
-    HASH=$(printf '%s' "$1" | python3 -c 'import sys,os,hashlib,base64;p=sys.stdin.buffer.read();s=os.urandom(8);print("{SSHA}"+base64.b64encode(hashlib.sha1(p+s).digest()+s).decode())')
-  fi
+  HASH=$(printf '%s' "$1" | python3 -W ignore -c '
+import sys, os, hashlib, base64
+p = sys.stdin.read()
+try:
+    import crypt; print(crypt.crypt(p, crypt.mksalt(crypt.METHOD_SHA512)))
+except Exception:
+    s = os.urandom(8); print("{SSHA}" + base64.b64encode(hashlib.sha1(p.encode() + s).digest() + s).decode())')
   GRP=$(ps -o group= -C nginx 2>/dev/null | tr -d ' ' | sort -u | grep -v '^root$' | head -1)
   printf '%s:%s\n' "$USER_NAME" "$HASH" > $PW.new
   chown "root:${GRP:-root}" $PW.new
@@ -58,6 +45,38 @@ elif [ ! -s $PW ]; then
   echo "   no password given: made one, see /root/visitors-password.txt"
 else
   echo "   keeping the existing password"
+fi
+
+if [ -e /etc/NIXOS ]; then
+  echo "== visitors: NixOS module"
+  CFG=/etc/nixos/configuration.nix
+  CHANGED=0
+  if ! cmp -s $HERE/visitors.nix /etc/nixos/visitors.nix; then
+    cp $HERE/visitors.nix /etc/nixos/visitors.nix; CHANGED=1
+  fi
+  if ! grep -q "./visitors.nix" $CFG; then
+    cp $CFG $CFG.bak-$(date +%F)-pre-visitors
+    sed -i '0,/^\([[:space:]]*\)\.\/hardware-configuration\.nix/s||&\n\1./visitors.nix|' $CFG
+    grep -q "./visitors.nix" $CFG || { echo "   could not add ./visitors.nix to imports in $CFG"; exit 1; }
+    CHANGED=1
+  fi
+  if [ $CHANGED = 1 ]; then
+    echo "   nixos-rebuild switch..."
+    set +e
+    nixos-rebuild switch > /tmp/visitors-rebuild.log 2>&1; RC=$?
+    set -e
+    tail -15 /tmp/visitors-rebuild.log
+    if [ $RC != 0 ] || ! systemctl cat visitors.timer >/dev/null 2>&1; then
+      echo "   rebuild failed: putting configuration.nix back"
+      B=$(ls -t $CFG.bak-*-pre-visitors 2>/dev/null | head -1)
+      [ -n "$B" ] && cp $B $CFG
+      rm -f /etc/nixos/visitors.nix
+      exit 1
+    fi
+  fi
+  systemctl start visitors.service || journalctl -u visitors --no-pager -n 20
+  echo "== visitors: done"
+  exit 0
 fi
 
 echo "== visitors: timer"

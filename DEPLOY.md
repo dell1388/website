@@ -88,9 +88,12 @@ if it says so. Logs: `journalctl -u baby-names`.
 `visitors/` keeps a log of visits (time, IP, city/region/country) from the
 nginx access logs and shows it at **https://benpewitt.com/visitors/**
 (password protected, user `ben`). The deploy workflow runs
-`visitors/setup.sh` on every push; it installs a systemd timer that runs
-`/var/lib/visitors/visitors.py update` every 2 minutes and adds
-`include snippets/visitors.conf;` next to the Name Nursery include.
+`visitors/setup.sh` on every push. The server is NixOS, so setup copies
+`visitors/visitors.nix` to `/etc/nixos/`, adds it to `imports` in
+`configuration.nix` (backup: `configuration.nix.bak-<date>-pre-visitors`) and
+runs `nixos-rebuild switch` when it changed. That module adds a systemd timer
+(`/var/lib/visitors/visitors.py update` every 2 minutes) and the `/visitors/`
+location with basic auth.
 
 Password: set the `VISITORS_PASSWORD` Actions secret and re-run the deploy
 (Actions -> Deploy -> Run workflow). Without it, setup makes one and leaves it
