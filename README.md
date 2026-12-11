@@ -60,19 +60,27 @@ objective row.
 The map has a safe rear (Motor Pool, Field Notes, Friends, Workshop) south of
 `FRONT_LINE`, one gate road north, and a ring road on the front that the game
 rooms hang off. `FIELD` is the open no-man's land inside the ring and `COVER`
-lists the solid low-cover blocks (tile rects) there and in the rooms.
+lists the solid low-cover blocks (tile rects) there and in the rooms. Every
+outside wall corner is rounded off at build time (`roundCorners()` in
+`world/world.js`), with matching collision, so hulls slide round doorways and
+bends instead of snagging.
 
 Tanks: `content/tanks.js` holds the stats for your five (IS-7, Super Hellcat,
-AMX 50 Surbaissé, Strv 103, K9 Vidar) and the German enemies (Panther,
-Tiger II, Leopard 1); `render/models.js` draws each one top-down, outlines traced from plan-view
+AMX 50 Surbaissé, Strv 103, K9 Vidar) and the seven German enemies (Panzer IV,
+Leopard 1, Panther, Tiger I, Jagdpanther, Tiger II, Leopard 2A4);
+`render/models.js` draws each one top-down, outlines traced from plan-view
 scale drawings and written in metres (8 px = 1 m). Your tanks
 park in `MOTOR_POOL` bays in the hub; drive into one to take it. Each hull's
 collision box is its real footprint (`hullBox()` in `render/models.js`).
 
-Enemy tanks live in `ENEMIES` in the same file (each names a `model`): `patrol` ones drive a
-`route` of tile points on a loop, `guard` ones hold an `at` point and sweep
-their turret. They fire when they can see you, never south of the front line, and come
-back about half a minute after you destroy them. You have 5 armor that
+Enemy tanks live in `ENEMIES` in `content/site.js` (each names a `model`):
+`patrol` ones drive a `route` of tile points, `guard` ones hold an `at` point
+on a short `leash`, and `hunter`s patrol but chase you anywhere on the front.
+The AI (`entities/enemy.js`, paths from `world/nav.js`) radios sightings to
+nearby crews, fights at each tank's preferred range (`ai` in `ENEMY_TANKS`),
+leads its shots, won't fire through a friend, hunts your last known position,
+and pulls back behind cover when badly hurt. Nobody crosses or fires past the
+front line, and destroyed tanks come back about half a minute later. Your armor
 regenerates; running out tows you back to the hub.
 
 Rooms with no `href` need a `locked` label — their target is chained shut and

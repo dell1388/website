@@ -193,7 +193,7 @@ class Game {
     if (this.hurtT > 0) { this.hurtT -= dt; }
 
     for (const e of this.enemies) {
-      const shot = e.think(dt, { player: tank, world: this.world });
+      const shot = e.think(dt, { player: tank, world: this.world, enemies: this.enemies });
       if (shot) { this._enemyFire(e, shot); }
     }
     this._separateTanks();
@@ -499,7 +499,7 @@ class Game {
  * fonts arrive late they simply appear - nothing needs to wait for them,
  * and a font CDN that never answers can no longer hold the game hostage.
  */
-export const VERSION = '2026.12.11-1';
+export const VERSION = '2026.12.11-2';
 
 const boot = () => {
   try {

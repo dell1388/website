@@ -164,13 +164,20 @@ export const COVER = [
 /**
  * AI tanks (tile coords), German models from content/tanks.js ENEMY_TANKS.
  * They stay on the front and never fire south of FRONT_LINE.
- *   patrol: drives `route` on a loop, firing on the move.
+ *   patrol: drives `route` on a loop, firing on the move; chases a sighting up to 900 px from home.
  *   guard:  holds `at`, turret sweeping; `facing` is radians (0 = east, PI/2 = south).
+ *           Leaves its post only within `leash` px (default 280).
+ *   hunter: drives `route` like a patrol, but chases you anywhere on the front.
+ * Crews radio sightings to each other; see entities/enemy.js for the AI.
  */
 export const ENEMIES = [
   { id: 'ring-north', model: 'panther', mode: 'patrol', route: [[16, 12], [76, 12], [76, 35], [16, 35]] },
   { id: 'ring-south', model: 'leopard1', mode: 'patrol', route: [[76, 35], [16, 35], [16, 12], [76, 12]] },
+  { id: 'field-patrol', model: 'pz4', mode: 'patrol', route: [[24, 18], [68, 18], [68, 30], [24, 30]] },
   { id: 'field-guard', model: 'tiger2', mode: 'guard', at: [46, 22], facing: Math.PI / 2 },
+  { id: 'west-guard', model: 'tiger1', mode: 'guard', at: [22, 25], facing: Math.PI / 2 },
+  { id: 'east-ambush', model: 'jagdpanther', mode: 'guard', at: [69, 29], facing: Math.PI, leash: 160 },
+  { id: 'hunter', model: 'leopard2', mode: 'hunter', route: [[46, 12], [16, 12], [16, 35], [76, 35], [76, 12]] },
 ];
 
 /**

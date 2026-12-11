@@ -71,8 +71,10 @@ export function buildWorld() {
     }
   }
 
+  const shapes = roundCorners(W, H, grid, style, idx);
+
   const world = {
-    W, H, grid, style, roomAt, rooms, hub, rng, roads,
+    W, H, grid, style, roomAt, rooms, hub, rng, roads, shapes,
     frontY: FRONT_LINE * TILE,
     pxW: W * TILE, pxH: H * TILE,
     idx,
@@ -80,7 +82,14 @@ export function buildWorld() {
       if (tx < 0 || ty < 0 || tx >= W || ty >= H) { return true; }
       return grid[ty * W + tx] === WALL;
     },
-    isWallPx(x, y) { return world.isWall(Math.floor(x / TILE), Math.floor(y / TILE)); },
+    /** The solid outline of a rounded wall tile (convex, clockwise), or null for a plain square. */
+    shape(tx, ty) { return shapes.get(ty * W + tx) || null; },
+    isWallPx(x, y) {
+      const tx = Math.floor(x / TILE), ty = Math.floor(y / TILE);
+      if (!world.isWall(tx, ty)) { return false; }
+      const poly = shapes.get(ty * W + tx);
+      return !poly || insideConvex(poly, x, y);
+    },
     roomAtPx(x, y) {
       const tx = Math.floor(x / TILE), ty = Math.floor(y / TILE);
       if (tx < 0 || ty < 0 || tx >= W || ty >= H) { return null; }
@@ -97,6 +106,55 @@ export function buildWorld() {
   world.spawn = { x: (SPAWN.x + 0.5) * TILE, y: (SPAWN.y + 0.5) * TILE, angle: SPAWN.angle };
   world.decor = buildDecor(world);
   return world;
+}
+
+/**
+ * Rounds off every outside wall corner so hulls slide round doorways and
+ * bends instead of snagging. A wall tile whose two neighbours (and the
+ * diagonal between them) are open gets that corner cut to an arc: a full
+ * tile radius when it is the tile's only open corner, half a tile when it
+ * has two (the ends of thin walls and cover blocks).
+ * Returns Map(tile index -> convex polygon [[x, y], ...] in world px).
+ */
+function roundCorners(W, H, grid, style, idx) {
+  const open = (x, y) => x >= 0 && y >= 0 && x < W && y < H && grid[idx(x, y)] === FLOOR;
+  const shapes = new Map();
+  // corner order is clockwise on screen: NW, NE, SE, SW
+  const CORNERS = [[-1, -1, 0, 0], [1, -1, 1, 0], [1, 1, 1, 1], [-1, 1, 0, 1]];
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      if (grid[idx(x, y)] !== WALL) { continue; }
+      const cut = CORNERS.map(([dx, dy]) => open(x + dx, y) && open(x, y + dy) && open(x + dx, y + dy));
+      const n = cut.filter(Boolean).length;
+      if (!n) { continue; }
+      const r = n === 1 ? TILE : TILE / 2;
+      // the cut-away bits show the ground of an open neighbour
+      const k0 = cut.indexOf(true), [ndx] = CORNERS[k0];
+      style[idx(x, y)] = style[open(x + ndx, y) ? idx(x + ndx, y) : idx(x, y + CORNERS[k0][1])];
+      const poly = [];
+      CORNERS.forEach(([dx, dy, ox, oy], k) => {
+        const qx = (x + ox) * TILE, qy = (y + oy) * TILE;
+        if (!cut[k]) { poly.push([qx, qy]); return; }
+        const cx = qx - dx * r, cy = qy - dy * r;          // arc centre, inset from the corner
+        const a0 = Math.PI + (k * Math.PI) / 2;            // NW arc runs 180°→270°, and so on round
+        for (let i = 0; i <= 4; i++) {
+          const a = a0 + (i / 4) * (Math.PI / 2);
+          poly.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]);
+        }
+      });
+      shapes.set(idx(x, y), poly);
+    }
+  }
+  return shapes;
+}
+
+/** Point in a clockwise (screen) convex polygon. */
+export function insideConvex(poly, x, y) {
+  for (let i = 0; i < poly.length; i++) {
+    const [ax, ay] = poly[i], [bx, by] = poly[(i + 1) % poly.length];
+    if ((bx - ax) * (y - ay) - (by - ay) * (x - ax) < 0) { return false; }
+  }
+  return true;
 }
 
 /** Where a room's target(s) stand, in tile coords (room centre + offsets). */

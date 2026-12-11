@@ -409,6 +409,137 @@ const MODELS = {
       });
     },
   },
+  /**
+   * Tiger I Ausf. E. Hull 6.32 x 3.56 m, slab-sided with the superstructure
+   * over the tracks. Horseshoe turret with a flat front plate, the wide
+   * mantlet and a stowage bin on the back; 8.8 cm KwK 36 L/56.
+   */
+  tiger1: {
+    L: 6.32, W: 3.58,
+    draw(g, t) {
+      const base = lit(t, '#b3a26e'), top = lit(t, '#bcab78');
+      const pat = () => camo(g, [['#5a6640', -2.0, -1.0, 1.1, 0.4, 0.3], ['#5a6640', 1.4, 1.0, 1.2, 0.35, -0.4], ['#7a4b2c', -0.4, 1.2, 0.8, 0.3, 0.2]]);
+      hull(g, t, sym([[3.16, 1.6], [3.1, 1.79], [-3.16, 1.79], [-3.16, 0]]), base, { paint: pat, tracks: { x0: -3.1, x1: 3.1, w: 0.36, half: 1.79 } });
+      seg(g, 2.17, -1.6, 2.17, 1.6);                              // glacis top
+      seg(g, -1.08, -1.6, -1.08, 1.6);                            // engine deck
+      for (const [x, y] of [[-1.15, -1.5], [-1.15, 0.65], [-2.35, -1.5], [-2.35, 0.65]]) {
+        g.fillStyle = 'rgba(38,42,29,0.42)'; g.fillRect(x - 0.85, y, 0.85, 0.85);
+      }
+      hatch(g, 2.6, -0.95, 0.33, base); hatch(g, 2.6, 0.95, 0.33, base);
+      balkenkreuz(g, -2.75, 1.45, 0.28);
+      turret(g, t, 0, (rc) => {
+        tube(g, 1.4 + rc, 2.3 + rc, 0.3, top);
+        tube(g, 2.25 + rc, 4.9 + rc, 0.18, top);
+        brake(g, 4.9 + rc, 0.39, 0.32, top, 2);
+        rect(g, -1.65, -0.55, 0.5, 1.1); fillStroke(g, base, 1.2);         // Gepäckkasten
+        const shell = sym([[1.26, 1.0], [1.26, 1.0], [1.0, 1.15], [0.65, 1.26], [0, 1.37], [-0.65, 1.3], [-1.06, 1.08], [-1.29, 0.62], [-1.33, 0]]);
+        smooth(g, shell); fillStroke(g, top);
+        rect(g, 1.22, -1.0, 0.2 + rc * 0.3, 2.0); fillStroke(g, top, 1.2);  // mantlet
+        hatch(g, -0.45, -0.55, 0.38, base);                       // commander's cupola
+        hatch(g, 0.2, 0.62, 0.26, base);
+        balkenkreuz(g, -0.7, 0.75, 0.24);
+      });
+    },
+  },
+
+  /**
+   * Panzer IV Ausf. G. Hull 5.92 x 2.88 m; Schürzen plates hang off the
+   * sides (3.33 m) and wrap the faceted turret; 7.5 cm KwK 40 L/43.
+   */
+  pz4: {
+    L: 5.94, W: 3.33,
+    draw(g, t) {
+      const base = lit(t, '#a99c6b'), top = lit(t, '#b2a574'), skirt = lit(t, '#9e9162');
+      const pat = () => camo(g, [['#5c6740', -1.6, 0.9, 1.3, 0.3, -0.5], ['#5c6740', 1.3, -0.9, 1.2, 0.3, 0.5]]);
+      hull(g, t, sym([[2.97, 1.3], [2.9, 1.44], [-2.96, 1.44], [-2.96, 0]]), base, { paint: pat, tracks: { x0: -2.9, x1: 2.9, w: 0.3, half: 1.44 } });
+      for (const sd of [-1, 1]) { rect(g, -2.72, sd > 0 ? 1.44 : -1.66, 4.54, 0.22); fillStroke(g, skirt, 1.1); }   // Schürzen
+      seg(g, 1.75, -1.1, 1.75, 1.1);                              // front plate / deck
+      seg(g, -1.5, -1.1, -1.5, 1.1);
+      grille(g, -2.75, -1.05, 1.0, 0.7); grille(g, -2.75, 0.4, 1.0, 0.7);
+      hatch(g, 2.15, -0.7, 0.28, base); hatch(g, 2.15, 0.7, 0.28, base);
+      turret(g, t, -0.38, (rc) => {
+        tube(g, 1.75 + rc, 3.75 + rc, 0.15, top);
+        ellipse(g, 3.85 + rc, 0, 0.16, 0.16); fillStroke(g, top, 1.1);        // ball brake
+        // turret Schürzen: an open hexagon round the turret, with the bin behind
+        rect(g, -1.72, -0.55, 0.6, 1.1); fillStroke(g, skirt, 1.1);
+        path(g, sym([[1.21, 0.71], [0.54, 1.3], [-0.45, 1.3], [-0.87, 0.92], [-0.87, 0]])); fillStroke(g, skirt, 1.2);
+        path(g, sym([[1.05, 0.48], [0.62, 0.92], [-0.8, 0.92], [-1.12, 0.55], [-1.12, 0]])); fillStroke(g, top, 1.4);   // turret
+        rect(g, 1.17, -0.4, 0.55 + rc * 0.4, 0.8); fillStroke(g, top, 1.2);    // mantlet
+        hatch(g, -0.72, 0, 0.32, base);                           // cupola at the back
+        hatch(g, 0.25, -0.58, 0.2, base); hatch(g, 0.25, 0.58, 0.2, base);
+      });
+      balkenkreuz(g, -2.4, -1.15, 0.24);
+    },
+  },
+
+  /**
+   * Jagdpanther (late). Panther hull, 6.87 x 3.42 m, with a fixed casemate:
+   * the 8.8 cm Pak 43 L/71 in a Saukopf mantlet, aimed by turning the hull.
+   * Striped ambush camouflage.
+   */
+  jagdpanther: {
+    L: 6.87, W: 3.42,
+    draw(g, t) {
+      const base = lit(t, '#b8a36b'), top = lit(t, '#c1ad76');
+      const stripes = () => {
+        g.save(); g.clip();
+        for (let x = -5; x < 5; x += 0.95) {
+          g.fillStyle = (Math.round(x / 0.95) & 1) ? '#5d6a3d' : '#7a4c2c';
+          path(g, [[x, -2], [x + 0.42, -2], [x + 1.6, 2], [x + 1.18, 2]]); g.fill();
+        }
+        g.restore();
+      };
+      const out = sym([[3.44, 1.6], [3.38, 1.71], [-3.08, 1.71], [-3.44, 1.1], [-3.44, 0]]);
+      hull(g, t, out, base, { paint: stripes, tracks: { x0: -3.3, x1: 3.3, w: 0.3, half: 1.71 } });
+      for (const y of [-0.28, 0.28]) { rect(g, -3.7, y - 0.08, 0.3, 0.16); fillStroke(g, '#3a3a33', 1); }   // exhausts
+      grille(g, -3.1, -1.1, 0.9, 0.6); grille(g, -3.1, 0.5, 0.9, 0.6);
+      const rc = -(t.recoil || 0) * 0.6;
+      tube(g, 3.2 + rc, 6.0 + rc, 0.19, top);
+      brake(g, 6.0 + rc, 0.42, 0.33, top, 2);
+      const cm = sym([[3.0, 1.2], [2.85, 1.48], [-1.0, 1.48], [-1.0, 0]]);
+      path(g, cm); g.fillStyle = top; g.fill();
+      if (!(t.hitFlash > 0)) { path(g, cm); stripes(); }
+      path(g, cm); stroke(g, 1.6);
+      path(g, sym([[2.7, 1.0], [-0.8, 1.22], [-0.8, 0]])); stroke(g, 1, LINE);   // casemate roof
+      path(g, [[2.9, -0.32], [3.45 + rc, -0.18], [3.45 + rc, 0.18], [2.9, 0.32]]); fillStroke(g, top, 1.2);   // Saukopf
+      hatch(g, 0.1, -0.85, 0.3, base);                             // commander's periscope hatch
+      hatch(g, -0.45, 0.75, 0.33, base);
+      balkenkreuz(g, -0.2, 1.25, 0.26);
+    },
+  },
+
+  /**
+   * Leopard 2A4. Hull 7.72 x 3.70 m. The flat-faced welded turret, wide and
+   * long with baskets on the bustle; 120 mm Rh L/44 with thermal sleeve.
+   */
+  leopard2: {
+    L: 7.72, W: 3.7,
+    draw(g, t) {
+      const base = lit(t, '#4c5a39'), top = lit(t, '#56653f');
+      const pat = () => camo(g, [['#5c4733', -2.3, 1.0, 1.3, 0.55, -0.3], ['#232420', 0.4, -1.1, 1.2, 0.5, 0.4], ['#5c4733', 2.6, -0.4, 0.8, 0.5, 0.9]]);
+      const out = sym([[3.6, 1.35], [3.65, 1.45], [3.86, 1.5], [3.86, 1.85], [-3.8, 1.85], [-3.86, 1.72], [-3.86, 0]]);
+      hull(g, t, out, base, { paint: pat, tracks: { x0: -3.8, x1: 3.8, w: 0.4, half: 1.85 } });
+      seg(g, 2.95, -1.4, 2.95, 1.4);                              // glacis top
+      for (const y of [-0.72, 0.72]) {                              // rear fan grilles
+        ellipse(g, -2.75, y, 0.58, 0.58); g.fillStyle = 'rgba(38,42,29,0.3)'; g.fill(); stroke(g, 1, LINE);
+      }
+      turret(g, t, -0.1, (rc) => {
+        tube(g, 2.3 + rc, 6.05 + rc, 0.17, top);
+        tube(g, 2.4 + rc, 4.2 + rc, 0.26, top, 1);               // thermal sleeve
+        ellipse(g, 3.45 + rc, 0, 0.32, 0.17); fillStroke(g, top, 1);
+        rect(g, -2.55, -1.35, 0.3, 2.7); fillStroke(g, base, 1.1);         // bustle baskets
+        const shell = sym([[2.15, 0.8], [1.35, 1.68], [-2.25, 1.62], [-2.33, 1.45], [-2.33, 0]]);
+        path(g, shell); g.fillStyle = top; g.fill();
+        if (!(t.hitFlash > 0)) { path(g, shell); camo(g, [['#5c4733', -1.3, -1.2, 0.8, 0.45, 0.3], ['#232420', -1.4, 1.2, 0.6, 0.3, -0.3]]); }
+        path(g, shell); stroke(g, 1.6);
+        rect(g, 2.0, -0.26, 0.35 + rc * 0.4, 0.52); fillStroke(g, top, 1.2);  // mantlet
+        hatch(g, -0.4, 0.75, 0.4, base);                          // commander + PERI
+        rect(g, 0.6, 0.75, 0.3, 0.42); fillStroke(g, base, 1);
+        hatch(g, -0.4, -0.8, 0.36, base);                         // loader
+        balkenkreuz(g, -1.5, 0, 0.3);
+      });
+    },
+  },
 };
 
 /** Draw a vehicle at t.x, t.y facing t.angle. */

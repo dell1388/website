@@ -53,7 +53,7 @@ export class Renderer {
     for (let ty = y0; ty <= y1; ty++) {
       for (let tx = x0; tx <= x1; tx++) {
         const i = ty * w.W + tx;
-        if (w.grid[i] !== FLOOR) { continue; }
+        if (w.grid[i] !== FLOOR && !w.shapes.has(i)) { continue; }
         const f = FLOORS[w.style[i]] || FLOORS[0];
         const px = tx * TILE, py = ty * TILE;
         g.fillStyle = f.base;
@@ -146,6 +146,13 @@ export class Renderer {
     for (let ty = y0; ty <= y1; ty++) {
       for (let tx = x0; tx <= x1; tx++) {
         if (!w.isWall(tx, ty)) { continue; }
+        const poly = w.shape(tx, ty);
+        if (poly) {
+          g.beginPath();
+          for (const [qx, qy] of poly) { g.lineTo(qx + 4, qy + 6); }
+          g.fill();
+          continue;
+        }
         if (!w.isWall(tx, ty + 1)) { g.fillRect(tx * TILE, (ty + 1) * TILE, TILE, 6); }
         if (!w.isWall(tx + 1, ty)) { g.fillRect((tx + 1) * TILE, ty * TILE, 4, TILE); }
       }
@@ -157,6 +164,8 @@ export class Renderer {
         if (!w.isWall(tx, ty)) { continue; }
         const px = tx * TILE, py = ty * TILE;
         const mask = w.wallMask(tx, ty);
+        const poly = w.shape(tx, ty);
+        if (poly) { roundedWall(g, w, poly, tx, ty); continue; }
         g.fillStyle = mask === 15 ? WALL_C.top : WALL_C.face;
         g.fillRect(px, py, TILE + 0.5, TILE + 0.5);
         if (mask === 15) { continue; }
@@ -268,5 +277,30 @@ function enemyTag(g, e) {
       g.fillRect(e.x - (e.maxHp * pw) / 2 + i * pw + 1, y + 10, pw - 2, 4);
     }
   }
+  g.restore();
+}
+
+/** A wall tile with rounded corners: fill, then ink only the edges that face open ground. */
+function roundedWall(g, w, poly, tx, ty) {
+  const px = tx * TILE, py = ty * TILE;
+  g.fillStyle = WALL_C.face;
+  g.beginPath();
+  for (const [qx, qy] of poly) { g.lineTo(qx, qy); }
+  g.closePath();
+  g.fill();
+  g.save();
+  g.clip();
+  g.strokeStyle = WALL_C.edge;
+  g.lineWidth = 4;                       // half of it lands inside the clip: a 2px line
+  g.beginPath();
+  for (let i = 0; i < poly.length; i++) {
+    const [ax, ay] = poly[i], [bx, by] = poly[(i + 1) % poly.length];
+    // an edge lying on the tile's own side borders a wall only if that neighbour is solid
+    const n = ax === bx && ax === px ? [-1, 0] : ax === bx && ax === px + TILE ? [1, 0]
+      : ay === by && ay === py ? [0, -1] : ay === by && ay === py + TILE ? [0, 1] : null;
+    if (n && w.isWall(tx + n[0], ty + n[1])) { continue; }
+    g.moveTo(ax, ay); g.lineTo(bx, by);
+  }
+  g.stroke();
   g.restore();
 }
