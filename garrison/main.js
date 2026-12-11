@@ -56,6 +56,10 @@ class Game {
       if (!e.persisted) { return; }
       this.overlays.reset();
       this.input.keys.clear(); this.input.fireHeld = false;
+      // put back the sign you shot to leave
+      for (const t of this.world.targets) {
+        if (t.state === 'done') { t.state = 'idle'; t.hp = t.maxHp; t.shake = 0; t.openT = 0; }
+      }
     });
 
     this.time = 0;
@@ -499,7 +503,7 @@ class Game {
  * fonts arrive late they simply appear - nothing needs to wait for them,
  * and a font CDN that never answers can no longer hold the game hostage.
  */
-export const VERSION = '2026.12.11-3';
+export const VERSION = '2026.12.11-4';
 
 const boot = () => {
   try {
