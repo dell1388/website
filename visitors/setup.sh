@@ -75,6 +75,14 @@ if [ -e /etc/NIXOS ]; then
     fi
   fi
   systemctl start visitors.service || journalctl -u visitors --no-pager -n 20
+  python3 -c "
+import sqlite3, os, time
+c = sqlite3.connect('$DATA/visitors.db')
+n, b, l = c.execute('SELECT COUNT(*), SUM(bot), COUNT(DISTINCT ip) FROM visits').fetchone()
+geo = c.execute(\"SELECT COUNT(*) FROM visits WHERE country != ''\").fetchone()[0]
+age = int(time.time() - os.path.getmtime('$DATA/www/index.html'))
+print(f'   {n} visits ({b or 0} bots) from {l} IPs, {geo} located; page rebuilt {age}s ago')
+" || true
   echo "== visitors: done"
   exit 0
 fi
