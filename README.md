@@ -65,8 +65,8 @@ outside wall corner is rounded off at build time (`roundCorners()` in
 `world/world.js`), with matching collision, so hulls slide round doorways and
 bends instead of snagging.
 
-Tanks: `content/tanks.js` holds the stats for your five (IS-7, Super Hellcat,
-AMX 50 Surbaissé, Strv 103, K9 Vidar) and the seven German enemies (Panzer IV,
+Tanks: `content/tanks.js` holds the stats for your six (IS-7, Super Hellcat,
+AMX 50 Surbaissé, Strv 103, K9 Vidar, FV4005) and the seven German enemies (Panzer IV,
 Leopard 1, Panther, Tiger I, Jagdpanther, Tiger II, Leopard 2A4);
 `render/models.js` draws each one top-down, outlines traced from plan-view
 scale drawings and written in metres (8 px = 1 m). Your tanks

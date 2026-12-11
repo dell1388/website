@@ -10,6 +10,7 @@
  *   clip     { size, gap }: autoloader, `gap` between rounds, `reload` refills the clip
  *   fixedTurret  no turret: the gun points where the hull does
  *   arty     { range, splash, flight }: shells arc over walls to the aim point
+ *   traverse turret turn rate, rad/s (default 6.2)
  */
 
 /** Yours to pick from in the Motor Pool. */
@@ -31,7 +32,7 @@ export const PLAYER_TANKS = {
   },
   strv103: {
     name: 'Strv 103', nation: 'Sweden', role: 'Turretless tank · 105 mm',
-    tip: 'No turret: aim by turning the whole tank.',
+    tip: 'No turret: let go of the keys and the whole tank swings to your mouse.',
     hp: 6, speed: 245, turn: 1.3, reload: 1.15, damage: 2, r: 17, muzzle: 43, fixedTurret: true,
   },
   k9: {
@@ -39,6 +40,11 @@ export const PLAYER_TANKS = {
     tip: 'Shells arc over walls and land on your aim point.',
     hp: 5, speed: 200, turn: 0.9, reload: 2.8, damage: 3, r: 17, muzzle: 62,
     arty: { range: 640, splash: 72, flight: 0.95 },
+  },
+  fv4005: {
+    name: 'FV4005', nation: 'UK', role: 'Tank destroyer · 183 mm',
+    tip: 'One shell wrecks almost anything. Long reload, slow turret.',
+    hp: 5, speed: 185, turn: 0.8, reload: 6.0, damage: 5, r: 18, muzzle: 62, traverse: 1.3,
   },
 };
 

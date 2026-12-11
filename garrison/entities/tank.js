@@ -61,7 +61,13 @@ export class Tank {
 
   update(dt, input, aimWorld) {
     const fwd = input.axis('KeyS', 'KeyW', -input.touch.dy);
-    const turn = input.axis('KeyA', 'KeyD', input.touch.dx);
+    let turn = input.axis('KeyA', 'KeyD', input.touch.dx);
+    // A turretless gun aims with the hull: with no drive keys held, swing it to the mouse.
+    let laying = false;
+    if (this.spec && this.spec.fixedTurret && aimWorld && fwd === 0 && turn === 0) {
+      const d = angleDelta(this.angle, Math.atan2(aimWorld.y - this.y, aimWorld.x - this.x));
+      if (Math.abs(d) > 0.004) { turn = clamp(d * 5, -1, 1); laying = true; }
+    }
     const boosting = input.down('ShiftLeft') || input.down('ShiftRight');
     this.boost += ((boosting ? 1 : 0) - this.boost) * Math.min(1, dt * 6);
     this.throttle = fwd;
@@ -80,7 +86,7 @@ export class Tank {
     // Tanks pivot in place, but turn faster when rolling.
     const rate = (1.75 + Math.min(1, Math.abs(this.speed) / 170) * 0.9) * (1 - this.boost * 0.2) * this.turnMul;
     const before = this.angle;
-    this.angle += turn * rate * dt * (this.speed < -5 ? -1 : 1);
+    this.angle += turn * rate * dt * (this.speed < -5 && !laying ? -1 : 1);
     this.angle = (this.angle + TAU * 2) % TAU;
     this._unturnIfBlocked(before);
 
@@ -104,7 +110,7 @@ export class Tank {
     } else if (aimWorld) {
       const want = Math.atan2(aimWorld.y - this.y, aimWorld.x - this.x);
       const d = angleDelta(this.turret, want);
-      const step = 6.2 * dt;
+      const step = (this.spec?.traverse ?? 6.2) * dt;
       this.turret += clamp(d, -step, step);
     } else {
       const t = (input.down('ArrowRight') || input.down('KeyE') ? 1 : 0) -

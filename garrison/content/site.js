@@ -191,6 +191,7 @@ export const MOTOR_POOL = [
   { model: 'amx50', x: 42.6, y: 48.2, angle: Math.PI / 2 },
   { model: 'strv103', x: 48.8, y: 48.2, angle: Math.PI / 2 },
   { model: 'k9', x: 52.6, y: 48.2, angle: Math.PI / 2 },
+  { model: 'fv4005', x: 56.6, y: 48.2, angle: Math.PI / 2 },
 ];
 
 /** Where the tank starts (tile coords, inside the hub). */

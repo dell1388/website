@@ -319,6 +319,39 @@ const MODELS = {
 
   /* ---------------------------------------------------------- enemies (German) */
 
+
+  /**
+   * FV4005 Stage II. Centurion hull, 7.82 x 3.39 m, stowage bins along the
+   * track guards. The big slab-sided box turret sits behind the middle with
+   * its ammunition bustle; the 183 mm L4 reaches ~7.8 m ahead of the hull centre.
+   */
+  fv4005: {
+    L: 7.82, W: 3.39,
+    draw(g, t) {
+      const base = lit(t, '#4f5b3c'), top = lit(t, '#5a6745'), dark = lit(t, '#46512f');
+      const out = sym([[3.91, 1.3], [3.78, 1.58], [3.6, 1.695], [-3.85, 1.695], [-3.91, 1.55], [-3.91, 0]]);
+      hull(g, t, out, base, { tracks: { x0: -3.85, x1: 3.6, w: 0.36, half: 1.695 } });
+      for (const sd of [-1, 1]) {                                  // track-guard bins
+        for (const [x0, x1] of [[0.4, 1.8], [-1.6, -0.2]]) { rect(g, x0, sd > 0 ? 1.33 : -1.69, x1 - x0, 0.36); fillStroke(g, dark, 1); }
+      }
+      seg(g, 2.6, -1.2, 2.6, 1.2);                                // glacis top
+      hatch(g, 3.0, 0.62, 0.3, base);                             // driver
+      grille(g, -3.75, -1.1, 0.9, 0.8); grille(g, -3.75, 0.3, 0.9, 0.8);
+      turret(g, t, -0.3, (rc) => {
+        tube(g, 2.2 + rc, 3.57 + rc, 0.47, top);                  // cradle / sleeve
+        tube(g, 3.5 + rc, 8.1 + rc, 0.35, top);
+        tube(g, 4.74 + rc, 5.44 + rc, 0.52, top, 1);              // bore evacuator
+        path(g, sym([[2.29, 0.58], [1.82, 1.23], [-1.91, 1.23], [-1.91, 0]])); fillStroke(g, top);
+        path(g, sym([[2.1, 0.5], [1.7, 1.05], [-1.75, 1.05], [-1.75, 0]])); stroke(g, 1, LINE);   // roof
+        rect(g, 2.1, -0.4, 0.25 + rc * 0.3, 0.8); fillStroke(g, top, 1.2);   // mantlet
+        rect(g, 0.6, 0.3, 0.7, 0.6); fillStroke(g, base, 1);      // roof hatches
+        rect(g, 0.6, -0.9, 0.7, 0.6); fillStroke(g, base, 1);
+        rect(g, -1.4, -0.35, 0.7, 0.7); fillStroke(g, base, 1);   // stowage hatch
+        seg(g, 0.25, -1.23, 0.25, 1.23);                          // ammunition bustle joint
+      });
+    },
+  },
+
   /**
    * Panther Ausf. G. Hull 6.87 x 3.42 m over the skirts. Turret wide at the
    * flat front plate, flaring slightly then chamfered to the rear; rounded
