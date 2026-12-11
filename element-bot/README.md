@@ -63,14 +63,16 @@ Accept it and talk.
 - **Get your replies:** add a hook to `config.json`:
 
   ```json
-  "hooks": [{"name": "routine", "match": "^(done|skip)\\b", "url": "http://127.0.0.1:8791/hook"}]
+  "hooks": [{"name": "routine", "match": ".", "url": "http://127.0.0.1:8788/routine/api/bot/message", "token": "..."}]
   ```
 
   Your messages that match `match`, or that reply to a message the service sent
   with `"source": "routine"`, are POSTed to `url` as
   `{"text", "room", "event_id", "in_reply_to", "sender"}` instead of going to
-  Claude. Answer `{"reply": "..."}` to send something back, `{}` to stay quiet,
-  or `{"pass": true}` to hand it to Claude after all.
+  Claude, with `Authorization: Bearer <hook token>` if the hook has a `token`.
+  Answer `{"reply": "..."}` to send something back, `{}` to stay quiet, or
+  `{"pass": true}` / `{"handled": false}` to hand it to Claude after all. If the
+  service is down, Claude answers. Use `"match": "."` to see every message.
 
 ## Config reference (`/etc/element-bot/config.json`)
 

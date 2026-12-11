@@ -25,7 +25,8 @@ Other services on the same server (e.g. a routine tracker) can use the bot:
   - hooks: owner messages matching a hook's regex (or replying to an event a
     service sent) are POSTed to that hook's URL instead of Claude. The hook
     answers {"reply": "..."} to send a message back, {} to stay quiet, or
-    {"pass": true} to let Claude answer after all.
+    {"pass": true} / {"handled": false} to let Claude answer after all. If the
+    hook can't be reached, Claude answers.
 
   bot.py run          run the bot (systemd does this)
   bot.py check        check the config and the Matrix login, then exit
@@ -632,10 +633,11 @@ class Bot:
                                            'in_reply_to': in_reply_to, 'sender': self.owner},
                                 token=h.get('token'))
             except Exception as e:
-                log('hook %s failed: %r' % (h.get('name'), e))
-                self.mx.send(room, message("%s isn't answering right now." % (h.get('name') or 'That service'), notice=True))
-                return True
-            if res.get('pass'):
+                # A service being down shouldn't silence Claude.
+                log('hook %s failed, passing to Claude: %r' % (h.get('name'), e))
+                continue
+            # {"pass": true} and {"handled": false} both mean "not mine".
+            if res.get('pass') or res.get('handled') is False:
                 continue
             if res.get('reply'):
                 self.send_to_owner(str(res['reply']), notice=bool(res.get('notice')), source=h.get('name'))

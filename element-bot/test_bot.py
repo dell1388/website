@@ -142,7 +142,7 @@ class FakeHook:
                 n = int(self.headers.get('Content-Length') or 0)
                 b = json.loads(self.rfile.read(n))
                 hook.calls.append(b)
-                ans = {'pass': True} if b['text'].startswith('done pass') else {'reply': 'Logged: ' + b['text']}
+                ans = {'pass': True} if b['text'].startswith('done pass') else ({'handled': False} if b['text'].startswith('done nope') else {'handled': True, 'reply': 'Logged: ' + b['text']})
                 data = json.dumps(ans).encode()
                 self.send_response(200)
                 self.send_header('Content-Length', str(len(data)))
@@ -269,6 +269,14 @@ class BotTest(unittest.TestCase):
         hs.push_message('!dm:test', OWNER, 'done pass to claude')
         self.assertTrue(hs.wait_sent(n + 3))
         self.assertEqual(hs.sent[-1][1]['body'], 'echo: done pass to claude')
+        hs.push_message('!dm:test', OWNER, 'done nope')
+        self.assertTrue(hs.wait_sent(n + 4))
+        self.assertEqual(hs.sent[-1][1]['body'], 'echo: done nope')
+        # hook down -> Claude answers
+        self.hook.srv.shutdown(); self.hook.srv.server_close()
+        hs.push_message('!dm:test', OWNER, 'done while down')
+        self.assertTrue(hs.wait_sent(n + 5))
+        self.assertEqual(hs.sent[-1][1]['body'], 'echo: done while down')
 
 
 class FormatTest(unittest.TestCase):
