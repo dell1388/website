@@ -54,7 +54,8 @@ corridor, a minimap pin and a HUD objective row.
 
 Tanks: `content/tanks.js` holds the stats for your five (IS-7, Super Hellcat,
 AMX 50 Surbaissé, Strv 103, K9 Vidar) and the German enemies (Panther,
-Tiger II, Leopard 1); `render/models.js` draws each one top-down. Your tanks
+Tiger II, Leopard 1); `render/models.js` draws each one top-down, outlines traced from plan-view
+scale drawings and written in metres (8 px = 1 m). Your tanks
 park in `MOTOR_POOL` bays in the hub; drive into one to take it.
 
 Enemy tanks live in `ENEMIES` in the same file (each names a `model`): `patrol` ones drive a

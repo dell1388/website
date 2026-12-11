@@ -97,8 +97,8 @@ export class Renderer {
       g.lineWidth = 2;
       g.strokeRect(-36, -26, 72, 52);
       g.restore();
-      // label on the open side of the bay: name, then nation under it
-      const ny = Math.sin(b.angle) > 0 ? b.y + 44 : b.y - 57;
+      // label past the gun on the open side of the bay: name, then nation under it
+      const ny = Math.sin(b.angle) > 0 ? b.y + 72 : b.y - 85;   // clear of the gun
       g.textAlign = 'center'; g.textBaseline = 'middle';
       g.font = `600 11px ${FONT.label}`;
       if ('letterSpacing' in g) { g.letterSpacing = '1px'; }
