@@ -3,12 +3,19 @@
 # Run as root; safe to re-run (the deploy workflow runs it on every push):
 #   bash /var/www/html/visitors/setup.sh                 asks for a password if there is none
 #   printf '%s' PASS | bash setup.sh --password-stdin   sets the password (user "ben")
-set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
 DATA=/var/lib/visitors
 PW=/etc/nginx/visitors.htpasswd
 USER_NAME=ben
 
+echo "== visitors: where is nginx?"
+command -v nginx || echo "   nginx not on PATH"
+ps -eo pid,user,args | grep -i "[n]ginx" | head -5 || true
+nginx -V 2>&1 | tr ' ' '\n' | grep -E -- '--(conf-path|error-log-path|http-log-path|prefix)=' || true
+command -v docker >/dev/null && docker ps --format '{{.Names}} {{.Image}} {{.Ports}}' 2>/dev/null | head || true
+ls -d /etc/nginx /usr/local/nginx /usr/local/etc/nginx /opt/nginx /www/server/nginx 2>&1 | head
+ls /var/log/nginx 2>&1 | head
+set -e
 echo "== visitors: files"
 mkdir -p $DATA/www /etc/visitors
 chmod 755 $DATA $DATA/www
