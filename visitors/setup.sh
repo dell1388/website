@@ -14,9 +14,15 @@ if [ -e /etc/NIXOS ]; then
   for c in python3 python openssl sqlite3 systemd-run crontab; do printf '   %-12s %s\n' $c "$(command -v $c || echo -)"; done
   ls -la /etc/systemd/system 2>&1 | head -2
   ls /etc/nixos 2>&1
-  grep -c "virtualHosts" /etc/nixos/*.nix 2>/dev/null
-  grep -n "imports\|services.nginx\|root = \|/var/www" /etc/nixos/*.nix 2>/dev/null | cut -c1-90 | head -20
-  grep -c "git clean" /root/update-website.sh 2>/dev/null
+  grep -n "virtualHosts\|basicAuth\|locations\." /etc/nixos/configuration.nix | cut -c1-100
+  sed -n 2,8p /etc/nixos/configuration.nix
+  python3 -c "
+import re,sys
+sys.path.insert(0,'$HERE'); import visitors as v
+L=open('/var/log/nginx/access.log',errors='replace').read().splitlines()[-500:]
+m=[v.LINE.match(l) for l in L]; print('   log lines', len(L), 'parsed', sum(1 for x in m if x), 'pages', sum(1 for x in m if x and v.is_page(x[3],x[4],int(x[5]))))
+bad=[l for l,x in zip(L,m) if not x][:1]; print('   unparsed shape:', re.sub(r'[0-9a-f.:]{7,}','IP',bad[0])[:60] if bad else '-')
+" 2>&1 | head -5
   exit 0
 fi
 set -e
