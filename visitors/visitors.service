@@ -1,0 +1,13 @@
+[Unit]
+Description=Visitors log: read nginx logs, rebuild /visitors/
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /var/lib/visitors/visitors.py update
+Nice=10
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/visitors

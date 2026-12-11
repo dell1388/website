@@ -82,3 +82,22 @@ access**, then run the script again. It asks for Ben's and Sarah's passwords
 `include snippets/baby-names.conf;` to the benpewitt.com `server { }` block
 if it says so. Logs: `journalctl -u baby-names`.
 
+
+## Visitors log
+
+`visitors/` keeps a log of visits (time, IP, city/region/country) from the
+nginx access logs and shows it at **https://benpewitt.com/visitors/**
+(password protected, user `ben`). The deploy workflow runs
+`visitors/setup.sh` on every push; it installs a systemd timer that runs
+`/var/lib/visitors/visitors.py update` every 2 minutes and adds
+`include snippets/visitors.conf;` next to the Name Nursery include.
+
+Password: set the `VISITORS_PASSWORD` Actions secret and re-run the deploy
+(Actions -> Deploy -> Run workflow). Without it, setup makes one and leaves it
+in `/root/visitors-password.txt` on the server.
+
+Data lives in `/var/lib/visitors/` (SQLite + the generated page, outside the
+web root). Locations come from DB-IP's free City Lite database, refreshed
+monthly and looked up locally. To leave your own IP out, put
+`{"ignore_ips": ["x.x.x.x"]}` in `/etc/visitors/config.json`.
+Logs: `journalctl -u visitors`.

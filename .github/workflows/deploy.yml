@@ -53,6 +53,17 @@ jobs:
           ssh -i ~/.ssh/id_deploy -o IdentitiesOnly=yes "$SSH_USER@$SSH_HOST" \
             "sh /root/update-website.sh 2>&1"
 
+      # Visitors log (visitors/setup.sh): idempotent; the optional VISITORS_PASSWORD
+      # secret sets the /visitors/ password, otherwise one is made on the server.
+      - name: Visitors log
+        if: steps.cfg.outputs.ok == 'true'
+        env:
+          VISITORS_PASSWORD: ${{ secrets.VISITORS_PASSWORD }}
+        run: |
+          printf '%s' "$VISITORS_PASSWORD" | ssh -i ~/.ssh/id_deploy -o IdentitiesOnly=yes "$SSH_USER@$SSH_HOST" \
+            "bash /var/www/html/visitors/setup.sh --password-stdin 2>&1" \
+            || echo "::warning::visitors log setup failed (site deploy is fine)"
+
       - name: Smoke test
         if: steps.cfg.outputs.ok == 'true'
         run: |
