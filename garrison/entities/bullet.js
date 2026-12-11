@@ -63,7 +63,7 @@ export class Bullets {
 
         for (const tk of tanks) {
           if (tk.dead || tk.team === b.team) { continue; }
-          if (Math.hypot(b.x - tk.x, b.y - tk.y) < tk.r + 4) { onTank && onTank(tk, b); done(); break; }
+          if (tk.contains(b.x, b.y, 4)) { onTank && onTank(tk, b); done(); break; }
         }
         if (removed) { break; }
 

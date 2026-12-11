@@ -5,15 +5,22 @@
  *
  * Add a room object below and the world builder will:
  *   - carve the room out of the map
- *   - dig a corridor from the hub to it
  *   - place a shootable target that navigates to `href`
  *   - add it to the minimap + objective list
+ * then add a ROADS entry that reaches it (roads are what connect rooms).
  *
  * Tile coordinates are in tiles (TILE = 40px of world space).
  * Rooms must not overlap and should stay >= 2 tiles from the map edge.
+ *
+ * Layout: a safe REAR (Motor Pool, Field Notes, Friends) south of the front
+ * line, one gate road north, and a ring road on the FRONT that the game rooms
+ * hang off. Inside the ring is no-man's land: open ground with low cover.
  */
 
-export const MAP = { width: 84, height: 60 };
+export const MAP = { width: 92, height: 66 };
+
+/** Tile row of the front line. South of it is the rear: enemies never fire there. */
+export const FRONT_LINE = 41;
 
 /** Floor styles: 'wood' | 'stone' | 'grass' | 'dirt' | 'tile' | 'sand' */
 export const ROOMS = [
@@ -21,7 +28,7 @@ export const ROOMS = [
     id: 'hub',
     name: 'The Motor Pool',
     blurb: 'Pick a road. Shoot the sign.',
-    x: 35, y: 24, w: 14, h: 12,
+    x: 30, y: 46, w: 32, h: 14,
     floor: 'stone',
     accent: '#c98f4b',
     hub: true,
@@ -30,72 +37,65 @@ export const ROOMS = [
     id: 'armory',
     name: 'Word War 3',
     blurb: 'Type words to fire shells at an armoured column.',
-    x: 9, y: 5, w: 17, h: 12,
+    x: 3, y: 2, w: 16, h: 11,
     floor: 'wood',
     accent: '#b0533f',
     href: '/clockwords/',
-    corridor: { order: 'h' },
   },
   {
     id: 'spire',
     name: 'Aetherfall',
     blurb: 'A duelling arena for wizards. Bind spells, or type them.',
-    x: 58, y: 5, w: 17, h: 12,
+    x: 73, y: 2, w: 17, h: 11,
     floor: 'tile',
     accent: '#7a6bd6',
     href: '/wizardgame/',
-    corridor: { order: 'h' },
   },
   {
     id: 'yard',
     name: 'Vehicle Spotter',
     blurb: 'Name the vehicle in the photo. 32 vehicles, five eras.',
-    x: 8, y: 40, w: 18, h: 14,
+    x: 2, y: 18, w: 12, h: 13,
     floor: 'sand',
     accent: '#7d9b4e',
     href: '/vehicle-spotter/',
-    corridor: { order: 'h' },
   },
   {
     id: 'depot',
     name: 'Транссиб',
     blurb: 'Ride the Trans-Siberian and learn Russian words on the way.',
-    x: 60, y: 24, w: 16, h: 11,
+    x: 78, y: 18, w: 12, h: 12,
     floor: 'dirt',
     accent: '#c0503a',
     href: '/russian-vocab/',
-    corridor: { order: 'h' },
   },
   {
     id: 'nursery',
     name: 'Name Nursery',
     blurb: 'Two baby names. Tap the one you like more.',
-    x: 9, y: 24, w: 16, h: 11,
+    x: 38, y: 2, w: 16, h: 8,
     floor: 'tile',
     accent: '#d98bb0',
     href: '/baby-names/',
-    corridor: { order: 'h' },
   },
   {
     id: 'workshop',
     name: 'The Workshop',
     blurb: 'Where the next thing gets built. Empty for now.',
-    x: 59, y: 40, w: 17, h: 14,
+    x: 64, y: 60, w: 10, h: 4,
     floor: 'wood',
     accent: '#d3a03c',
     href: null,               // no href => target is a "locked" sign, cannot be shot open
     locked: 'UNDER CONSTRUCTION',
-    corridor: { order: 'h' },
   },
   {
     id: 'friends',
     name: 'Friends & Allies',
     blurb: 'Sites I keep coming back to.',
-    x: 34, y: 3, w: 16, h: 12,
+    x: 75, y: 48, w: 15, h: 10,
     floor: 'grass',
     accent: '#e8b44a',
     href: '/friends/',
-    corridor: { order: 'v' },
     // Several targets instead of one: each shows the friend's logo and
     // opens their site. dx/dy are tile offsets from the room centre.
     targets: [
@@ -111,41 +111,83 @@ export const ROOMS = [
     id: 'archive',
     name: 'Field Notes',
     blurb: 'Notes, credits and the old plain-text front page.',
-    x: 36, y: 46, w: 13, h: 11,
+    x: 3, y: 48, w: 14, h: 10,
     floor: 'stone',
     accent: '#8d7bb0',
     href: '/classic.html',
-    corridor: { order: 'v' },
   },
 ];
 
 /**
+ * Roads, in tile coords: a polyline dug `w` tiles wide. With `to`, painted
+ * arrows in that room's colour run along it towards the room.
+ */
+export const ROADS = [
+  // the ring road around no-man's land
+  { pts: [[16, 12], [76, 12], [76, 35], [16, 35], [16, 12]], w: 3 },
+  // through the front line: Motor Pool -> ring
+  { pts: [[46, 46], [46, 35]], w: 3, gate: true },
+  // rear road: Field Notes - Motor Pool - Friends, and the Workshop spur
+  { pts: [[30, 53], [16, 53]], w: 3, to: 'archive' },
+  { pts: [[61, 53], [75, 53]], w: 3, to: 'friends' },
+  { pts: [[69, 53], [69, 60]], w: 3, to: 'workshop' },
+  // ring -> rooms
+  { pts: [[46, 12], [46, 9]], w: 3, to: 'nursery' },
+  { pts: [[16, 24], [13, 24]], w: 3, to: 'yard' },
+  { pts: [[76, 24], [78, 24]], w: 3, to: 'depot' },
+  { pts: [[20, 12], [18, 12]], w: 3, to: 'armory' },
+  { pts: [[72, 12], [73, 12]], w: 3, to: 'spire' },
+  // ring -> no-man's land
+  { pts: [[28, 12], [28, 16]], w: 3 },
+  { pts: [[64, 12], [64, 16]], w: 3 },
+  { pts: [[33, 35], [33, 31]], w: 3 },
+  { pts: [[59, 35], [59, 31]], w: 3 },
+  { pts: [[16, 24], [20, 24]], w: 3 },
+  { pts: [[76, 24], [72, 24]], w: 3 },
+];
+
+/** No-man's land: open ground inside the ring road. */
+export const FIELD = { x: 20, y: 16, w: 53, h: 16, floor: 'grass' };
+
+/** Low cover: solid blocks [x, y, w, h] in tiles. Blocks movement, shells and sight. */
+export const COVER = [
+  // no-man's land
+  [24, 20, 5, 1], [28, 27, 4, 1], [34, 24, 1, 4], [40, 18, 1, 3], [43, 28, 6, 1],
+  [52, 23, 1, 4], [57, 19, 6, 1], [63, 27, 5, 1], [67, 21, 1, 3],
+  // a little in each front room, clear of the targets and doors
+  [5, 10, 3, 1], [16, 4, 1, 3],          // Word War 3
+  [75, 4, 1, 3], [85, 10, 3, 1],         // Aetherfall
+  [4, 27, 3, 1], [4, 20, 1, 2],          // Vehicle Spotter
+  [87, 20, 1, 3], [85, 27, 3, 1],        // Транссиб
+];
+
+/**
  * AI tanks (tile coords), German models from content/tanks.js ENEMY_TANKS.
- * They never enter or fire into the hub.
+ * They stay on the front and never fire south of FRONT_LINE.
  *   patrol: drives `route` on a loop, firing on the move.
  *   guard:  holds `at`, turret sweeping; `facing` is radians (0 = east, PI/2 = south).
  */
 export const ENEMIES = [
-  { id: 'yard-patrol', model: 'panther', mode: 'patrol', route: [[11, 43], [22, 43], [22, 50], [11, 50]] },
-  { id: 'spire-patrol', model: 'leopard1', mode: 'patrol', route: [[72, 14], [61, 14], [61, 8], [72, 8]] },
-  { id: 'armory-guard', model: 'tiger2', mode: 'guard', at: [11, 7], facing: Math.PI / 4 },
+  { id: 'ring-north', model: 'panther', mode: 'patrol', route: [[16, 12], [76, 12], [76, 35], [16, 35]] },
+  { id: 'ring-south', model: 'leopard1', mode: 'patrol', route: [[76, 35], [16, 35], [16, 12], [76, 12]] },
+  { id: 'field-guard', model: 'tiger2', mode: 'guard', at: [46, 22], facing: Math.PI / 2 },
 ];
 
 /**
- * Parking bays in the Motor Pool (tile coords). Drive into a parked tank to
- * take it; the one you leave goes back to its own bay. `angle` is the way it
- * faces (PI/2 = south).
+ * Parking bays in the Motor Pool (tile coords), in a line along its north
+ * wall either side of the gate road. Drive into a parked tank to take it; the
+ * one you leave goes back to its own bay. `angle` is the way it faces (PI/2 = south).
  */
 export const MOTOR_POOL = [
-  { model: 'is7', x: 37, y: 26.2, angle: Math.PI / 2 },
-  { model: 'hellcat', x: 39.4, y: 26.2, angle: Math.PI / 2 },
-  { model: 'amx50', x: 45, y: 26.2, angle: Math.PI / 2 },
-  { model: 'strv103', x: 47.4, y: 26.2, angle: Math.PI / 2 },
-  { model: 'k9', x: 37.4, y: 33.8, angle: -Math.PI / 2 },
+  { model: 'is7', x: 35, y: 48.2, angle: Math.PI / 2 },
+  { model: 'hellcat', x: 38.8, y: 48.2, angle: Math.PI / 2 },
+  { model: 'amx50', x: 42.6, y: 48.2, angle: Math.PI / 2 },
+  { model: 'strv103', x: 48.8, y: 48.2, angle: Math.PI / 2 },
+  { model: 'k9', x: 52.6, y: 48.2, angle: Math.PI / 2 },
 ];
 
 /** Where the tank starts (tile coords, inside the hub). */
-export const SPAWN = { x: 42, y: 32, angle: -Math.PI / 2 };
+export const SPAWN = { x: 45.5, y: 52, angle: -Math.PI / 2 };
 
 export const SITE = {
   title: 'GARRISON',

@@ -38,6 +38,13 @@ export class Minimap {
       g.lineWidth = 1;
       g.strokeRect(this.ox + r.x * s + 0.5, this.oy + r.y * s + 0.5, r.w * s - 1, r.h * s - 1);
     }
+    // the front line
+    if (w.frontY) {
+      const fy = Math.round(this.oy + (w.frontY / TILE) * s) + 0.5;
+      g.strokeStyle = '#c8532d'; g.lineWidth = 1.5; g.setLineDash([4, 3]);
+      g.beginPath(); g.moveTo(this.ox, fy); g.lineTo(this.ox + w.W * s, fy); g.stroke();
+      g.setLineDash([]);
+    }
   }
 
   draw(state, dt) {

@@ -13,7 +13,7 @@ garrison/
   main.js           wires everything together and runs the frame loop
   content/site.js   >>> THE FILE YOU EDIT TO ADD A PAGE <<<
   core/             rng, input, camera, particles, procedural audio
-  world/            map builder (rooms + corridors, road arrows)
+  world/            map builder (rooms, roads, no-man's land, cover, road arrows)
   entities/         tank, shells, targets
   render/           palette, procedural sprites, tile/wall renderer
   ui/               HUD, minimap, pause/breach overlays
@@ -44,23 +44,34 @@ Open `garrison/content/site.js` and add a room:
   floor: 'stone',               // wood | stone | grass | dirt | tile | sand
   accent: '#6fb6d8',            // colour for the sign, halo and minimap pip
   href: '/observatory/',        // omit (or null) + add `locked: 'SOON'`
-  corridor: { order: 'h' },     // 'h' = go sideways first, 'v' = vertically
 }
 ```
 
-That single object gets you the carved room, a corridor dug from the hub, a
-doorway, a shootable target, a waymarker trail of chevrons in the
-corridor, a minimap pin and a HUD objective row.
+then connect it with a road in `ROADS` (tile polyline, dug `w` tiles wide):
+
+```js
+{ pts: [[76, 24], [78, 24]], w: 3, to: 'observatory' },   // `to` paints arrows toward it
+```
+
+That gets you the carved room, a doorway where the road meets it, a
+shootable target, chevrons along the road, a minimap pin and a HUD
+objective row.
+
+The map has a safe rear (Motor Pool, Field Notes, Friends, Workshop) south of
+`FRONT_LINE`, one gate road north, and a ring road on the front that the game
+rooms hang off. `FIELD` is the open no-man's land inside the ring and `COVER`
+lists the solid low-cover blocks (tile rects) there and in the rooms.
 
 Tanks: `content/tanks.js` holds the stats for your five (IS-7, Super Hellcat,
 AMX 50 Surbaissé, Strv 103, K9 Vidar) and the German enemies (Panther,
 Tiger II, Leopard 1); `render/models.js` draws each one top-down, outlines traced from plan-view
 scale drawings and written in metres (8 px = 1 m). Your tanks
-park in `MOTOR_POOL` bays in the hub; drive into one to take it.
+park in `MOTOR_POOL` bays in the hub; drive into one to take it. Each hull's
+collision box is its real footprint (`hullBox()` in `render/models.js`).
 
 Enemy tanks live in `ENEMIES` in the same file (each names a `model`): `patrol` ones drive a
 `route` of tile points on a loop, `guard` ones hold an `at` point and sweep
-their turret. They fire when they can see you, never into the hub, and come
+their turret. They fire when they can see you, never south of the front line, and come
 back about half a minute after you destroy them. You have 5 armor that
 regenerates; running out tows you back to the hub.
 

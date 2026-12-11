@@ -1,4 +1,4 @@
-import { MAP, ROOMS, SPAWN } from '../content/site.js';
+import { MAP, ROOMS, SPAWN, ROADS, FIELD, COVER, FRONT_LINE } from '../content/site.js';
 import { makeRng } from '../core/rng.js';
 
 export const TILE = 40;
@@ -8,9 +8,10 @@ export const FLOOR = 1;
 export const STYLE = { stone: 0, wood: 1, grass: 2, dirt: 3, tile: 4, sand: 5 };
 
 /**
- * Builds the playable grid from the room list in content/site.js.
- * Rooms are carved as rectangles, then an L-shaped corridor is dug from the
- * hub centre to each room centre, which automatically punches a doorway.
+ * Builds the playable grid from content/site.js: rooms are carved as
+ * rectangles, then no-man's land, then every road is dug along its polyline
+ * (punching doorways where it meets a room), and last the cover blocks are
+ * set back to solid.
  */
 export function buildWorld() {
   const W = MAP.width, H = MAP.height;
@@ -40,44 +41,39 @@ export function buildWorld() {
     }
   }
 
-  const corridorWidth = 3;
-  const half = corridorWidth >> 1;
-  const digH = (x0, x1, y) => {
-    const [a, b] = x0 < x1 ? [x0, x1] : [x1, x0];
-    for (let x = a; x <= b; x++) {
-      for (let o = -half; o <= half; o++) {
-        if (grid[idx(x, y + o)] !== FLOOR) { carve(x, y + o, STYLE.dirt, -1); }
-      }
+  if (FIELD) {
+    for (let y = FIELD.y; y < FIELD.y + FIELD.h; y++) {
+      for (let x = FIELD.x; x < FIELD.x + FIELD.w; x++) { carve(x, y, STYLE[FIELD.floor] ?? 0, -1); }
     }
-  };
-  const digV = (y0, y1, x) => {
-    const [a, b] = y0 < y1 ? [y0, y1] : [y1, y0];
-    for (let y = a; y <= b; y++) {
-      for (let o = -half; o <= half; o++) {
-        if (grid[idx(x + o, y)] !== FLOOR) { carve(x + o, y, STYLE.dirt, -1); }
+  }
+
+  /** Dig one straight road segment `w` tiles wide (only bare ground takes the road surface). */
+  const dig = (x0, y0, x1, y1, w) => {
+    const lo = -((w - 1) >> 1), hi = lo + w - 1;
+    const [ax, bx] = x0 < x1 ? [x0, x1] : [x1, x0];
+    const [ay, by] = y0 < y1 ? [y0, y1] : [y1, y0];
+    for (let y = ay + lo; y <= by + hi; y++) {
+      for (let x = ax + lo; x <= bx + hi; x++) {
+        if (grid[idx(x, y)] !== FLOOR) { carve(x, y, STYLE.dirt, -1); }
       }
     }
   };
 
-  const corridors = [];
-  for (const r of rooms) {
-    if (r === hub) { continue; }
-    const order = (r.corridor && r.corridor.order) || 'h';
-    const segs = [];
-    if (order === 'h') {
-      digH(hub.cx, r.cx, hub.cy); digV(hub.cy, r.cy, r.cx);
-      segs.push({ axis: 'h', from: hub.cx, to: r.cx, at: hub.cy });
-      segs.push({ axis: 'v', from: hub.cy, to: r.cy, at: r.cx });
-    } else {
-      digV(hub.cy, r.cy, hub.cx); digH(hub.cx, r.cx, r.cy);
-      segs.push({ axis: 'v', from: hub.cy, to: r.cy, at: hub.cx });
-      segs.push({ axis: 'h', from: hub.cx, to: r.cx, at: r.cy });
+  const roads = (ROADS || []).map((road) => {
+    const pts = road.pts;
+    for (let i = 1; i < pts.length; i++) { dig(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1], road.w || 3); }
+    return { ...road, room: road.to ? rooms.find((r) => r.id === road.to) : null };
+  });
+
+  for (const [cx, cy, cw, ch] of COVER || []) {
+    for (let y = cy; y < cy + ch; y++) {
+      for (let x = cx; x < cx + cw; x++) { grid[idx(x, y)] = WALL; roomAt[idx(x, y)] = -1; }
     }
-    corridors.push({ room: r, segs });
   }
 
   const world = {
-    W, H, grid, style, roomAt, rooms, hub, rng, corridors,
+    W, H, grid, style, roomAt, rooms, hub, rng, roads,
+    frontY: FRONT_LINE * TILE,
     pxW: W * TILE, pxH: H * TILE,
     idx,
     isWall(tx, ty) {
@@ -109,28 +105,32 @@ export function targetSpots(r) {
   return (r.targets || [{}]).map((t) => ({ tx: cx + (t.dx || 0), ty: cy + (t.dy || 0) }));
 }
 
-/** Painted road arrows down each corridor, pointing at its room. Nothing else is scattered. */
+/** Painted arrows along roads that lead to a room, and the front line across the gate road. */
 function buildDecor(world) {
   const out = [];
-  // painted waymarkers down the middle of each corridor, pointing at the room
   const inAnyRoom = (tx, ty) => world.rooms.some(
     (r) => tx >= r.x - 1 && tx < r.x + r.w + 1 && ty >= r.y - 1 && ty < r.y + r.h + 1);
-  for (const c of world.corridors) {
-    for (const seg of c.segs) {
-      const step = seg.to > seg.from ? 1 : -1;
-      const ang = seg.axis === 'h' ? (step > 0 ? 0 : Math.PI) : (step > 0 ? Math.PI / 2 : -Math.PI / 2);
-      for (let i = 2; Math.abs(i) < Math.abs(seg.to - seg.from) - 1; i += 3) {
-        const v = seg.from + i * step;
-        const tx = seg.axis === 'h' ? v : seg.at;
-        const ty = seg.axis === 'h' ? seg.at : v;
-        if (world.isWall(tx, ty) || inAnyRoom(tx, ty)) { continue; }
-        out.push({
-          kind: 'chevron', x: (tx + 0.5) * TILE, y: (ty + 0.5) * TILE,
-          a: ang, c: c.room.accent, v: 0, s: 1,
-        });
+  for (const road of world.roads) {
+    if (road.room) {
+      for (let s = 1; s < road.pts.length; s++) {
+        const [x0, y0] = road.pts[s - 1], [x1, y1] = road.pts[s];
+        const len = Math.abs(x1 - x0) + Math.abs(y1 - y0);
+        const dx = Math.sign(x1 - x0), dy = Math.sign(y1 - y0);
+        const a = Math.atan2(dy, dx);
+        for (let i = 1; i < len; i += 3) {
+          const tx = x0 + dx * i, ty = y0 + dy * i;
+          if (world.isWall(tx, ty) || inAnyRoom(tx, ty)) { continue; }
+          out.push({ kind: 'chevron', x: (tx + 0.5) * TILE, y: (ty + 0.5) * TILE, a, c: road.room.accent, v: 0, s: 1 });
+        }
       }
     }
+    if (road.gate) {
+      // the front line: a red dashed band across the gate road, with a word either side
+      const gx = road.pts[0][0];
+      out.push({ kind: 'frontline', x: (gx + 0.5) * TILE, y: FRONT_LINE * TILE, w: road.w * TILE });
+      out.push({ kind: 'paint', x: (gx + 0.5) * TILE, y: (FRONT_LINE - 0.7) * TILE, text: 'FRONT', c: '#c8532d' });
+      out.push({ kind: 'paint', x: (gx + 0.5) * TILE, y: (FRONT_LINE + 0.8) * TILE, text: 'REAR · SAFE', c: '#262a1d' });
+    }
   }
-
   return out;
 }

@@ -23,6 +23,12 @@ export class Overlays {
     this.game.registry.emit(p ? 'pause' : 'resume', null);
   }
 
+  /** Coming back with the browser's Back button restores the page as it was left: mid-breach. Undo that. */
+  reset() {
+    this.leaving = false;
+    if (this.transition) { this.transition.classList.remove('show'); }
+  }
+
   /** Full-screen breach animation, then navigate. */
   breach(target, done) {
     if (this.leaving) { return; }

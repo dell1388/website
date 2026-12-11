@@ -260,7 +260,7 @@ const MODELS = {
    * the commander's cupola right of centre. No turret.
    */
   strv103: {
-    L: 7.04, W: 3.63,
+    L: 7.04, W: 3.63, back: 4.23,       // the rear bins stand 0.7 m off the hull
     draw(g, t) {
       const base = lit(t, '#5d6c45'), dark = lit(t, '#55633f');
       const out = sym([[3.5, 1.58], [2.88, 1.84], [-3.02, 1.84], [-3.43, 1.28], [-3.43, 0]]);
@@ -429,3 +429,13 @@ export function drawModel(g, id, t) {
 }
 
 export const MODEL_IDS = Object.keys(MODELS);
+
+/**
+ * Hull footprint in px, for collision: how far the hull reaches forward (f)
+ * and back (b) of its centre, and its half width (hw). Guns don't count.
+ */
+export function hullBox(id) {
+  const m = MODELS[id];
+  if (!m) { return null; }
+  return { f: (m.L / 2) * S, b: (m.back ?? m.L / 2) * S, hw: (m.W / 2) * S };
+}

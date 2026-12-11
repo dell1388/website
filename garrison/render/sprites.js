@@ -133,6 +133,24 @@ export function drawSign(g, x, y, text, accent) {
 /* ----------------------------------------------------------------- decor */
 /** Only the road chevrons survive the clean-up; flowers, tufts and pebbles draw nothing. */
 export function drawDecor(g, d) {
+  if (d.kind === 'frontline') {
+    g.save();
+    g.fillStyle = P.red;
+    for (let x = d.x - d.w / 2; x < d.x + d.w / 2; x += 20) { g.fillRect(x, d.y - 3, 12, 6); }
+    g.restore();
+    return;
+  }
+  if (d.kind === 'paint') {
+    g.save();
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = `600 13px ${FONT.label}`;
+    if ('letterSpacing' in g) { g.letterSpacing = '3px'; }
+    g.globalAlpha = 0.6;
+    g.fillStyle = d.c || P.ink;
+    g.fillText(d.text, d.x, d.y);
+    g.restore();
+    return;
+  }
   if (d.kind !== 'chevron') { return; }
   g.save();
   g.translate(d.x, d.y);

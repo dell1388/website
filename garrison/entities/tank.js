@@ -1,5 +1,6 @@
 import { TILE } from '../world/world.js';
 import { clamp, angleDelta, TAU } from '../core/rng.js';
+import { hullBox } from '../render/models.js';
 
 const HULL_R = 15;
 
@@ -22,6 +23,7 @@ export class Tank {
     this.turn = 0;
     this.boost = 0;
     this.r = HULL_R;
+    this.box = { f: HULL_R, b: HULL_R, hw: HULL_R * 0.75 };   // hull footprint, see hullBox()
     this.maxSpeed = 235;
     this.bumped = 0;
     this.team = 'player';
@@ -44,6 +46,7 @@ export class Tank {
     this.reloadTime = spec.reload;
     this.hp = this.maxHp = spec.hp;
     this.r = spec.r;
+    this.box = hullBox(id) || { f: spec.r, b: spec.r, hw: spec.r * 0.75 };
     this.turnMul = spec.turn ?? 1;
     this.damage = spec.damage ?? 1;
     this.muzzle = spec.muzzle ?? 34;
@@ -79,6 +82,7 @@ export class Tank {
     const before = this.angle;
     this.angle += turn * rate * dt * (this.speed < -5 ? -1 : 1);
     this.angle = (this.angle + TAU * 2) % TAU;
+    this._unturnIfBlocked(before);
 
     const nx = Math.cos(this.angle) * this.speed;
     const ny = Math.sin(this.angle) * this.speed;
@@ -117,7 +121,7 @@ export class Tank {
     if (this.bumped > 0) { this.bumped -= dt; }
   }
 
-  /** Axis-separated circle-vs-tile resolution. */
+  /** Axis-separated hull-vs-tile resolution. */
   _move(dx, dy) {
     let hit = false;
     this.x += dx;
@@ -128,19 +132,66 @@ export class Tank {
     return hit;
   }
 
+  /** A pivot that would swing the hull into a wall doesn't happen. */
+  _unturnIfBlocked(before) {
+    if (this.angle === before || !this._collides()) { return; }
+    const want = this.angle;
+    this.angle = before;
+    if (this._collides()) { this.angle = want; }   // already wedged: let it turn free
+  }
+
+  /** The hull's four corners in world px. */
+  corners() {
+    const { f, b, hw } = this.box, c = Math.cos(this.angle), s = Math.sin(this.angle);
+    return [[f, -hw], [f, hw], [-b, hw], [-b, -hw]].map(([lx, ly]) =>
+      [this.x + lx * c - ly * s, this.y + lx * s + ly * c]);
+  }
+
+  /** Oriented hull box against wall tiles (separating-axis test). */
   _collides() {
-    const w = this.world, r = this.r;
-    const x0 = Math.floor((this.x - r) / TILE), x1 = Math.floor((this.x + r) / TILE);
-    const y0 = Math.floor((this.y - r) / TILE), y1 = Math.floor((this.y + r) / TILE);
-    for (let ty = y0; ty <= y1; ty++) {
-      for (let tx = x0; tx <= x1; tx++) {
+    const w = this.world, pts = this.corners();
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (const [px, py] of pts) {
+      minX = Math.min(minX, px); maxX = Math.max(maxX, px);
+      minY = Math.min(minY, py); maxY = Math.max(maxY, py);
+    }
+    const c = Math.cos(this.angle), s = Math.sin(this.angle);
+    const { f, b, hw } = this.box;
+    const ox = this.x, oy = this.y;
+    for (let ty = Math.floor(minY / TILE); ty <= Math.floor(maxY / TILE); ty++) {
+      for (let tx = Math.floor(minX / TILE); tx <= Math.floor(maxX / TILE); tx++) {
         if (!w.isWall(tx, ty)) { continue; }
-        const cx = clamp(this.x, tx * TILE, tx * TILE + TILE);
-        const cy = clamp(this.y, ty * TILE, ty * TILE + TILE);
-        if ((this.x - cx) ** 2 + (this.y - cy) ** 2 < r * r) { return true; }
+        const x0 = tx * TILE, y0 = ty * TILE, x1 = x0 + TILE, y1 = y0 + TILE;
+        // world axes: the hull's bounding box already overlaps this tile's rows/cols
+        if (maxX <= x0 || minX >= x1 || maxY <= y0 || minY >= y1) { continue; }
+        // hull axes: project the tile's corners into hull space
+        let lo1 = Infinity, hi1 = -Infinity, lo2 = Infinity, hi2 = -Infinity;
+        for (const [qx, qy] of [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]) {
+          const dx = qx - ox, dy = qy - oy;
+          const u = dx * c + dy * s, v = -dx * s + dy * c;
+          lo1 = Math.min(lo1, u); hi1 = Math.max(hi1, u);
+          lo2 = Math.min(lo2, v); hi2 = Math.max(hi2, v);
+        }
+        if (hi1 <= -b || lo1 >= f || hi2 <= -hw || lo2 >= hw) { continue; }
+        return true;
       }
     }
     return false;
+  }
+
+  /** Is a world point on the hull (with `pad` px of slack)? */
+  contains(px, py, pad = 0) {
+    const dx = px - this.x, dy = py - this.y, c = Math.cos(this.angle), s = Math.sin(this.angle);
+    const u = dx * c + dy * s, v = -dx * s + dy * c;
+    return u < this.box.f + pad && u > -this.box.b - pad && Math.abs(v) < this.box.hw + pad;
+  }
+
+  /** Distance from a world point to the nearest bit of hull (0 inside it). */
+  distTo(px, py) {
+    const dx = px - this.x, dy = py - this.y, c = Math.cos(this.angle), s = Math.sin(this.angle);
+    const u = dx * c + dy * s, v = -dx * s + dy * c;
+    const eu = Math.max(0, u - this.box.f, -this.box.b - u), ev = Math.max(0, Math.abs(v) - this.box.hw);
+    return Math.hypot(eu, ev);
   }
 
   canFire() { return this.reload <= 0; }

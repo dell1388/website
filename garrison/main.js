@@ -50,6 +50,13 @@ class Game {
     const mapCanvas = el('minimap');
     this.minimap = mapCanvas && mapCanvas.getContext ? new Minimap(mapCanvas, this.world) : null;
     this.overlays = new Overlays(this);
+    // Back button: the browser may restore this page from its cache, frozen on
+    // the breach screen. Clear it and any keys that were held when we left.
+    addEventListener('pageshow', (e) => {
+      if (!e.persisted) { return; }
+      this.overlays.reset();
+      this.input.keys.clear(); this.input.fireHeld = false;
+    });
 
     this.time = 0;
     this.paused = false;
@@ -395,7 +402,7 @@ class Game {
       color: 'rgba(120,118,100,0.55)', speed: 90, life: 1.2, size: 11, shape: 'smoke', drag: 0.92, fade: 0.4,
     });
     for (const e of this.enemies) {
-      if (!e.dead && Math.hypot(e.x - b.x, e.y - b.y) < b.splash + e.r) { this._hitEnemy(e, b); }
+      if (!e.dead && e.distTo(b.x, b.y) < b.splash) { this._hitEnemy(e, b); }
     }
     for (const t of this.world.targets) {
       if (t.state !== 'done' && Math.hypot(t.x - b.x, t.y - b.y) < b.splash + t.r) { this._hitTarget(t, b); }
@@ -492,7 +499,7 @@ class Game {
  * fonts arrive late they simply appear - nothing needs to wait for them,
  * and a font CDN that never answers can no longer hold the game hostage.
  */
-export const VERSION = '2026.12.05-7';
+export const VERSION = '2026.12.11-1';
 
 const boot = () => {
   try {

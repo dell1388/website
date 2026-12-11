@@ -12,7 +12,7 @@ const RESPAWN = 28;         // s before a destroyed enemy comes back
  * AI tanks from content/site.js ENEMIES.
  *   patrol: drives its route on a loop; the turret tracks and fires on its own.
  *   guard:  sits at its post, turret sweeping, and turns to fire when you show up.
- * Neither chases you out of its area, and none will fire into the hub (safe zone).
+ * Neither chases you out of its area, and none will fire south of the front line (the rear is safe).
  */
 export class Enemy extends Tank {
   constructor(world, def) {
@@ -57,8 +57,7 @@ export class Enemy extends Tank {
     // --- can it see you?
     const dx = player.x - this.x, dy = player.y - this.y;
     const dist = Math.hypot(dx, dy);
-    const playerRoom = world.roomAtPx(player.x, player.y);
-    const safe = !!(playerRoom && playerRoom.hub) || player.dead;
+    const safe = player.y > world.frontY || player.dead;
     const sees = !safe && dist < SIGHT && clearLine(world, this.x, this.y, player.x, player.y);
     if (sees) { this.alert = FORGET; } else if (this.alert > 0) { this.alert -= dt; }
     if (safe) { this.alert = 0; }
@@ -92,6 +91,7 @@ export class Enemy extends Tank {
     this.speed += clamp(target - this.speed, -400 * dt, 300 * dt);
     const before = this.angle;
     this.angle = (this.angle + turn * 2.0 * dt + TAU * 2) % TAU;
+    this._unturnIfBlocked(before);
     const hit = this._move(Math.cos(this.angle) * this.speed * dt, Math.sin(this.angle) * this.speed * dt);
     if (this.mode === 'patrol' && throttle > 0 && (hit || Math.abs(this.speed) < 8)) {
       this.stuck += dt;

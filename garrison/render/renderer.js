@@ -114,7 +114,7 @@ export class Renderer {
     g.font = `600 12px ${FONT.label}`;
     if ('letterSpacing' in g) { g.letterSpacing = '3px'; }
     g.fillStyle = 'rgba(38,42,29,0.35)';
-    g.fillText('DRIVE INTO A TANK TO TAKE IT', (hub.x + hub.w - 3.2) * TILE, (hub.y + hub.h - 1.4) * TILE);
+    g.fillText('DRIVE INTO A TANK TO TAKE IT', (hub.x + hub.w / 2) * TILE, (hub.y + 10) * TILE);
     g.restore();
   }
 
