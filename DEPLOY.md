@@ -82,3 +82,17 @@ access**, then run the script again. It asks for Ben's and Sarah's passwords
 `include snippets/baby-names.conf;` to the benpewitt.com `server { }` block
 if it says so. Logs: `journalctl -u baby-names`.
 
+
+## Claude in Element bot (one-time)
+
+`/element-bot/` is a Matrix bot, not a web page; nginx should deny it. As
+root on the server, after a deploy has put `element-bot/` in place:
+
+```
+bash /var/www/html/element-bot/setup.sh
+```
+
+It asks for the bot's Matrix login, your Matrix ID and a Claude token or API
+key, installs the `element-bot` service and copies the nginx snippet. Add
+`include snippets/element-bot.conf;` to the benpewitt.com `server { }` block
+if it says so. Details in `element-bot/README.md`. Logs: `journalctl -u element-bot`.

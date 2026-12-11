@@ -1,0 +1,22 @@
+[Unit]
+Description=Claude in Element (Matrix bot)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=elementbot
+Group=elementbot
+# CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY, written by setup.sh
+EnvironmentFile=-/etc/element-bot/env
+Environment=PATH=/opt/element-bot/venv/bin:/usr/local/bin:/usr/bin:/bin
+WorkingDirectory=/var/lib/element-bot
+ExecStart=/opt/element-bot/venv/bin/python3 /var/www/html/element-bot/bot.py run
+# bot.py exits after a deploy changes it; this brings it straight back.
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=full
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
