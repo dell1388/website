@@ -1,0 +1,32 @@
+name: Server task
+
+# Runs one script from ops/ on the server as root, by hand:
+# Actions -> Server task -> Run workflow, task = the script name without .sh.
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: Script in ops/ to run (name without .sh)
+        required: true
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    env:
+      SSH_HOST: 150.136.7.214
+      SSH_USER: root
+      SSH_KEY: ${{ secrets.SSH_KEY }}
+      SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+      TASK: ${{ inputs.task }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run ops/${{ inputs.task }}.sh on the server
+        run: |
+          case "$TASK" in ''|*[!a-z0-9-]*) echo "::error::task must be a-z, 0-9, -"; exit 1;; esac
+          [ -f "ops/$TASK.sh" ] || { echo "::error::no ops/$TASK.sh"; exit 1; }
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" | tr -d '\r' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//;/^$/d' > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          if [ -n "$SSH_KNOWN_HOSTS" ]; then printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          else ssh-keyscan -H "$SSH_HOST" > ~/.ssh/known_hosts; fi
+          ssh -i ~/.ssh/id_deploy -o IdentitiesOnly=yes "$SSH_USER@$SSH_HOST" "bash -s" < "ops/$TASK.sh"
