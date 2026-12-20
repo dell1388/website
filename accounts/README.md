@@ -19,7 +19,8 @@ and per-user backup storage for the **Ski Tracker** Android app.
 | `GET /auth/app/start?redirect_uri=dev.skitracker://auth&code_challenge=…&code_challenge_method=S256&state=…` | app sign-in |
 | `POST /auth/app/token {code, code_verifier}` | app swaps its one-time code for an API token |
 | `GET /ski/api/days` | list backed-up days (cookie or bearer) |
-| `GET/PUT /ski/api/days/<startMs>/<file>` | one file of a day; PUT needs the app token |
+| `GET/PUT /ski/api/days/<startMs>/<file>` | one file of a day (download); PUT needs the app token |
+| `GET /ski/api/export.zip` | all of the user's ski days as one zip |
 
 Files allowed per day: `gps.csv baro.csv jumps.csv pistes.json raw.bin.gz`,
 up to `max_ski_file_mb` (200) each. Stored in

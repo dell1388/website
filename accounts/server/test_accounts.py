@@ -220,6 +220,19 @@ class AccountsTest(unittest.TestCase):
         r, d = self.req('GET', '/ski/api/days', headers={'Cookie': ck})
         self.assertEqual(r.status, 200)
 
+        # Downloads from the account page (cookie): one file, and everything as a zip.
+        r, d = self.req('GET', '/ski/api/days/1766000000000/gps.csv', headers={'Cookie': ck})
+        self.assertEqual(d, payload)
+        self.assertIn('attachment', r.getheader('Content-Disposition'))
+        r, d = self.req('GET', '/ski/api/export.zip', headers={'Cookie': ck})
+        self.assertEqual(r.status, 200)
+        import io, zipfile
+        z = zipfile.ZipFile(io.BytesIO(d))
+        self.assertEqual(z.namelist(), ['1766000000000/gps.csv'])
+        self.assertEqual(z.read('1766000000000/gps.csv'), payload)
+        r, _ = self.req('GET', '/ski/api/export.zip')
+        self.assertEqual(r.status, 401)
+
         # Revoke.
         r, _ = self.req('POST', '/auth/logout', headers=H)
         self.assertEqual(r.status, 200)

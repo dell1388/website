@@ -14,6 +14,7 @@
   .card { background: #13263a; border-radius: 12px; padding: 16px; margin: 16px 0; }
   button, .btn { display: inline-block; background: #4fc3f7; color: #00283a; border: 0; border-radius: 10px;
     padding: 12px 18px; font: 600 16px system-ui, sans-serif; text-decoration: none; cursor: pointer; }
+  a { color: #4fc3f7; }
   button.quiet { background: transparent; color: #9aa8b6; border: 1px solid #2a4560; }
   table { width: 100%; border-collapse: collapse; font-size: 14px; }
   td { padding: 6px 0; border-bottom: 1px solid #1f3650; }
@@ -42,17 +43,25 @@ async function load() {
   const u = me.user;
   let days = [];
   try { days = (await (await fetch('/ski/api/days', {credentials: 'same-origin'})).json()).days || []; } catch {}
+  const joined = u.created ? new Date(u.created * 1000).toLocaleDateString() : '';
+  const total = days.reduce((a, d) => a + Object.values(d.files).reduce((x, y) => x + y, 0), 0) / 1e6;
   const rows = days.map(d => {
-    const when = new Date(Number(d.id)).toLocaleString();
-    const mb = Object.values(d.files).reduce((a, b) => a + b, 0) / 1e6;
-    return '<tr><td>' + esc(when) + '</td><td>' + mb.toFixed(1) + ' MB</td></tr>';
+    const when = new Date(Number(d.id)).toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'});
+    const links = Object.keys(d.files).map(f =>
+      '<a href="/ski/api/days/' + esc(d.id) + '/' + esc(f) + '">' + esc(f) + '</a>').join(' · ');
+    return '<tr><td>' + esc(when) + '<br><span class="muted">' + links + '</span></td></tr>';
   }).join('');
   out.innerHTML =
-    '<div class="card"><strong>' + esc(u.name || u.username) + '</strong><br>' +
-    '<span class="muted">' + esc(u.username) + (u.email ? ' · ' + esc(u.email) : '') + '</span></div>' +
-    '<div class="card"><strong>Ski Tracker backups</strong><br>' +
-    (days.length ? '<table>' + rows + '</table>'
-                 : '<span class="muted">None yet. In the app: Settings → Sign in, and days upload after each recording.</span>') +
+    '<div class="card"><span class="muted">Profile</span><br>' +
+    '<strong style="font-size:20px">' + esc(u.name || u.username) + '</strong><br>' +
+    '<span class="muted">' + esc(u.username) + (u.email ? ' · ' + esc(u.email) : '') +
+    (joined ? '<br>Member since ' + esc(joined) : '') + '</span></div>' +
+    '<div class="card"><span class="muted">Ski data</span><br>' +
+    (days.length
+      ? '<p>' + days.length + ' day' + (days.length === 1 ? '' : 's') + ', ' + total.toFixed(1) + ' MB</p>' +
+        '<a class="btn" href="/ski/api/export.zip">Download all ski data (.zip)</a>' +
+        '<table style="margin-top:12px">' + rows + '</table>'
+      : '<p class="muted">No ski data yet. In the Ski Tracker app: Settings → Online backup → Sign in.</p>') +
     '</div><button class="quiet" id="logout">Sign out</button>';
   document.getElementById('logout').onclick = async () => {
     await fetch('/auth/logout', {method: 'POST', credentials: 'same-origin', headers: {'X-Requested-With': 'account'}});

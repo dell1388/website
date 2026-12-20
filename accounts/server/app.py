@@ -37,7 +37,9 @@ import secrets
 import sqlite3
 import sys
 import threading
+import tempfile
 import time
+import zipfile
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -542,24 +544,16 @@ def make_handler(cfg, provider, store):
             if method == 'GET' and parts == ['days']:
                 return self.send_json(200, {'days': store.ski_days(uid)})
 
+            if method == 'GET' and parts == ['export.zip']:
+                return self.send_export(uid)
+
             if len(parts) == 3 and parts[0] == 'days' and DAY_RE.match(parts[1]) and parts[2] in SKI_FILES:
                 p = os.path.join(store.ski_dir(uid, parts[1]), parts[2])
                 if method == 'GET':
                     if not os.path.isfile(p):
                         raise ApiError(404, 'no such file')
-                    size = os.path.getsize(p)
-                    self.send_response(200)
-                    self.send_header('Content-Type', 'application/octet-stream')
-                    self.send_header('Content-Length', str(size))
-                    self.send_header('Cache-Control', 'no-store')
-                    self.end_headers()
                     with open(p, 'rb') as f:
-                        while True:
-                            chunk = f.read(1 << 16)
-                            if not chunk:
-                                break
-                            self.wfile.write(chunk)
-                    return
+                        return self.send_file(f, os.path.getsize(p), 'ski-%s-%s' % (parts[1], parts[2]))
                 if method == 'PUT':
                     try:
                         n = int(self.headers.get('Content-Length') or -1)
@@ -586,6 +580,34 @@ def make_handler(cfg, provider, store):
                     return self.send_json(200, {'ok': True, 'size': n})
 
             raise ApiError(404, 'not found')
+
+        def send_file(self, f, size, name, ctype='application/octet-stream'):
+            self.send_response(200)
+            self.send_header('Content-Type', ctype)
+            self.send_header('Content-Length', str(size))
+            self.send_header('Content-Disposition', 'attachment; filename="%s"' % name)
+            self.send_header('Cache-Control', 'no-store')
+            self.send_header('X-Content-Type-Options', 'nosniff')
+            self.end_headers()
+            while True:
+                chunk = f.read(1 << 16)
+                if not chunk:
+                    break
+                self.wfile.write(chunk)
+
+        def send_export(self, uid):
+            """All of the user's ski days as one zip: <day>/<file>, built in a temp file."""
+            root = store.ski_dir(uid)
+            with tempfile.TemporaryFile() as tmp:
+                with zipfile.ZipFile(tmp, 'w', zipfile.ZIP_DEFLATED) as z:
+                    for d in store.ski_days(uid):
+                        for name in d['files']:
+                            # raw.bin.gz is already compressed.
+                            z.write(os.path.join(root, d['id'], name), '%s/%s' % (d['id'], name),
+                                    zipfile.ZIP_STORED if name.endswith('.gz') else zipfile.ZIP_DEFLATED)
+                size = tmp.tell()
+                tmp.seek(0)
+                self.send_file(tmp, size, 'ski-data-%s.zip' % time.strftime('%Y-%m-%d'), 'application/zip')
 
         def do_GET(self):
             self.handle_method('GET')
