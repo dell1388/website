@@ -1,0 +1,20 @@
+[Unit]
+Description=benpewitt.com accounts (sign in with rhysfuller.com) + Ski Tracker backup
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=accounts
+Group=accounts
+Environment=ACCOUNTS_CONFIG=/etc/accounts/config.json
+ExecStart=/usr/bin/env python3 /var/www/html/accounts/server/app.py serve
+# app.py exits after a deploy changes it; this brings it straight back.
+Restart=always
+RestartSec=2
+NoNewPrivileges=true
+ProtectSystem=full
+PrivateTmp=true
+ReadWritePaths=/var/lib/accounts /etc/accounts
+
+[Install]
+WantedBy=multi-user.target

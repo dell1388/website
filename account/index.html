@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Account · benpewitt.com</title>
+<link rel="icon" href="/favicon-32.png">
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; font: 16px/1.5 system-ui, sans-serif; background: #0b1a2a; color: #e8eef4; }
+  main { max-width: 560px; margin: 0 auto; padding: 32px 20px; }
+  h1 { font-size: 26px; margin: 0 0 4px; }
+  .muted { color: #9aa8b6; font-size: 14px; }
+  .card { background: #13263a; border-radius: 12px; padding: 16px; margin: 16px 0; }
+  button, .btn { display: inline-block; background: #4fc3f7; color: #00283a; border: 0; border-radius: 10px;
+    padding: 12px 18px; font: 600 16px system-ui, sans-serif; text-decoration: none; cursor: pointer; }
+  button.quiet { background: transparent; color: #9aa8b6; border: 1px solid #2a4560; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  td { padding: 6px 0; border-bottom: 1px solid #1f3650; }
+  td:last-child { text-align: right; color: #9aa8b6; }
+</style>
+</head>
+<body>
+<main>
+  <p class="muted"><a href="/" style="color:inherit">benpewitt.com</a></p>
+  <h1>Account</h1>
+  <div id="out" class="muted">Loading…</div>
+</main>
+<script>
+const out = document.getElementById('out');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+async function load() {
+  let me;
+  try { me = await (await fetch('/auth/me', {credentials: 'same-origin'})).json(); }
+  catch { out.textContent = 'Couldn\'t reach the account service.'; return; }
+  if (!me.signed_in) {
+    out.innerHTML = '<div class="card"><p>Sign in with your rhysfuller.com account.</p>' +
+      '<a class="btn" href="/auth/login?next=/account/">Sign in with rhysfuller.com</a></div>';
+    return;
+  }
+  const u = me.user;
+  let days = [];
+  try { days = (await (await fetch('/ski/api/days', {credentials: 'same-origin'})).json()).days || []; } catch {}
+  const rows = days.map(d => {
+    const when = new Date(Number(d.id)).toLocaleString();
+    const mb = Object.values(d.files).reduce((a, b) => a + b, 0) / 1e6;
+    return '<tr><td>' + esc(when) + '</td><td>' + mb.toFixed(1) + ' MB</td></tr>';
+  }).join('');
+  out.innerHTML =
+    '<div class="card"><strong>' + esc(u.name || u.username) + '</strong><br>' +
+    '<span class="muted">' + esc(u.username) + (u.email ? ' · ' + esc(u.email) : '') + '</span></div>' +
+    '<div class="card"><strong>Ski Tracker backups</strong><br>' +
+    (days.length ? '<table>' + rows + '</table>'
+                 : '<span class="muted">None yet. In the app: Settings → Sign in, and days upload after each recording.</span>') +
+    '</div><button class="quiet" id="logout">Sign out</button>';
+  document.getElementById('logout').onclick = async () => {
+    await fetch('/auth/logout', {method: 'POST', credentials: 'same-origin', headers: {'X-Requested-With': 'account'}});
+    load();
+  };
+}
+load();
+</script>
+</body>
+</html>

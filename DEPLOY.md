@@ -104,3 +104,21 @@ web root). Locations come from DB-IP's free City Lite database, refreshed
 monthly and looked up locally. To leave your own IP out, put
 `{"ignore_ips": ["x.x.x.x"]}` in `/etc/visitors/config.json`.
 Logs: `journalctl -u visitors`.
+
+
+## Accounts (sign in with rhysfuller.com) + Ski Tracker backup
+
+`accounts/server/` runs at `/auth/` and `/ski/api/`; the page is
+**https://benpewitt.com/account/**. See `accounts/README.md`.
+
+1. Have Rhys register a client on rhysfuller.com (confidential,
+   authorization code, redirect URI `https://benpewitt.com/auth/callback`,
+   scopes `openid profile email`).
+2. On the server as root: `bash /var/www/html/accounts/server/setup.sh`.
+   It prompts for the client ID and secret (stored in
+   `/etc/accounts/config.json`, 0600). Later:
+   `sudo -u accounts ACCOUNTS_CONFIG=/etc/accounts/config.json python3 /var/www/html/accounts/server/app.py set-client`.
+3. Add `include snippets/accounts.conf;` to the benpewitt.com 443 `server { }`
+   block if setup says so, then `nginx -t && systemctl reload nginx`.
+
+Logs: `journalctl -u accounts`. List accounts: `sudo -u accounts ACCOUNTS_CONFIG=/etc/accounts/config.json python3 /var/www/html/accounts/server/app.py users`.
