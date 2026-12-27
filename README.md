@@ -146,8 +146,10 @@ A baby-name picker with a public side and a private one.
   username exists; 10 tries per IP per 15 min and 30 failures per username
   per hour (from anywhere) before it locks for a while.
   A name is placed by binary insertion through head-to-head picks; with 8+
-  names sorted, the first pick is against the bottom-quartile mark, and
-  losing it drops the name into an unsorted bottom bin with no more questions.
+  names sorted, the first pick is against roughly the bottom-quartile mark,
+  and losing it drops the name into an unsorted bottom bin with no more
+  questions. Ten names are placed side by side and recently shown ones sit
+  out, so pairs look random; half-placed names are kept in `localStorage`.
   Unisex names are in both lists. Plus a review pool for public suggestions
   and a combined dashboard (agreement, overlap, splits, Ben-vs-Sarah scatter).
 
