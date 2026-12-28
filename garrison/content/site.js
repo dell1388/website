@@ -90,8 +90,7 @@ export const ROOMS = [
     x: 107, y: 15, w: 11, h: 10,
     floor: 'wood',
     accent: '#d9a441',
-    href: null,
-    locked: 'СКОРО',
+    href: '/russian/stories/',
   },
   {
     id: 'subjects',
