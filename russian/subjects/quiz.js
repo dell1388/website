@@ -62,7 +62,7 @@ for (const [g, ru, en] of GROUPS) {
 
 function mark(id, cls) {
   const s = byId.get(id), li = cells.get(id), small = document.createElement('small');
-  li.className = cls; li.lang = 'ru';
+  li.className = cls; li.lang = 'ru'; li.removeAttribute('aria-label');
   small.lang = 'en'; small.textContent = s.en;
   li.replaceChildren(s.ru, small);
   shapes.get(id).setAttribute('class', cls);
@@ -77,7 +77,6 @@ function render() {
       li.className = ''; li.replaceChildren(); li.setAttribute('aria-label', 'not named yet');
       shapes.get(id).removeAttribute('class');
     }
-    if (state.got.includes(id) || state.over) { cells.get(id).removeAttribute('aria-label'); }
   }
   counts();
   box.disabled = state.over;
