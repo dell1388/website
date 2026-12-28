@@ -51,7 +51,7 @@ export const PLAYER_TANKS = {
 export const DEFAULT_TANK = 'is7';
 
 /**
- * The opposition: German tanks. `shell` is shell speed (px/s, yours is
+ * The opposition: German tanks, and Soviet ones in Россия. `shell` is shell speed (px/s, yours is
  * faster); `ai` tunes the crew: preferred fighting `range` (px), `retreat`
  * below this share of armor, aim `spread` (radians), `strafe` sideways when
  * holding range.
@@ -91,5 +91,21 @@ export const ENEMY_TANKS = {
     name: 'Leopard 2A4', nation: 'Germany',
     hp: 6, speed: 165, reload: 2.2, damage: 2, r: 18, muzzle: 47, shell: 720,
     ai: { range: 320, retreat: 0.34, spread: 0.04, strafe: true },
+  },
+  // Soviet: slow, thick-skinned and big-gunned
+  is4: {
+    name: 'IS-4', nation: 'USSR',
+    hp: 7, speed: 85, reload: 2.6, damage: 2, r: 18, muzzle: 52, shell: 620,
+    ai: { range: 300, retreat: 0.15, spread: 0.05 },
+  },
+  isu152: {
+    name: 'ISU-152 BL-10', nation: 'USSR',
+    hp: 5, speed: 80, reload: 4.4, damage: 3, r: 17, muzzle: 66, shell: 720, fixedTurret: true,
+    ai: { range: 460, retreat: 0.3, spread: 0.035 },
+  },
+  obj268: {
+    name: 'Object 268', nation: 'USSR',
+    hp: 6, speed: 105, reload: 3.4, damage: 3, r: 18, muzzle: 46, shell: 700, fixedTurret: true,
+    ai: { range: 400, retreat: 0.25, spread: 0.035 },
   },
 };

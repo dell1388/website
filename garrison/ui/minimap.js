@@ -45,6 +45,13 @@ export class Minimap {
       g.beginPath(); g.moveTo(this.ox, fy); g.lineTo(this.ox + w.W * s, fy); g.stroke();
       g.setLineDash([]);
     }
+    // the Russian border
+    const gate = w.roads.find((r) => r.border);
+    if (gate) {
+      const bx = Math.round(this.ox + (w.borderX / TILE) * s) + 0.5, by = this.oy + (gate.pts[0][1] + 0.5) * s;
+      g.strokeStyle = '#c8102e'; g.lineWidth = 1.5;
+      g.beginPath(); g.moveTo(bx, by - 6); g.lineTo(bx, by + 6); g.stroke();
+    }
   }
 
   draw(state, dt) {

@@ -1,11 +1,11 @@
-import { MAP, ROOMS, SPAWN, ROADS, FIELD, COVER, FRONT_LINE } from '../content/site.js';
+import { MAP, ROOMS, SPAWN, ROADS, FIELD, COVER, FRONT_LINE, BORDER } from '../content/site.js';
 import { makeRng } from '../core/rng.js';
 
 export const TILE = 40;
 export const WALL = 0;
 export const FLOOR = 1;
 
-export const STYLE = { stone: 0, wood: 1, grass: 2, dirt: 3, tile: 4, sand: 5 };
+export const STYLE = { stone: 0, wood: 1, grass: 2, dirt: 3, tile: 4, sand: 5, snow: 6 };
 
 /**
  * Builds the playable grid from content/site.js: rooms are carved as
@@ -76,6 +76,7 @@ export function buildWorld() {
   const world = {
     W, H, grid, style, roomAt, rooms, hub, rng, roads, shapes,
     frontY: FRONT_LINE * TILE,
+    borderX: BORDER * TILE,
     pxW: W * TILE, pxH: H * TILE,
     idx,
     isWall(tx, ty) {
@@ -181,6 +182,12 @@ function buildDecor(world) {
           out.push({ kind: 'chevron', x: (tx + 0.5) * TILE, y: (ty + 0.5) * TILE, a, c: road.room.accent, v: 0, s: 1 });
         }
       }
+    }
+    if (road.border) {
+      // the Russian border: a red band across the road, its name on the far side
+      const [, ry] = road.pts[0];
+      out.push({ kind: 'border', x: BORDER * TILE, y: (ry + 0.5) * TILE, w: road.w * TILE });
+      out.push({ kind: 'paint', x: (BORDER + 1.4) * TILE, y: (ry - 0.65) * TILE, text: 'РОССИЯ', c: '#c8102e' });
     }
     if (road.gate) {
       // the front line: a red dashed band across the gate road, with a word either side

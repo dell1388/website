@@ -26,7 +26,7 @@ const LINKS = [
   ['/clockwords/', 'Word War 3'],
   ['/wizardgame/', 'Aetherfall'],
   ['/vehicle-spotter/', 'Vehicle Spotter'],
-  ['/russian-vocab/', 'Транссиб'],
+  ['/russian/', 'Россия'],
   ['/baby-names/', 'Name Nursery'],
   ['/friends/', 'Friends'],
   ['/classic.html', 'Field Notes'],

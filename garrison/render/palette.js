@@ -24,6 +24,7 @@ export const FLOORS = [
   { base: '#d9cdab' },   // dirt
   { base: '#d5d2c6' },   // tile
   { base: '#e0d6b4' },   // sand
+  { base: '#e8e8e0' },   // snow
 ];
 
 export const WALL_C = {

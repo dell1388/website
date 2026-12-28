@@ -573,6 +573,118 @@ const MODELS = {
       });
     },
   },
+
+  /* ---------------------------------------------------------- enemies (Soviet) */
+
+  /**
+   * IS-4 (Object 701). Hull 6.60 x 3.26 m. Angled nose plates between the front
+   * mudguards; long flattened turret, narrow at the mantlet and widest over the
+   * cupolas; two round fan grilles behind it; 122 mm D-25T, 6.5 m out.
+   */
+  is4: {
+    L: 6.6, W: 3.26,
+    draw(g, t) {
+      const base = lit(t, '#4d5a38'), top = lit(t, '#596742'), dark = lit(t, '#45512f');
+      const out = sym([[3.3, 1.63], [-3.3, 1.63]]);
+      hull(g, t, out, base, { tracks: { x0: -3.3, x1: 3.3, w: 0.45, half: 1.63 } });
+      path(g, sym([[3.12, 0.72], [2.64, 0.8], [1.72, 1.4], [-2.2, 1.4], [-2.2, 0.75], [-3.15, 0.75]])); fillStroke(g, top, 1.2);
+      seg(g, 3.12, 0, 2.3, 0);                                     // nose ridge
+      for (const s of [-1, 1]) {
+        rect(g, 2.64, s > 0 ? 0.72 : -1.63, 0.66, 0.91); fillStroke(g, base, 1.1);      // front mudguards
+        rect(g, -3.3, s > 0 ? 0.85 : -1.63, 1.05, 0.78); fillStroke(g, dark, 1.1);     // rear bins
+        seg(g, -2.78, s * 0.85, -2.78, s * 1.63);
+        ellipse(g, -1.07, s * 0.82, 0.34, 0.34); g.fillStyle = 'rgba(38,42,29,0.32)'; g.fill(); stroke(g, 1, LINE);
+        hatch(g, -1.07, s * 0.82, 0.12, base);
+        grille(g, -2.05, s > 0 ? 0.5 : -1.2, 0.5, 0.7);
+      }
+      turret(g, t, 0.37, (rc) => {
+        tube(g, 2.2 + rc, 5.65 + rc, 0.2, top);
+        tube(g, 2.2 + rc, 3.9 + rc, 0.25, top, 1);
+        path(g, sym([[6.17 + rc, 0.13], [5.95 + rc, 0.19], [5.6 + rc, 0.13]])); fillStroke(g, top, 1.2);   // muzzle brake
+        smooth(g, sym([[2.05, 0.5], [2.0, 0.86], [1.15, 1.15], [0.1, 1.26], [-0.75, 1.2], [-1.22, 0.85], [-1.32, 0.3]]));
+        fillStroke(g, top);
+        path(g, sym([[1.55, 0.36], [0.35, 0.36]])); stroke(g, 1, LINE);        // roof plate over the breech
+        rect(g, 1.55, -0.52, 0.72 + rc * 0.3, 1.04); fillStroke(g, top, 1.2);   // mantlet
+        ellipse(g, -0.17, 0, 0.36, 0.78); fillStroke(g, base, 1.1);              // the shared cupola ring
+        hatch(g, -0.17, -0.42, 0.27, top); hatch(g, -0.17, 0.42, 0.27, top);
+        star(g, 0.75, 0.75, 0.26, '#c8322d');
+      });
+    },
+  },
+
+  /**
+   * ISU-152 with the BL-10 (Object 247). Hull 6.77 x 3.07 m; six-sided casemate
+   * over the front half, two roof hatches, fuel drums along the back; the gun
+   * sits right of centre and reaches 8.3 m ahead of the hull centre.
+   */
+  isu152: {
+    L: 6.77, W: 3.07,
+    draw(g, t) {
+      const base = lit(t, '#525f3a'), top = lit(t, '#5e6c45'), dark = lit(t, '#4a5633');
+      const gy = 0.28;                                              // gun line, right of centre
+      const rc = -(t.recoil || 0) * 0.6;
+      hull(g, t, sym([[3.385, 1.535], [-3.385, 1.535]]), base, { tracks: { x0: -3.385, x1: 3.385, w: 0.45, half: 1.535 } });
+      path(g, sym([[3.22, 0.83], [2.55, 0.95], [-2.9, 0.95], [-3.3, 0.8]])); fillStroke(g, top, 1.1);
+      for (const s of [-1, 1]) {
+        rect(g, 2.54, s > 0 ? 0.83 : -1.535, 0.845, 0.705); fillStroke(g, base, 1.1);   // mudguards
+        for (const x of [-1.45, -2.55]) { rect(g, x, s > 0 ? 1.2 : -1.535, 1.0, 0.335); fillStroke(g, dark, 1.1); }   // fuel drums
+      }
+      grille(g, -2.45, -0.75, 0.7, 1.5);                         // engine deck
+      hatch(g, -1.13, 0, 0.3, base);
+      hatch(g, -3.02, 0.36, 0.24, base); hatch(g, -3.02, -0.36, 0.24, base);
+      g.save(); g.translate(0, gy);
+      tube(g, 2.9 + rc, 7.5 + rc, 0.24, top);
+      tube(g, 2.9 + rc, 4.9 + rc, 0.32, top, 1);                 // sleeve at the root
+      brake(g, 7.45 + rc, 0.83, 0.4, top, 2);
+      g.restore();
+      path(g, sym([[2.55, 1.08], [1.42, 1.5], [-0.4, 1.29], [-0.4, 0]])); fillStroke(g, top);       // casemate
+      path(g, sym([[1.95, 0.98], [1.42, 1.18], [-0.37, 0.98], [-0.37, 0]])); stroke(g, 1, LINE);   // its roof
+      seg(g, 0.6, -1.08, 0.6, 1.08);
+      g.save(); g.translate(0, gy);
+      smooth(g, sym([[3.2 + rc, 0.16], [2.95 + rc, 0.42], [2.3, 0.46], [1.88, 0.44], [1.88, 0.2]])); fillStroke(g, top, 1.2);   // mantlet
+      g.restore();
+      hatch(g, 1.22, 0.76, 0.33, base); hatch(g, 1.4, -0.5, 0.33, base);
+      hatch(g, 1.13, 0.16, 0.16, base);                            // fan dome
+      rect(g, -0.4, -0.72, 0.55, 0.55); fillStroke(g, base, 1);  // rear hatch
+      star(g, 0.15, 0.62, 0.28, '#c8322d');
+    },
+  },
+
+  /**
+   * Object 268. T-10 hull, 6.90 x 3.40 m, pike nose between wide mudguards. Low
+   * rounded casemate well forward; 152 mm M-64 with bore evacuator and slotted
+   * brake, 5.8 m ahead of the hull centre.
+   */
+  obj268: {
+    L: 6.9, W: 3.4,
+    draw(g, t) {
+      const base = lit(t, '#56633f'), top = lit(t, '#62704a'), dark = lit(t, '#4d5a37');
+      const rc = -(t.recoil || 0) * 0.6;
+      hull(g, t, sym([[3.45, 1.7], [-3.45, 1.7]]), base, { tracks: { x0: -3.45, x1: 3.45, w: 0.5, half: 1.7 } });
+      path(g, sym([[3.35, 0.12], [3.05, 0.78], [1.75, 1.45], [-2.1, 1.45], [-2.9, 0.95], [-3.3, 0.95]])); fillStroke(g, top, 1.2);
+      seg(g, 3.35, 0, 2.3, 0);                                     // pike ridge
+      for (const s of [-1, 1]) {
+        rect(g, 2.75, s > 0 ? 0.86 : -1.7, 0.7, 0.84); fillStroke(g, base, 1.1);       // mudguards
+        grille(g, -1.7, s > 0 ? 0.5 : -1.3, 0.8, 0.8);
+        rect(g, -3.62, s > 0 ? 0.2 : -0.68, 0.4, 0.48); fillStroke(g, dark, 1.1);      // rear fuel tanks
+      }
+      rect(g, -1.95, -0.36, 1.0, 0.72); fillStroke(g, base, 1);  // engine hatch
+      seg(g, -2.3, -1.4, -2.3, 1.4);
+      tube(g, 2.2 + rc, 5.25 + rc, 0.24, top);
+      tube(g, 4.32 + rc, 4.92 + rc, 0.36, top, 1);               // bore evacuator
+      brake(g, 5.2 + rc, 0.62, 0.36, top);
+      g.fillStyle = INK;
+      for (let i = 0; i < 4; i++) { g.fillRect(5.28 + i * 0.13 + rc, -0.18, 0.05, 0.36); }
+      path(g, sym([[2.95 + rc, 0.16], [2.3, 0.4], [2.2, 0.4]])); fillStroke(g, top, 1.2);          // mantlet cone
+      smooth(g, sym([[2.45, 0.3], [2.35, 0.62], [1.5, 1.45], [0.6, 1.52], [-0.5, 1.42], [-0.86, 0.95], [-0.9, 0.3]]));
+      fillStroke(g, top);
+      smooth(g, sym([[1.7, 0.45], [1.2, 1.02], [0.4, 1.18], [-0.35, 1.02], [-0.55, 0.4]])); stroke(g, 1, LINE);   // roof
+      hatch(g, 0.12, 0.57, 0.36, base);                            // commander
+      hatch(g, 0.0, -0.62, 0.38, base);                            // rangefinder cupola
+      hatch(g, 0.8, -0.38, 0.24, base);
+      star(g, 1.25, 0.45, 0.26, '#c8322d');
+    },
+  },
 };
 
 /** Draw a vehicle at t.x, t.y facing t.angle. */

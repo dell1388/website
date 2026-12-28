@@ -15,14 +15,18 @@
  * Layout: a safe REAR (Motor Pool, Field Notes, Friends) south of the front
  * line, one gate road north, and a ring road on the FRONT that the game rooms
  * hang off. Inside the ring is no-man's land: open ground with low cover.
+ * East of BORDER is Россия: its own yard, its own rooms, and Soviet tanks.
  */
 
-export const MAP = { width: 92, height: 66 };
+export const MAP = { width: 120, height: 66 };
 
 /** Tile row of the front line. South of it is the rear: enemies never fire there. */
 export const FRONT_LINE = 41;
 
-/** Floor styles: 'wood' | 'stone' | 'grass' | 'dirt' | 'tile' | 'sand' */
+/** Tile column of the Russian border. German crews stay west of it, Soviet ones east. */
+export const BORDER = 79;
+
+/** Floor styles: 'wood' | 'stone' | 'grass' | 'dirt' | 'tile' | 'sand' | 'snow' */
 export const ROOMS = [
   {
     id: 'hub',
@@ -60,14 +64,43 @@ export const ROOMS = [
     accent: '#7d9b4e',
     href: '/vehicle-spotter/',
   },
+  // --- Россия: a yard behind the border, with a room for each Russian page
+  {
+    id: 'russia',
+    name: 'Россия',
+    blurb: 'The Russian section. Mind the heavies.',
+    x: 82, y: 15, w: 22, h: 22,
+    floor: 'snow',
+    accent: '#c8102e',
+    href: '/russian/',
+  },
   {
     id: 'depot',
     name: 'Транссиб',
     blurb: 'Ride the Trans-Siberian and learn Russian words on the way.',
-    x: 78, y: 18, w: 12, h: 12,
+    x: 92, y: 2, w: 13, h: 9,
     floor: 'dirt',
     accent: '#c0503a',
     href: '/russian-vocab/',
+  },
+  {
+    id: 'stories',
+    name: 'Рассказы',
+    blurb: 'Short stories in Russian.',
+    x: 107, y: 15, w: 11, h: 10,
+    floor: 'wood',
+    accent: '#d9a441',
+    href: null,
+    locked: 'СКОРО',
+  },
+  {
+    id: 'subjects',
+    name: '83 субъекта',
+    blurb: 'Name all 83 federal subjects of Russia.',
+    x: 107, y: 27, w: 11, h: 10,
+    floor: 'tile',
+    accent: '#1d4e89',
+    href: '/russian/subjects/',
   },
   {
     id: 'nursery',
@@ -134,7 +167,11 @@ export const ROADS = [
   // ring -> rooms
   { pts: [[46, 12], [46, 9]], w: 3, to: 'nursery' },
   { pts: [[16, 24], [13, 24]], w: 3, to: 'yard' },
-  { pts: [[76, 24], [78, 24]], w: 3, to: 'depot' },
+  // over the border into Россия, and on to its rooms
+  { pts: [[76, 26], [82, 26]], w: 3, to: 'russia', border: true },
+  { pts: [[98, 15], [98, 10]], w: 3, to: 'depot' },
+  { pts: [[103, 20], [107, 20]], w: 3, to: 'stories' },
+  { pts: [[103, 32], [107, 32]], w: 3, to: 'subjects' },
   { pts: [[20, 12], [18, 12]], w: 3, to: 'armory' },
   { pts: [[72, 12], [73, 12]], w: 3, to: 'spire' },
   // ring -> no-man's land
@@ -158,11 +195,13 @@ export const COVER = [
   [5, 10, 3, 1], [16, 4, 1, 3],          // Word War 3
   [75, 4, 1, 3], [85, 10, 3, 1],         // Aetherfall
   [4, 27, 3, 1], [4, 20, 1, 2],          // Vehicle Spotter
-  [87, 20, 1, 3], [85, 27, 3, 1],        // Транссиб
+  // Россия
+  [87, 20, 4, 1], [87, 31, 4, 1], [96, 19, 1, 4], [96, 29, 1, 4],
 ];
 
 /**
- * AI tanks (tile coords), German models from content/tanks.js ENEMY_TANKS.
+ * AI tanks (tile coords), models from content/tanks.js ENEMY_TANKS: Germans on
+ * the front, Soviets in Россия. Neither side drives across BORDER.
  * They stay on the front and never fire south of FRONT_LINE.
  *   patrol: drives `route` on a loop, firing on the move; chases a sighting up to 900 px from home.
  *   guard:  holds `at`, turret sweeping; `facing` is radians (0 = east, PI/2 = south).
@@ -177,6 +216,10 @@ export const ENEMIES = [
   { id: 'field-guard', model: 'tiger2', mode: 'guard', at: [46, 22], facing: Math.PI / 2 },
   { id: 'west-guard', model: 'tiger1', mode: 'guard', at: [22, 25], facing: Math.PI / 2 },
   { id: 'east-ambush', model: 'jagdpanther', mode: 'guard', at: [69, 29], facing: Math.PI, leash: 160 },
+  // Россия
+  { id: 'ru-patrol', model: 'is4', mode: 'patrol', route: [[84, 17], [98, 17], [98, 34], [84, 34]] },
+  { id: 'ru-gate', model: 'isu152', mode: 'guard', at: [100, 26], facing: Math.PI, leash: 160 },
+  { id: 'ru-rooms', model: 'obj268', mode: 'guard', at: [101, 32], facing: Math.PI, leash: 280 },
   { id: 'hunter', model: 'leopard2', mode: 'hunter', route: [[46, 12], [16, 12], [16, 35], [76, 35], [76, 12]] },
 ];
 

@@ -32,6 +32,7 @@ sitemap.xml       sitemap
 logo.png, favicon.ico, favicon-32.png, apple-touch-icon.png   the L logo
 friends/          friends page + their logos
 baby-names/       Name Nursery (page + backend, see below)
+russian/          the Россия section: front page, stories, 83-subjects quiz
 garrison/         the whole directory, folders intact
 bg.jpg            only used by classic.html; already there
 ```

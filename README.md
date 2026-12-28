@@ -67,7 +67,8 @@ bends instead of snagging.
 
 Tanks: `content/tanks.js` holds the stats for your six (IS-7, Super Hellcat,
 AMX 50 Surbaissé, Strv 103, K9 Vidar, FV4005) and the seven German enemies (Panzer IV,
-Leopard 1, Panther, Tiger I, Jagdpanther, Tiger II, Leopard 2A4);
+Leopard 1, Panther, Tiger I, Jagdpanther, Tiger II, Leopard 2A4) and three
+Soviet ones (IS-4, ISU-152 BL-10, Object 268);
 `render/models.js` draws each one top-down, outlines traced from plan-view
 scale drawings and written in metres (8 px = 1 m). Your tanks
 park in `MOTOR_POOL` bays in the hub; drive into one to take it. Each hull's
@@ -80,7 +81,8 @@ The AI (`entities/enemy.js`, paths from `world/nav.js`) radios sightings to
 nearby crews, fights at each tank's preferred range (`ai` in `ENEMY_TANKS`),
 leads its shots, won't fire through a friend, hunts your last known position,
 and pulls back behind cover when badly hurt. Nobody crosses or fires past the
-front line, and destroyed tanks come back about half a minute later. Your armor
+front line, or drives over `BORDER` into or out of Россия (tanks with nation
+`USSR` keep east of it, the rest west), and destroyed tanks come back about half a minute later. Your armor
 regenerates; running out tows you back to the hub.
 
 Rooms with no `href` need a `locked` label — their target is chained shut and

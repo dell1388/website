@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="Name all 83 federal subjects of Russia, in Russian or English." />
+  <meta name="theme-color" content="#c8102e" />
+  <title>83 субъекта · Garrison</title>
+  <link rel="icon" href="/favicon.ico" sizes="48x48" />
+  <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=PT+Sans:wght@400;700&family=Russo+One&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/russian/style.css?v=1" />
+</head>
+<body>
+  <main class="page wide quiz">
+    <a class="back" href="/russian/">↰ <span lang="ru">&nbsp;Россия</span></a>
+    <h1 lang="ru">83 субъекта</h1>
+    <p class="lede">Name every federal subject of Russia, in Russian or English.</p>
+
+    <form class="bar" id="form" autocomplete="off">
+      <div class="bar-row">
+        <input id="box" type="text" aria-label="Name a subject" placeholder="Томская, Tomsk…"
+          autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" />
+        <div class="score"><span id="count">0/83</span><small id="clock">0:00</small></div>
+      </div>
+      <p class="say" id="say" role="status" aria-live="polite"></p>
+    </form>
+
+    <div class="map" id="map"></div>
+    <div class="tools">
+      <button class="btn ghost" type="button" id="zoom" aria-pressed="false">Zoom to the west</button>
+      <button class="btn ghost" type="button" id="quit">Give up</button>
+      <button class="btn ghost" type="button" id="again">Start over</button>
+    </div>
+
+    <div id="groups"></div>
+
+    <p class="fine">These are the 83 subjects Russia had from 2008 to 2014. Map: Natural Earth.</p>
+  </main>
+  <script type="module" src="quiz.js?v=1"></script>
+</body>
+</html>

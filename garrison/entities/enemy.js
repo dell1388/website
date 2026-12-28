@@ -24,7 +24,8 @@ const PATCH = 4;            // s per armor point patched up once things are quie
  *   retreat - badly hurt: break line of sight behind cover, then come back
  *             round for another go (crews patch up when it's quiet).
  * Guards keep to a leash round their post; hunters have none. Nobody crosses
- * the front line, and none will fire into the rear (it's safe).
+ * the front line, and none will fire into the rear (it's safe). Nor do crews
+ * drive over the Russian border: Germans keep west of it, Soviets east.
  * A gun with no turret (spec.fixedTurret) is aimed by turning the hull.
  */
 export class Enemy extends Tank {
@@ -39,6 +40,7 @@ export class Enemy extends Tank {
     const id = ENEMY_TANKS[def.model] ? def.model : 'panther';
     this.applySpec(id, ENEMY_TANKS[id]);
     this.ai = { range: 300, retreat: 0.34, spread: 0.06, strafe: false, ...(this.spec.ai || {}) };
+    this.east = ENEMY_TANKS[id].nation === 'USSR';     // which side of the border it keeps to
     this.leash = def.leash ?? (this.mode === 'guard' ? 280 : this.mode === 'hunter' ? Infinity : 900);
     this.shellSpeed = this.spec.shell || 540;   // slower than yours, so they can be dodged
     this.reset();
@@ -73,7 +75,7 @@ export class Enemy extends Tank {
 
   /** A spotting report from another crew. */
   hear(lkp) {
-    if (this.dead || this.seen || this.state === 'retreat') { return; }
+    if (this.dead || this.seen || this.state === 'retreat' || !this._mySide(lkp)) { return; }
     this.lkp = { ...lkp };
     this.alert = Math.max(this.alert, FORGET);
     if (this.state !== 'engage') { this.setState('hunt'); }
@@ -153,7 +155,10 @@ export class Enemy extends Tank {
     return this._gun(dt, world, player, dist, sees, safe, allies);
   }
 
-  _leashed(p) { return Math.hypot(p.x - this.home.x, p.y - this.home.y) > this.leash; }
+  /** Is a point on this crew's side of the border? */
+  _mySide(p) { return (p.x > this.world.borderX) === this.east; }
+
+  _leashed(p) { return !this._mySide(p) || Math.hypot(p.x - this.home.x, p.y - this.home.y) > this.leash; }
 
   _atJob() {
     if (this.mode === 'guard' || this.route.length < 2) { return Math.hypot(this.home.x - this.x, this.home.y - this.y) < 30; }
@@ -164,7 +169,7 @@ export class Enemy extends Tank {
     this.setState('retreat');
     const nav = world.nav;
     this.cover = nav && nav.nearest(this.x, this.y, 14, (px, py) =>
-      Math.hypot(px - player.x, py - player.y) > 220 && !clearLine(world, px, py, player.x, player.y));
+      this._mySide({ x: px, y: py }) && Math.hypot(px - player.x, py - player.y) > 220 && !clearLine(world, px, py, player.x, player.y));
   }
 
   /** Where to go this frame: {x, y, mode: 'go'|'back'|'hold', speed} or null to sit. */
@@ -191,8 +196,8 @@ export class Enemy extends Tank {
       case 'engage': {
         const r = this.ai.range;
         const face = Math.atan2(player.y - this.y, player.x - this.x);
-        if (this.mode === 'guard' && this._leashed(this)) { return { ...this.home, mode: 'go', speed: 0.7 }; }
-        if (dist > r + 60 && !(this.mode === 'guard' && this._leashed(player))) {
+        if (!this._mySide(this) || (this.mode === 'guard' && this._leashed(this))) { return { ...this.home, mode: 'go', speed: 0.7 }; }
+        if (dist > r + 60 && this._mySide(player) && !(this.mode === 'guard' && this._leashed(player))) {
           return { x: player.x, y: player.y, mode: 'go', speed: 0.8 };
         }
         if (dist < r - 110) {
@@ -214,7 +219,8 @@ export class Enemy extends Tank {
       case 'hunt': {
         const p = this.lkp;
         // head a little past where you were going
-        return { x: p.x + clamp(p.vx, -300, 300) * 0.6, y: p.y + clamp(p.vy, -300, 300) * 0.6, mode: 'go', speed: 0.95 };
+        const bx = this.world.borderX, x = p.x + clamp(p.vx, -300, 300) * 0.6;
+        return { x: this.east ? Math.max(x, bx + 30) : Math.min(x, bx - 30), y: p.y + clamp(p.vy, -300, 300) * 0.6, mode: 'go', speed: 0.95 };
       }
       case 'retreat': {
         if (!this.cover || Math.hypot(this.cover.x - this.x, this.cover.y - this.y) < 26) { return null; }

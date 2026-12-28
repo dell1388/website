@@ -140,6 +140,13 @@ export function drawDecor(g, d) {
     g.restore();
     return;
   }
+  if (d.kind === 'border') {
+    g.save();
+    g.fillStyle = '#c8102e';
+    for (let y = d.y - d.w / 2; y < d.y + d.w / 2; y += 20) { g.fillRect(d.x - 3, y, 6, 12); }
+    g.restore();
+    return;
+  }
   if (d.kind === 'paint') {
     g.save();
     g.textAlign = 'center'; g.textBaseline = 'middle';
