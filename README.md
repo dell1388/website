@@ -31,6 +31,10 @@ and the only sound is synthesised with WebAudio. The page needs a web server
 
 ---
 
+Changed any file under `garrison/`? Bump `v=` in `index.html`, on `main.js` and
+on every line of the import map: browsers hold on to old modules otherwise. A
+new module needs a line there too.
+
 ## Adding a page
 
 Open `garrison/content/site.js` and add a room:

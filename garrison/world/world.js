@@ -1,5 +1,9 @@
-import { MAP, ROOMS, SPAWN, ROADS, FIELD, COVER, FRONT_LINE, BORDER } from '../content/site.js';
+import { MAP, ROOMS, SPAWN, ROADS, FIELD, COVER, FRONT_LINE } from '../content/site.js';
+import * as SITE from '../content/site.js';
 import { makeRng } from '../core/rng.js';
+
+/** Read this way so a stale cached site.js without it cannot stop the game. */
+const BORDER = SITE.BORDER ?? MAP.width;
 
 export const TILE = 40;
 export const WALL = 0;
