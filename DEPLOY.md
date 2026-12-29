@@ -9,7 +9,10 @@ same as updating by hand:
 ssh -i KEY root@150.136.7.214 "sh /root/update-website.sh 2>&1"
 ```
 
-then curls the live site to check it. It can also be run by hand: Actions
+then curls the live site to check it. **The server's update script checks out
+whichever branch has the newest commit, not always `main`**: seen on Dec 29 2026,
+when a deploy of `main` put a newer side branch live. So keep side branches
+rebased on `main`, and look for "Branch change" in the deploy log. It can also be run by hand: Actions
 tab -> Deploy -> Run workflow.
 
 One-time setup, in the repo's Settings -> Secrets and variables -> Actions:
