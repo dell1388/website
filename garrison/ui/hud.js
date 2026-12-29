@@ -60,16 +60,18 @@ export class HUD {
   update(dt, state) {
     const { tank, world } = state;
     const room = world.roomAtPx(tank.x, tank.y);
-    if (room !== this.currentRoom) {
-      this.currentRoom = room;
+    const place = room || (world.isEast(tank) ? 'east' : tank.y > world.frontY ? 'rear' : 'front');
+    if (place !== this.currentRoom) {
+      this.currentRoom = place;
       if (room) {
         text(this.roomName, room.name);
         text(this.roomBlurb, room.blurb || '');
         this.showToast(room.name, room.blurb);
         state.registry.emit('room:enter', room);
       } else {
-        text(this.roomName, 'The Approach');
-        text(this.roomBlurb, 'dirt track between rooms');
+        const rear = tank.y > world.frontY, east = world.isEast(tank);
+        text(this.roomName, east ? 'The East Bank' : rear ? 'The Rear' : 'The Ruins');
+        text(this.roomBlurb, east ? 'snow, pines and Soviet heavies' : rear ? 'nobody shoots at you here' : 'follow the painted arrows and the signposts');
       }
     }
 

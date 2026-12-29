@@ -25,7 +25,7 @@ const PATCH = 4;            // s per armor point patched up once things are quie
  *             round for another go (crews patch up when it's quiet).
  * Guards keep to a leash round their post; hunters have none. Nobody crosses
  * the front line, and none will fire into the rear (it's safe). Nor do crews
- * drive over the Russian border: Germans keep west of it, Soviets east.
+ * cross the river: Germans keep west of it, Soviets east.
  * A gun with no turret (spec.fixedTurret) is aimed by turning the hull.
  */
 export class Enemy extends Tank {
@@ -121,7 +121,7 @@ export class Enemy extends Tank {
     this.calmT = this.alert > 0 ? 0 : this.calmT + dt;
     if (this.calmT > 5 && this.hp < this.maxHp) {
       this.patchT += dt;
-      if (this.patchT > PATCH) { this.patchT = 0; this.hp++; }
+      if (this.patchT > PATCH) { this.patchT = 0; this.hp = Math.min(this.maxHp, this.hp + Math.max(1, Math.round(this.maxHp / 8))); }
     } else { this.patchT = 0; }
 
     // --- decide
@@ -156,7 +156,17 @@ export class Enemy extends Tank {
   }
 
   /** Is a point on this crew's side of the border? */
-  _mySide(p) { return (p.x > this.world.borderX) === this.east; }
+  _mySide(p) { return this.world.isEast(p) === this.east; }
+
+  /** Whatever pushes it, a crew never rolls over the front line or the river. */
+  _step(dx, dy) {
+    const x = this.x, y = this.y, was = this._allowed();
+    const ok = super._step(dx, dy);
+    if (ok && was && !this._allowed()) { this.x = x; this.y = y; return false; }
+    return ok;
+  }
+
+  _allowed() { return this.y < this.world.frontY - 34 && this._mySide(this); }
 
   _leashed(p) { return !this._mySide(p) || Math.hypot(p.x - this.home.x, p.y - this.home.y) > this.leash; }
 
@@ -219,8 +229,8 @@ export class Enemy extends Tank {
       case 'hunt': {
         const p = this.lkp;
         // head a little past where you were going
-        const bx = this.world.borderX, x = p.x + clamp(p.vx, -300, 300) * 0.6;
-        return { x: this.east ? Math.max(x, bx + 30) : Math.min(x, bx - 30), y: p.y + clamp(p.vy, -300, 300) * 0.6, mode: 'go', speed: 0.95 };
+        const bx = this.world.riverX(p.y), x = p.x + clamp(p.vx, -300, 300) * 0.6;
+        return { x: this.east ? Math.max(x, bx + 150) : Math.min(x, bx - 150), y: p.y + clamp(p.vy, -300, 300) * 0.6, mode: 'go', speed: 0.95 };
       }
       case 'retreat': {
         if (!this.cover || Math.hypot(this.cover.x - this.x, this.cover.y - this.y) < 26) { return null; }
@@ -374,12 +384,13 @@ function segDist(px, py, ax, ay, bx, by) {
 /** Is there a straight, wall-free line between two points (`half` px clear either side)? */
 export function clearLine(world, x0, y0, x1, y1, half = 0) {
   const d = Math.hypot(x1 - x0, y1 - y0) || 1;
-  const n = Math.ceil(d / 12);
+  const n = Math.ceil(d / 8);                          // finer than the thinnest wall
+  const hit = half ? world.isBlockedPx : world.isWallPx;     // a hull also stops at water; a shell doesn't
   const ox = (-(y1 - y0) / d) * half, oy = ((x1 - x0) / d) * half;
   for (let i = 1; i < n; i++) {
     const x = x0 + ((x1 - x0) * i) / n, y = y0 + ((y1 - y0) * i) / n;
-    if (world.isWallPx(x, y)) { return false; }
-    if (half && (world.isWallPx(x + ox, y + oy) || world.isWallPx(x - ox, y - oy))) { return false; }
+    if (hit(x, y)) { return false; }
+    if (half && (hit(x + ox, y + oy) || hit(x - ox, y - oy))) { return false; }
   }
   return true;
 }

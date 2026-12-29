@@ -2,7 +2,7 @@ import { buildWorld, TILE } from './world/world.js';
 import { buildTargets, markVisited } from './entities/target.js';
 import { Tank } from './entities/tank.js';
 import { buildEnemies } from './entities/enemy.js';
-import { PLAYER_TANKS, DEFAULT_TANK } from './content/tanks.js';
+import { PLAYER_TANKS, DEFAULT_TANK, REPLACED, breachHits } from './content/tanks.js';
 import { MOTOR_POOL } from './content/site.js';
 import { load, save } from './core/storage.js';
 import { Bullets } from './entities/bullet.js';
@@ -10,13 +10,15 @@ import { Input } from './core/input.js';
 import { Camera } from './core/camera.js';
 import { Particles } from './core/particles.js';
 import { Audio } from './core/audio.js';
-import { Renderer, drawDecor } from './render/renderer.js';
+import { Renderer } from './render/renderer.js';
+import { hullBox } from './render/models.js';
+import { rectPoly, bbox, insideConvex } from './world/geom.js';
 import { Registry } from './modules/registry.js';
 import MODULES from './modules/index.js';
 import { HUD } from './ui/hud.js';
 import { Minimap } from './ui/minimap.js';
 import { Overlays } from './ui/overlays.js';
-import { clamp } from './core/rng.js';
+import { clamp, angleDelta } from './core/rng.js';
 import { requireCanvas, el, showFallback, warnStale } from './core/dom.js';
 
 class Game {
@@ -29,14 +31,16 @@ class Game {
     this.world.targets = buildTargets(this.world);
 
     this.tank = new Tank(this.world);
-    const saved = load('garrison.tank');
+    const kept = load('garrison.tank'), saved = REPLACED[kept] || kept;
     const pick = PLAYER_TANKS[saved] ? saved : DEFAULT_TANK;
     this.tank.applySpec(pick, PLAYER_TANKS[pick]);
     // parking bays in the Motor Pool; the one matching your tank stands empty
     this.world.bays = MOTOR_POOL.filter((b) => PLAYER_TANKS[b.model]).map((b) => ({
       ...b, x: (b.x + 0.5) * TILE, y: (b.y + 0.5) * TILE, spec: PLAYER_TANKS[b.model],
     }));
+    this._park();
     this.swapT = 0;
+    this.look = { x: 0, y: 0 };    // how far the camera leans toward the mouse (spec.look)
     this.aimPoint = null;
     this.enemies = this.world.enemies;
     this.hurtT = 0;           // red flash after you take a hit
@@ -90,7 +94,7 @@ class Game {
 
     this._armAudio();
     this.registry.emit('start', null);
-    this.hud.showToast('The Motor Pool', 'WASD to drive · shoot a target to enter');
+    this.hud.showToast('The Motor Pool', 'WASD to drive · shoot a tank to take it, a target to enter');
 
     this.last = performance.now();
     requestAnimationFrame((t) => this._frame(t));
@@ -187,12 +191,12 @@ class Game {
     } else {
       tank.update(dt, input, aim);
       this.aimPoint = this._aimPoint(aim);
-      if (input.fireHeld && tank.canFire()) { this._fire(); }
-      this._garage(dt);
+      if (this._wantsFire(dt, aim) && tank.canFire() && this.swapT <= 0) { this._fire(); input.tapT = 0; }
+      if (this.swapT > 0) { this.swapT -= dt; }
       if (tank.shield > 0) { tank.shield -= dt; }
       // armor creeps back once you have been out of trouble for a while
       tank.calm += dt;
-      if (tank.calm > 5 && tank.hp < tank.maxHp) { tank.hp = Math.min(tank.maxHp, tank.hp + dt / 2.5); }
+      if (tank.calm > 5 && tank.hp < tank.maxHp) { tank.hp = Math.min(tank.maxHp, tank.hp + (tank.maxHp * dt) / 18); }
     }
     if (this.hurtT > 0) { this.hurtT -= dt; }
 
@@ -205,6 +209,8 @@ class Game {
     this.bullets.update(dt, {
       tanks: [tank, ...this.enemies],
       onTank: (tk, b) => (tk === tank ? this._hurtPlayer(b) : this._hitEnemy(tk, b)),
+      parked: tank.dead ? [] : this.world.parked,
+      onParked: (p, b) => this._take(p.bay, b),
       onSplash: (b) => this._splash(b),
       onWall: (x, y) => {
         this.particles.burst(x, y, 7, {
@@ -252,9 +258,10 @@ class Game {
     const spd = this.tank.speed01;
     this.camera.targetZoom = this.baseZoom * (1 - spd * 0.06);
     const lead = this.tank.speed * 0.28;
+    const look = this._lookAhead(dt);
     this.camera.follow(
-      this.tank.x + Math.cos(this.tank.angle) * lead,
-      this.tank.y + Math.sin(this.tank.angle) * lead, dt);
+      this.tank.x + Math.cos(this.tank.angle) * lead + look.x,
+      this.tank.y + Math.sin(this.tank.angle) * lead + look.y, dt);
 
     this.audio.engineState(spd, Math.abs(this.tank.throttle));
     this.hud.update(dt, this);
@@ -274,38 +281,95 @@ class Game {
     return { x: t.x + (ax - t.x) * k, y: t.y + (ay - t.y) * k };
   }
 
-  /** Motor Pool: drive into a parked tank to take it. */
-  _garage(dt) {
-    if (this.swapT > 0) { this.swapT -= dt; return; }
-    const t = this.tank;
-    const room = this.world.roomAtPx(t.x, t.y);
-    if (!room || !room.hub) { return; }
-    for (const bay of this.world.bays) {
-      if (bay.model === t.model) { continue; }
-      if (Math.hypot(t.x - bay.x, t.y - bay.y) > t.r + 22) { continue; }
-      t.x = bay.x; t.y = bay.y; t.angle = bay.angle; t.turret = bay.angle;
-      t.applySpec(bay.model, bay.spec);
-      this.swapT = 1;
-      save('garrison.tank', bay.model);
-      this.hud.showToast(bay.spec.name, bay.spec.tip);
-      this.audio.ui();
-      this.registry.emit('tank:swap', bay.model);
-      return;
+  /**
+   * The S tank's long sight: the camera leans toward the mouse, up to `spec.look` px
+   * and never so far that the tank leaves the screen or slides under the HUD.
+   */
+  _lookAhead(dt) {
+    const max = (!this.tank.dead && this.tank.spec.look) || 0, c = this.camera, m = this.input.mouse;
+    let wx = 0, wy = 0;
+    if (max && this.input.aimMode === 'mouse' && !this.input.touchEnded) {
+      const hw = c.viewW / 2, hh = c.viewH / 2;
+      // nothing happens near the middle; full lean at the edge of the screen
+      const ease = (v) => Math.sign(v) * clamp((Math.abs(v) - 0.12) / 0.78, 0, 1);
+      // leaning right moves the tank left, and so on: keep it clear of the panels on that side
+      const wide = c.viewW > 900, room = (half, panel) => Math.min(max, Math.max(0, (half - panel) / c.zoom));
+      const ex = ease((m.x - hw) / hw), ey = ease((m.y - hh) / hh);
+      wx = ex * room(hw, ex > 0 && wide ? 320 : 90);
+      wy = ey * room(hh, ey < 0 ? (wide ? 190 : 150) : 120);
     }
+    const k = 1 - Math.pow(0.02, dt);
+    this.look.x += (wx - this.look.x) * k;
+    this.look.y += (wy - this.look.y) * k;
+    return this.look;
+  }
+
+  /** Stand every tank but yours in its bay: solid, and there to be shot at. */
+  _park() {
+    this.world.parked = this.world.bays.filter((b) => b.model !== this.tank.model).map((bay) => {
+      const { f, b, hw } = hullBox(bay.model), c = Math.cos(bay.angle), s = Math.sin(bay.angle), o = (f - b) / 2;
+      const poly = rectPoly(bay.x + c * o, bay.y + s * o, f + b, hw * 2, bay.angle);
+      return { bay, poly, ...bbox(poly) };
+    });
+  }
+
+  /** Motor Pool: you shot a parked tank, so it's yours. You take its place; your old one goes back to its bay. */
+  _take(bay, b) {
+    const t = this.tank;
+    if (bay.model === t.model) { return; }
+    this.particles.burst(t.x, t.y, 14, {
+      color: 'rgba(120,116,104,0.55)', speed: 80, life: 0.9, size: 10, shape: 'smoke', drag: 0.92, fade: 0.4,
+    });
+    this.particles.burst(b.x, b.y, 14, {
+      color: ['#fff3c4', '#ffd47a', '#c8532d'], speed: 220, life: 0.4, size: 4, drag: 0.85, shape: 'spark',
+    });
+    t.x = bay.x; t.y = bay.y; t.angle = bay.angle; t.turret = bay.angle;
+    t.applySpec(bay.model, bay.spec);
+    this._park();
+    this.swapT = 0.3;
+    this.letGo = true;                    // so a held trigger doesn't shoot you into the next one
+    for (const q of this.bullets.list) { if (q.team === 'player' && q !== b && !q.arc) { q.life = 0; } }
+    save('garrison.tank', bay.model);
+    this.hud.showToast(bay.spec.name, bay.spec.tip);
+    this.audio.hit(); this.audio.ui();
+    this.registry.emit('tank:swap', bay.model);
+  }
+
+  /**
+   * Mouse and keys fire when told to. A tap on a touch screen points and fires in one go,
+   * so there the shell waits (briefly) for the gun to swing round to the finger.
+   */
+  _wantsFire(dt, aim) {
+    const input = this.input, t = this.tank;
+    if (this.letGo) {                     // just picked a tank: lift the trigger first
+      if (input.fireHeld) { input.tapT = 0; return false; }
+      this.letGo = false; input.tapT = 0;
+    }
+    if (!input.finger || !aim) { return input.fireHeld; }
+    input.tapT = Math.max(0, input.tapT - dt);
+    if (!input.fireHeld && !input.tapT) { return false; }
+    const off = Math.abs(angleDelta(t.turret, Math.atan2(aim.y - t.y, aim.x - t.x)));
+    return off < 0.06 || (input.fireHeld && !input.tapT);
   }
 
   _fire() {
     const t = this.tank;
     const m = t.fire();
+    // a barrel poked through a thin wall doesn't shoot from the far side of it
+    for (let d = 0; d < t.muzzle && !t.spec.arty; d += 5) {
+      const x = t.x + Math.cos(m.angle) * d, y = t.y + Math.sin(m.angle) * d;
+      if (this.world.isWallPx(x, y)) { m.x = x - Math.cos(m.angle) * 5; m.y = y - Math.sin(m.angle) * 5; break; }
+    }
     if (t.spec.arty && this.aimPoint) {
       const a = t.spec.arty;
       this.bullets.spawnArc(m.x, m.y, this.aimPoint.x, this.aimPoint.y,
         { flight: a.flight, splash: a.splash, damage: t.damage });
     } else {
-      this.bullets.spawn(m.x, m.y, m.angle, { damage: t.damage });
+      this.bullets.spawn(m.x, m.y, m.angle, { damage: t.damage, speed: t.spec.shell });
     }
-    this.camera.kick(7);
-    this.audio.fire();
+    // a big gun kicks, an autocannon taps
+    this.camera.kick(t.damage >= 20 ? 18 : t.damage >= 4 ? 8 : 2);
+    this.audio.fire(t.damage);
     const ca = Math.cos(m.angle), sa = Math.sin(m.angle);
     this.particles.burst(m.x + ca * 6, m.y + sa * 6, 14, {
       color: ['#fff3c4', '#ffd47a', '#ff9d4d'], speed: 260, life: 0.32, size: 5,
@@ -408,6 +472,8 @@ class Game {
     for (const e of this.enemies) {
       if (!e.dead && e.distTo(b.x, b.y) < b.splash) { this._hitEnemy(e, b); }
     }
+    const bay = this.world.parked.find((p) => insideConvex(p.poly, b.x, b.y));
+    if (bay && !this.tank.dead) { this._take(bay.bay, b); }
     for (const t of this.world.targets) {
       if (t.state !== 'done' && Math.hypot(t.x - b.x, t.y - b.y) < b.splash + t.r) { this._hitTarget(t, b); }
     }
@@ -438,7 +504,7 @@ class Game {
       return;
     }
 
-    t.hp--;
+    t.hp = Math.max(0, t.hp - breachHits(b.damage || 1));
     this.audio.hit();
     this.particles.burst(b.x, b.y, 16, {
       color: ['#efe9d6', '#c8532d', '#262a1d'], speed: 220, life: 0.5, size: 4.5, drag: 0.85,
@@ -475,14 +541,8 @@ class Game {
     this.camera.apply(g);
     const view = this.camera.view();
 
-    this.renderer.drawFloor(g, view);
-    for (const d of this.world.decor) {
-      if (d.x < view.x0 - 30 || d.x > view.x1 + 30 || d.y < view.y0 - 30 || d.y > view.y1 + 30) { continue; }
-      drawDecor(g, d, this.time);
-    }
+    this.renderer.drawGround(g, view, this.baseZoom * this.dpr);
     this.renderer.drawGarage(g, view, this.tank);
-    this.renderer.drawRoomBanners(g, view, this.time);
-    this.renderer.drawWalls(g, view, this.time);
     this.renderer.drawEntities(g, this, this.time);
     this.renderer.drawLighting(g, this);
     this.registry.drawWorld(g);   // modules draw above the light pass
@@ -503,7 +563,7 @@ class Game {
  * fonts arrive late they simply appear - nothing needs to wait for them,
  * and a font CDN that never answers can no longer hold the game hostage.
  */
-export const VERSION = '2026.12.28-3';
+export const VERSION = '2026.12.29-1';
 
 const boot = () => {
   try {

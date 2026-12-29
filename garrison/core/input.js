@@ -13,6 +13,9 @@ export class Input {
     this.fireHeld = false;
     this.aimMode = 'key';         // 'key' | 'mouse'
     this.touch = { active: false, dx: 0, dy: 0, id: null };
+    this.touchEnded = false;      // the aiming finger is off the glass
+    this.finger = false;          // aiming by touch: a tap fires once the gun has come round to it
+    this.tapT = 0;                // s a tap still waits for the gun
     this.enabled = true;
     this._bind();
   }
@@ -42,10 +45,10 @@ export class Input {
       this.mouse.y = e.clientY - r.top;
       this.mouse.inside = true;
     };
-    this.canvas.addEventListener('mousemove', (e) => { toLocal(e); this.aimMode = 'mouse'; });
+    this.canvas.addEventListener('mousemove', (e) => { toLocal(e); this.aimMode = 'mouse'; this.touchEnded = false; this.finger = false; });
     this.canvas.addEventListener('mousedown', (e) => {
       if (e.button !== 0) { return; }
-      toLocal(e); this.aimMode = 'mouse'; this.fireHeld = true;
+      toLocal(e); this.aimMode = 'mouse'; this.fireHeld = true; this.finger = false;
     });
     addEventListener('mouseup', () => { this.fireHeld = false; });
     this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -71,8 +74,8 @@ export class Input {
       this.touch.dx = (stick.x - this.touch.ox) / 60;
       this.touch.dy = (stick.y - this.touch.oy) / 60;
     } else { this.touch.active = false; this.touch.dx = this.touch.dy = 0; }
-    if (aim) { this.mouse.x = aim.x; this.mouse.y = aim.y; this.aimMode = 'mouse'; this.fireHeld = true; }
-    else if (e.type !== 'touchstart') { this.fireHeld = false; }
+    if (aim) { this.mouse.x = aim.x; this.mouse.y = aim.y; this.aimMode = 'mouse'; this.fireHeld = true; this.touchEnded = false; this.finger = true; this.tapT = 2.5; }
+    else { this.touchEnded = true; if (e.type !== 'touchstart') { this.fireHeld = false; } }
   }
 
   down(code) { return this.keys.has(code); }

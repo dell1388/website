@@ -1,26 +1,28 @@
-import { TILE, FLOOR } from './world.js';
+import { TILE } from './world.js';
 
 /**
- * Tile navigation for the AI. A tile is drivable when it and its eight
- * neighbours are open ground (so a hull centred on it clears the walls) and
- * it lies north of `maxY` (enemies never cross into the rear). Paths are A*
- * over 8 directions, with a small toll for hugging walls.
+ * Navigation for the AI, on a grid of tile centres. A tile is drivable when a hull's
+ * width of ground round its centre is clear, and it lies north of `maxY` (enemies never
+ * cross into the rear); two neighbours are joined when a hull can drive straight between
+ * them. Paths are A* over 8 directions, with a small toll for squeezing past things.
  */
 export function buildNav(world, maxY) {
-  const { W, H, grid } = world;
+  const { W, H } = world;
   const ok = new Uint8Array(W * H);
   const toll = new Float32Array(W * H);
-  const open = (x, y) => x >= 0 && y >= 0 && x < W && y < H && grid[y * W + x] === FLOOR;
-  for (let y = 1; y < Math.min(H - 1, maxY); y++) {
-    for (let x = 1; x < W - 1; x++) {
-      let all = true;
-      for (let dy = -1; dy <= 1 && all; dy++) { for (let dx = -1; dx <= 1; dx++) { if (!open(x + dx, y + dy)) { all = false; break; } } }
-      if (!all) { continue; }
+  const ring = (x, y, r, n) => {
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      if (world.isBlockedPx(x + Math.cos(a) * r, y + Math.sin(a) * r)) { return false; }
+    }
+    return true;
+  };
+  for (let y = 0; y < Math.min(H, maxY); y++) {
+    for (let x = 0; x < W; x++) {
+      const px = (x + 0.5) * TILE, py = (y + 0.5) * TILE;
+      if (world.isBlockedPx(px, py) || !ring(px, py, 8, 6) || !ring(px, py, 16, 12) || !ring(px, py, 23, 18)) { continue; }
       ok[y * W + x] = 1;
-      // one more ring of open ground makes it a cheaper lane
-      let tight = 0;
-      for (let dy = -2; dy <= 2; dy++) { for (let dx = -2; dx <= 2; dx++) { if (!open(x + dx, y + dy)) { tight++; } } }
-      toll[y * W + x] = tight ? 0.35 : 0;
+      toll[y * W + x] = ring(px, py, 32, 20) && ring(px, py, 44, 24) ? 0 : 0.6;
     }
   }
   const passable = (x, y) => x >= 0 && y >= 0 && x < W && y < H && ok[y * W + x] === 1;
@@ -42,6 +44,22 @@ export function buildNav(world, maxY) {
   const g = new Float64Array(W * H), from = new Int32Array(W * H), stamp = new Uint32Array(W * H);
   let run = 0;
   const DIRS = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, 1, Math.SQRT2], [-1, -1, Math.SQRT2]];
+
+  // can a hull drive straight from a tile to its neighbour? worked out on first use
+  const links = new Uint8Array(W * H * 8);              // 0 unknown, 1 yes, 2 no
+  const linked = (x, y, k) => {
+    const i = (y * W + x) * 8 + k;
+    if (!links[i]) {
+      const [dx, dy] = DIRS[k], n = 6, l = Math.hypot(dx, dy);
+      let clear = true;
+      for (let s = 1; s < n && clear; s++) {
+        const px = (x + 0.5 + (dx * s) / n) * TILE, py = (y + 0.5 + (dy * s) / n) * TILE;
+        for (const o of [-20, -10, 0, 10, 20]) { if (world.isBlockedPx(px - (dy / l) * o, py + (dx / l) * o)) { clear = false; break; } }
+      }
+      links[i] = clear ? 1 : 2;
+    }
+    return links[i] === 1;
+  };
 
   /** Path in world px from (x0, y0) to (x1, y1): a list of tile centres, or null. */
   function path(x0, y0, x1, y1) {
@@ -84,10 +102,10 @@ export function buildNav(world, maxY) {
       if (i === ei) { found = true; break; }
       if (f - h(i) > g[i] + 1e-6) { continue; }   // stale entry
       const x = i % W, y = (i / W) | 0;
-      for (const [dx, dy, c] of DIRS) {
+      for (let k = 0; k < 8; k++) {
+        const [dx, dy, c] = DIRS[k];
         const nx = x + dx, ny = y + dy;
-        if (!passable(nx, ny)) { continue; }
-        if (dx && dy && (!passable(x + dx, y) || !passable(x, y + dy))) { continue; }
+        if (!passable(nx, ny) || !linked(x, y, k)) { continue; }
         const ni = ny * W + nx, ng = g[i] + c + toll[ni];
         if (stamp[ni] === run && ng >= g[ni]) { continue; }
         stamp[ni] = run; g[ni] = ng; from[ni] = i;
@@ -115,9 +133,9 @@ export function buildNav(world, maxY) {
       const px = (cx + 0.5) * TILE, py = (cy + 0.5) * TILE;
       if (d > 0 && test(px, py)) { return { x: px, y: py }; }
       if (d >= depth) { continue; }
-      for (const [dx, dy] of DIRS) {
-        const nx = cx + dx, ny = cy + dy;
-        if (!passable(nx, ny) || stamp[ny * W + nx] === run) { continue; }
+      for (let k2 = 0; k2 < 8; k2++) {
+        const nx = cx + DIRS[k2][0], ny = cy + DIRS[k2][1];
+        if (!passable(nx, ny) || stamp[ny * W + nx] === run || !linked(cx, cy, k2)) { continue; }
         stamp[ny * W + nx] = run;
         q.push([nx, ny, d + 1]);
       }

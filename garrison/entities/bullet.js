@@ -1,3 +1,5 @@
+import { insideConvex } from '../world/geom.js';
+
 const SPEED = 880;
 const LIFE = 2.2;
 
@@ -27,8 +29,8 @@ export class Bullets {
     });
   }
 
-  /** tanks: [{x, y, r, team, dead}] · onWall(x,y) / onTank(tank,b) / onTarget(target,b) / onTrail(b) */
-  update(dt, { tanks = [], onWall, onTank, onTarget, onTrail, onSplash }) {
+  /** tanks: [{x, y, r, team, dead}] · onWall(x,y) / onTank(tank,b) / onTarget(target,b) / onParked(p, b) / onTrail(b) */
+  update(dt, { tanks = [], parked = [], onWall, onTank, onTarget, onTrail, onSplash, onParked }) {
     const w = this.world;
     for (let i = this.list.length - 1; i >= 0; i--) {
       const b = this.list[i];
@@ -45,8 +47,8 @@ export class Bullets {
       b.life -= dt;
       if (b.life <= 0) { this.list.splice(i, 1); continue; }
       b.px = b.x; b.py = b.y;
-      // sub-step so fast shells cannot tunnel through a 40px wall
-      const steps = 3;
+      // sub-step so fast shells cannot tunnel through a thin ruined wall
+      const steps = Math.max(1, Math.ceil((Math.hypot(b.vx, b.vy) * dt) / 6));
       let removed = false;
       const done = () => { this.list.splice(i, 1); removed = true; };
       for (let s = 0; s < steps && !removed; s++) {
@@ -57,6 +59,9 @@ export class Bullets {
           for (const t of w.targets) {
             if (t.state === 'done' || t.dead) { continue; }
             if (Math.hypot(b.x - t.x, b.y - t.y) < t.r) { onTarget && onTarget(t, b); done(); break; }
+          }
+          for (const p of removed ? [] : parked) {
+            if (insideConvex(p.poly, b.x, b.y)) { onParked && onParked(p, b); done(); break; }
           }
           if (removed) { break; }
         }

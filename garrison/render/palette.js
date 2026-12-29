@@ -1,4 +1,4 @@
-/** Field map: khaki map paper, olive drab, one signal orange. Flat fills, thin ink lines. */
+/** Field map of a ruined city: ash and snow, brick and plaster, olive drab, one signal orange. Flat fills, thin ink lines. */
 export const P = {
   ink: '#262a1d',
   inkSoft: '#5a5e4b',
@@ -17,22 +17,28 @@ export const P = {
 };
 
 /** Floor tints by room style; all flat, told apart only by a shade. */
-export const FLOORS = [
-  { base: '#dcd6c2' },   // stone
-  { base: '#d7cfb2' },   // wood
-  { base: '#d0d2b1' },   // grass
-  { base: '#d9cdab' },   // dirt
-  { base: '#d5d2c6' },   // tile
-  { base: '#e0d6b4' },   // sand
-  { base: '#e8e8e0' },   // snow
-];
-
-export const WALL_C = {
-  face: '#5c6640',       // wall seen from a room
-  top: '#4a5233',        // solid ground between rooms
-  edge: '#2c3122',       // the line where wall meets floor
-  outside: '#3f4630',    // beyond the map
+export const FLOORS = {
+  stone: '#d2ccbc', wood: '#cdbd9d', grass: '#c3c4a6', dirt: '#cfc2a3',
+  tile: '#d3cfc4', sand: '#d8cba8', snow: '#eceae3',
 };
+
+/** The city: winter ground, streets, and what the walls are built of. */
+export const CITY = {
+  ground: '#c0b9aa', ash: '#b6ae9f', snow: '#cdc7ba', scorch: '#a49b8c', east: '#e2e0d8',
+  street: '#a8a193', kerb: '#8b8374', cobble: 'rgba(60,54,44,0.075)',
+  water: '#6f8a96', deep: '#607c89', ice: '#dfe4e3', bank: '#a59b87',
+  inside: '#81786a', insideDark: '#665e52', char: '#3b362e', steel: '#6f6f68', rust: '#8a4f34',
+};
+
+/** Wall tones: [face, light, dark]. Brick, dark brick, ochre plaster, pale stone, concrete, timber. */
+export const TONES = [
+  ['#a3604a', '#b87560', '#7a4433'],
+  ['#87513f', '#9b6552', '#633829'],
+  ['#c39d66', '#d3b382', '#94734a'],
+  ['#cfc6b0', '#ded8c6', '#a1977f'],
+  ['#949085', '#a8a499', '#6e6a60'],
+  ['#826648', '#967a5a', '#5f4931'],
+];
 
 export const FONT = {
   head: '"Saira Stencil One", "Oswald", "Arial Narrow", sans-serif',

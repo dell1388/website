@@ -2,8 +2,8 @@
 
 The front page is a small top-down tank game. It drops you straight into the
 motor pool - no splash screen. You drive with **WASD**, aim the turret with the
-mouse (or the arrow keys), and put three shells through the target in a room to
-open that room's page.
+mouse (or the arrow keys), and shoot the target in a room to open that room's
+page: three light shells, two from a big gun, one from the FV4005.
 
 ```
 index.html          the game shell + HUD markup
@@ -13,9 +13,11 @@ garrison/
   main.js           wires everything together and runs the frame loop
   content/site.js   >>> THE FILE YOU EDIT TO ADD A PAGE <<<
   core/             rng, input, camera, particles, procedural audio
-  world/            map builder (rooms, roads, no-man's land, cover, road arrows)
+  world/            the city: world.js (streets, river, lookups), city.js (ruins and
+                    everything standing), geom.js (outlines), nav.js (paths for the AI)
   entities/         tank, shells, targets
-  render/           palette, procedural sprites, tile/wall renderer
+  render/           palette, ground.js (the city, painted once in chunks), models.js
+                    (tanks), sprites.js (targets), renderer.js (everything that moves)
   ui/               HUD, minimap, pause/breach overlays
   modules/          the plug-in system + the modules that ship with it
 ```
@@ -44,38 +46,46 @@ Open `garrison/content/site.js` and add a room:
   id: 'observatory',            // unique, also the localStorage key
   name: 'Star Charts',          // shown on the sign, HUD and minimap
   blurb: 'Point the telescope, name the constellation.',
-  x: 60, y: 22, w: 14, h: 11,   // tile coords; keep clear of other rooms
+  x: 60, y: 22, w: 14, h: 11,   // tile coords; keep clear of other rooms and the river
   floor: 'stone',               // wood | stone | grass | dirt | tile | sand
+  look: 'library',              // what stands in it (LOOKS in world/city.js); optional
   accent: '#6fb6d8',            // colour for the sign, halo and minimap pip
   href: '/observatory/',        // omit (or null) + add `locked: 'SOON'`
 }
 ```
 
-then connect it with a road in `ROADS` (tile polyline, dug `w` tiles wide):
+then connect it with a street in `ROADS` (a tile polyline, bent smoothly, `w` tiles wide):
 
 ```js
 { pts: [[76, 24], [78, 24]], w: 3, to: 'observatory' },   // `to` paints arrows toward it
 ```
 
-That gets you the carved room, a doorway where the road meets it, a
-shootable target, chevrons along the road, a minimap pin and a HUD
-objective row.
+That gets you the room with broken walls round it, open where the street meets
+it, a shootable target, chevrons along the street, a minimap pin and a HUD
+objective row. The ruins make way by themselves.
 
-The map has a safe rear (Motor Pool, Field Notes, Friends, Workshop) south of
-`FRONT_LINE`, one gate road north, and a ring road on the front that the game
-rooms hang off. `FIELD` is the open no-man's land inside the ring and `COVER`
-lists the solid low-cover blocks (tile rects) there and in the rooms. Every
-outside wall corner is rounded off at build time (`roundCorners()` in
-`world/world.js`), with matching collision, so hulls slide round doorways and
-bends instead of snagging.
+The map is a ruined city on the west bank of a river (`RIVER`), which is also the
+border of Россия: two streets marked `border` get a bridge. The railway
+(`RAILWAY`) runs along the front line, with a level crossing for every street
+marked `gate`; south of `FRONT_LINE` is the safe rear. `SQUARES` stay open ground,
+`LANDMARKS` and `SIGNPOSTS` are what they say. Everything between the streets is
+filled by `world/city.js` from a fixed seed (`SEED`): gutted shells, houses you
+can drive through, rubble, wrecks. Same seed, same city.
 
-Tanks: `content/tanks.js` holds the stats for your six (IS-7, Super Hellcat,
+Solid things are convex outlines (`world.addSolid`), at any angle. Walls stop
+hulls, shells and sight; water stops only hulls. Two lookups cover nearly
+everything: `world.isWallPx` (would a shell stop here?) and `world.isBlockedPx`
+(can a hull not be here?). After moving a room or a street, drive to it once.
+
+Tanks: `content/tanks.js` holds the stats for your six (IS-7, HSTV-L,
 AMX 50 Surbaissé, Strv 103, K9 Vidar, FV4005) and the seven German enemies (Panzer IV,
 Leopard 1, Panther, Tiger I, Jagdpanther, Tiger II, Leopard 2A4) and three
 Soviet ones (IS-4, ISU-152 BL-10, Object 268);
 `render/models.js` draws each one top-down, outlines traced from plan-view
 scale drawings and written in metres (8 px = 1 m). Your tanks
-park in `MOTOR_POOL` bays in the hub; drive into one to take it. Each hull's
+park in `MOTOR_POOL` bays in the hub; shoot one to take it. Every tank is one
+role taken to an extreme, and `look` lets the Strv 103's camera lean toward the
+mouse. Each hull's
 collision box is its real footprint (`hullBox()` in `render/models.js`).
 
 Enemy tanks live in `ENEMIES` in `content/site.js` (each names a `model`):
@@ -85,8 +95,8 @@ The AI (`entities/enemy.js`, paths from `world/nav.js`) radios sightings to
 nearby crews, fights at each tank's preferred range (`ai` in `ENEMY_TANKS`),
 leads its shots, won't fire through a friend, hunts your last known position,
 and pulls back behind cover when badly hurt. Nobody crosses or fires past the
-front line, or drives over `BORDER` into or out of Россия (tanks with nation
-`USSR` keep east of it, the rest west), and destroyed tanks come back about half a minute later. Your armor
+front line, or crosses the river (tanks with nation `USSR` keep east of it, the
+rest west), and destroyed tanks come back about half a minute later. Your armor
 regenerates; running out tows you back to the hub.
 
 Rooms with no `href` need a `locked` label — their target is chained shut and
@@ -117,7 +127,7 @@ export default {
 Events: `start`, `fire`, `target:hit`, `target:destroyed`, `target:locked`,
 `prop:destroyed`, `room:enter`, `wall:hit`, `pause`, `resume`.
 
-Three ship already: `ambience` (pollen and fireflies), `hints` (the floating
+Three ship already: `ambience` (smoke, fires and blown ash), `hints` (the floating
 label near a target) and `stats` (accuracy and distance in the HUD).
 
 ## Controls

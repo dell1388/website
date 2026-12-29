@@ -3,52 +3,63 @@
  * =====
  * Game stats for every vehicle. Drawing lives in render/models.js (same ids).
  *
- *   hp       armor points            speed   top speed, px/s (old default 235)
+ *   hp       armor points            speed   top speed, px/s
  *   turn     hull turn multiplier    reload  seconds between shots
  *   damage   per hit on a tank       r       collision radius, px
- *   muzzle   barrel-tip distance from the hull centre, px
+ *   shell    shell speed, px/s       muzzle  barrel-tip distance from the hull centre, px
  *   clip     { size, gap }: autoloader, `gap` between rounds, `reload` refills the clip
  *   fixedTurret  no turret: the gun points where the hull does
  *   arty     { range, splash, flight }: shells arc over walls to the aim point
  *   traverse turret turn rate, rad/s (default 6.2)
+ *   look     how far, in px, the camera may lean toward the mouse
+ *
+ * Every tank is one thing taken to an extreme, and pays for it: health for speed,
+ * rate of fire for punch. A sign takes three light hits to breach, two from a big
+ * gun and one from the FV4005 (breachHits).
  */
 
 /** Yours to pick from in the Motor Pool. */
 export const PLAYER_TANKS = {
   is7: {
-    name: 'IS-7', nation: 'USSR', role: 'Heavy tank · 130 mm',
-    tip: 'Thick armor and a huge gun, but slow.',
-    hp: 9, speed: 165, turn: 0.75, reload: 1.5, damage: 2, r: 18, muzzle: 62,
+    name: 'IS-7', nation: 'USSR', kind: 'Heavy', role: 'Heavy tank · 130 mm',
+    tip: 'A wall on tracks. Soaks up everything, goes nowhere fast.',
+    hp: 24, speed: 130, turn: 0.6, reload: 2.4, damage: 5, r: 18, muzzle: 62, shell: 820, traverse: 2.6,
   },
-  hellcat: {
-    name: 'Super Hellcat', nation: 'USA', role: 'Tank destroyer · 90 mm',
-    tip: 'The fastest thing here. Paper-thin.',
-    hp: 4, speed: 320, turn: 1.35, reload: 0.5, damage: 1, r: 14, muzzle: 39,
+  hstvl: {
+    name: 'HSTV-L', nation: 'USA', kind: 'Light', role: 'Light tank · 75 mm autocannon',
+    tip: 'Very fast, never stops firing. Two hits and you are done.',
+    hp: 3, speed: 370, turn: 1.6, reload: 0.24, damage: 1, r: 15, muzzle: 44, shell: 1150, traverse: 9,
   },
   amx50: {
-    name: 'AMX 50 Surbaissé', nation: 'France', role: 'Heavy tank · 120 mm autoloader',
-    tip: 'Three rounds in quick succession, then a long reload.',
-    hp: 6, speed: 215, turn: 0.95, reload: 4.2, clip: { size: 3, gap: 0.35 }, damage: 2, r: 17, muzzle: 61,
+    name: 'AMX 50 Surbaissé', nation: 'France', kind: 'Autoloader', role: 'Heavy tank · 120 mm autoloader',
+    tip: 'Four big rounds in a second and a half, then a very long reload.',
+    hp: 10, speed: 215, turn: 0.95, reload: 7, clip: { size: 4, gap: 0.42 }, damage: 4, r: 17, muzzle: 61, shell: 900,
   },
   strv103: {
-    name: 'Strv 103', nation: 'Sweden', role: 'Turretless tank · 105 mm',
-    tip: 'No turret: let go of the keys and the whole tank swings to your mouse.',
-    hp: 6, speed: 245, turn: 1.3, reload: 1.15, damage: 2, r: 17, muzzle: 43, fixedTurret: true,
+    name: 'Strv 103', nation: 'Sweden', kind: 'Sniper', role: 'Turretless tank · 105 mm',
+    tip: 'Sees farther: push the mouse out to look ahead. Let go of the keys and the hull swings to it.',
+    hp: 8, speed: 230, turn: 1.25, reload: 1.7, damage: 5, r: 17, muzzle: 43, shell: 1350, fixedTurret: true, look: 380,
   },
   k9: {
-    name: 'K9 Vidar', nation: 'Norway', role: 'Self-propelled howitzer · 155 mm',
-    tip: 'Shells arc over walls and land on your aim point.',
-    hp: 5, speed: 200, turn: 0.9, reload: 2.8, damage: 3, r: 17, muzzle: 62,
-    arty: { range: 640, splash: 72, flight: 0.95 },
+    name: 'K9 Vidar', nation: 'Norway', kind: 'Artillery', role: 'Self-propelled howitzer · 155 mm',
+    tip: 'Shells arc over the ruins and flatten a whole street corner. Keep your distance.',
+    hp: 4, speed: 190, turn: 0.85, reload: 3.8, damage: 9, r: 17, muzzle: 62,
+    arty: { range: 720, splash: 105, flight: 1.05 },
   },
   fv4005: {
-    name: 'FV4005', nation: 'UK', role: 'Tank destroyer · 183 mm',
-    tip: 'One shell wrecks almost anything. Long reload, slow turret.',
-    hp: 5, speed: 185, turn: 0.8, reload: 6.0, damage: 5, r: 18, muzzle: 62, traverse: 1.3,
+    name: 'FV4005', nation: 'UK', kind: 'Heavy hitter', role: 'Tank destroyer · 183 mm',
+    tip: 'One shell kills anything on the map. Then nine seconds of hiding.',
+    hp: 4, speed: 150, turn: 0.7, reload: 9, damage: 30, r: 18, muzzle: 62, shell: 760, traverse: 1.1,
   },
 };
 
 export const DEFAULT_TANK = 'is7';
+
+/** Saved picks that no longer exist -> what took their place. */
+export const REPLACED = { hellcat: 'hstvl' };
+
+/** Hits a sign loses to one shell: 3 breach it. */
+export const breachHits = (damage) => (damage >= 20 ? 3 : damage >= 4 ? 2 : 1);
 
 /**
  * The opposition: German tanks, and Soviet ones in Россия. `shell` is shell speed (px/s, yours is
@@ -57,55 +68,58 @@ export const DEFAULT_TANK = 'is7';
  * holding range.
  */
 export const ENEMY_TANKS = {
+  // light and quick: little armor, quick little shells
   pz4: {
     name: 'Panzer IV', nation: 'Germany',
-    hp: 3, speed: 130, reload: 1.7, damage: 1, r: 15, muzzle: 29, shell: 560,
+    hp: 4, speed: 145, reload: 1.3, damage: 1, r: 15, muzzle: 29, shell: 580,
     ai: { range: 260, retreat: 0.34, spread: 0.07 },
   },
   leopard1: {
     name: 'Leopard 1', nation: 'Germany',
-    hp: 3, speed: 150, reload: 1.6, damage: 1, r: 17, muzzle: 48, shell: 640,
-    ai: { range: 300, retreat: 0.34, spread: 0.06, strafe: true },
+    hp: 3, speed: 215, reload: 1.5, damage: 2, r: 17, muzzle: 48, shell: 680,
+    ai: { range: 320, retreat: 0.34, spread: 0.06, strafe: true },
   },
   panther: {
     name: 'Panther', nation: 'Germany',
-    hp: 4, speed: 115, reload: 2.0, damage: 1, r: 17, muzzle: 42, shell: 600,
+    hp: 7, speed: 125, reload: 2.1, damage: 2, r: 17, muzzle: 42, shell: 640,
     ai: { range: 340, retreat: 0.3, spread: 0.05 },
   },
+  // heavies: a lot of armor, very slow
   tiger1: {
     name: 'Tiger I', nation: 'Germany',
-    hp: 5, speed: 90, reload: 2.4, damage: 2, r: 17, muzzle: 42, shell: 560,
-    ai: { range: 280, retreat: 0.25, spread: 0.06 },
-  },
-  jagdpanther: {
-    name: 'Jagdpanther', nation: 'Germany',
-    hp: 5, speed: 100, reload: 2.6, damage: 2, r: 17, muzzle: 51, shell: 680, fixedTurret: true,
-    ai: { range: 440, retreat: 0.3, spread: 0.035 },
+    hp: 11, speed: 75, reload: 2.6, damage: 3, r: 17, muzzle: 42, shell: 560,
+    ai: { range: 280, retreat: 0.2, spread: 0.06 },
   },
   tiger2: {
     name: 'Tiger II', nation: 'Germany',
-    hp: 6, speed: 80, reload: 2.8, damage: 2, r: 18, muzzle: 52, shell: 600,
-    ai: { range: 320, retreat: 0.2, spread: 0.045 },
+    hp: 16, speed: 58, reload: 3.0, damage: 4, r: 18, muzzle: 52, shell: 620,
+    ai: { range: 320, retreat: 0.12, spread: 0.045 },
+  },
+  // big guns, thin sides, long reloads
+  jagdpanther: {
+    name: 'Jagdpanther', nation: 'Germany',
+    hp: 5, speed: 100, reload: 3.6, damage: 5, r: 17, muzzle: 51, shell: 720, fixedTurret: true,
+    ai: { range: 440, retreat: 0.3, spread: 0.035 },
   },
   leopard2: {
     name: 'Leopard 2A4', nation: 'Germany',
-    hp: 6, speed: 165, reload: 2.2, damage: 2, r: 18, muzzle: 47, shell: 720,
+    hp: 9, speed: 180, reload: 2.4, damage: 3, r: 18, muzzle: 47, shell: 760,
     ai: { range: 320, retreat: 0.34, spread: 0.04, strafe: true },
   },
-  // Soviet: slow, thick-skinned and big-gunned
+  // Soviet: slower, thicker-skinned and bigger-gunned still
   is4: {
     name: 'IS-4', nation: 'USSR',
-    hp: 7, speed: 85, reload: 2.6, damage: 2, r: 18, muzzle: 52, shell: 620,
-    ai: { range: 300, retreat: 0.15, spread: 0.05 },
+    hp: 20, speed: 60, reload: 3.0, damage: 4, r: 18, muzzle: 52, shell: 620,
+    ai: { range: 300, retreat: 0.1, spread: 0.05 },
   },
   isu152: {
     name: 'ISU-152 BL-10', nation: 'USSR',
-    hp: 5, speed: 80, reload: 4.4, damage: 3, r: 17, muzzle: 66, shell: 720, fixedTurret: true,
+    hp: 6, speed: 65, reload: 6.5, damage: 7, r: 17, muzzle: 66, shell: 700, fixedTurret: true,
     ai: { range: 460, retreat: 0.3, spread: 0.035 },
   },
   obj268: {
     name: 'Object 268', nation: 'USSR',
-    hp: 6, speed: 105, reload: 3.4, damage: 3, r: 18, muzzle: 46, shell: 700, fixedTurret: true,
+    hp: 8, speed: 100, reload: 4.6, damage: 6, r: 18, muzzle: 46, shell: 720, fixedTurret: true,
     ai: { range: 400, retreat: 0.25, spread: 0.035 },
   },
 };

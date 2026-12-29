@@ -127,7 +127,7 @@ export class Tank {
     if (this.bumped > 0) { this.bumped -= dt; }
   }
 
-  /** Axis-separated hull-vs-tile resolution. */
+  /** Axis-separated hull-vs-wall resolution. */
   _move(dx, dy) {
     const x0 = this.x, y0 = this.y;
     const hit = !this._step(dx, 0) | !this._step(0, dy);
@@ -141,14 +141,14 @@ export class Tank {
     return hit;
   }
 
-  /** One axis step; when blocked, try easing sideways round a rounded corner. */
+  /** One axis step; when blocked, try easing sideways along a slanted wall or round a corner. */
   _step(dx, dy) {
     if (!dx && !dy) { return true; }
     this.x += dx; this.y += dy;
     if (!this._collides()) { return true; }
     const d = Math.abs(dx + dy);
-    for (const k of [d, -d]) {
-      const sx = dy ? k : 0, sy = dx ? k : 0;
+    for (const k of [0.25, -0.25, 0.6, -0.6, 1, -1]) {
+      const sx = dy ? k * d : 0, sy = dx ? k * d : 0;
       this.x += sx; this.y += sy;
       if (!this._collides()) { return true; }
       this.x -= sx; this.y -= sy;
@@ -157,9 +157,17 @@ export class Tank {
     return false;
   }
 
-  /** A pivot that would swing the hull into a wall doesn't happen. */
+  /** A pivot that would swing the hull into a wall eases the hull off it, or doesn't happen. */
   _unturnIfBlocked(before) {
     if (this.angle === before || !this._collides()) { return; }
+    const x = this.x, y = this.y;
+    for (const d of [1.5, 3.5]) {
+      for (let k = 0; k < 8; k++) {
+        this.x = x + Math.cos((k * Math.PI) / 4) * d; this.y = y + Math.sin((k * Math.PI) / 4) * d;
+        if (!this._collides()) { return; }
+      }
+    }
+    this.x = x; this.y = y;
     const want = this.angle;
     this.angle = before;
     if (this._collides()) { this.angle = want; }   // already wedged: let it turn free
@@ -172,41 +180,29 @@ export class Tank {
       [this.x + lx * c - ly * s, this.y + lx * s + ly * c]);
   }
 
-  /** Oriented hull box against wall tiles (separating-axis test). */
+  /** Oriented hull box against everything solid nearby (separating-axis test). */
   _collides() {
     const w = this.world, pts = this.corners();
     let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
     for (const [px, py] of pts) {
+      if (w.offMap(px, py)) { return true; }
       minX = Math.min(minX, px); maxX = Math.max(maxX, px);
       minY = Math.min(minY, py); maxY = Math.max(maxY, py);
     }
     const c = Math.cos(this.angle), s = Math.sin(this.angle);
     const { f, b, hw } = this.box;
-    const ox = this.x, oy = this.y;
+    const touches = (o) => !(maxX <= o.x0 || minX >= o.x1 || maxY <= o.y0 || minY >= o.y1)
+      && this._hitsPoly(o.poly, pts, c, s, f, b, hw);
     for (let ty = Math.floor(minY / TILE); ty <= Math.floor(maxY / TILE); ty++) {
       for (let tx = Math.floor(minX / TILE); tx <= Math.floor(maxX / TILE); tx++) {
-        if (!w.isWall(tx, ty)) { continue; }
-        const x0 = tx * TILE, y0 = ty * TILE, x1 = x0 + TILE, y1 = y0 + TILE;
-        // world axes: the hull's bounding box already overlaps this tile's rows/cols
-        if (maxX <= x0 || minX >= x1 || maxY <= y0 || minY >= y1) { continue; }
-        // hull axes: project the tile's corners into hull space
-        let lo1 = Infinity, hi1 = -Infinity, lo2 = Infinity, hi2 = -Infinity;
-        for (const [qx, qy] of [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]) {
-          const dx = qx - ox, dy = qy - oy;
-          const u = dx * c + dy * s, v = -dx * s + dy * c;
-          lo1 = Math.min(lo1, u); hi1 = Math.max(hi1, u);
-          lo2 = Math.min(lo2, v); hi2 = Math.max(hi2, v);
-        }
-        if (hi1 <= -b || lo1 >= f || hi2 <= -hw || lo2 >= hw) { continue; }
-        const poly = w.shape(tx, ty);
-        if (poly && !this._hitsPoly(poly, pts, c, s, f, b, hw)) { continue; }
-        return true;
+        const list = w.near(tx, ty);
+        if (list && list.some(touches)) { return true; }
       }
     }
-    return false;
+    return this.team === 'player' && w.parked.some(touches);
   }
 
-  /** Separating-axis test of the hull against a rounded (convex) wall outline. */
+  /** Separating-axis test of the hull against a convex outline. */
   _hitsPoly(poly, pts, c, s, f, b, hw) {
     // hull axes
     let lo1 = Infinity, hi1 = -Infinity, lo2 = Infinity, hi2 = -Infinity;

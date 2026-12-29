@@ -100,21 +100,23 @@ export class Audio {
     src.start(); lfo.start();
   }
 
-  fire() {
+  /** Your gun: `damage` sets the voice, from an autocannon's crack to a 183's slam. */
+  fire(damage = 2) {
     if (!this.ctx) { return; }
     const c = this.ctx, t = c.currentTime;
-    const src = c.createBufferSource(); src.buffer = this._noiseBuffer(0.6);
+    const big = Math.min(1, damage / 12), len = 0.16 + Math.min(0.6, damage * 0.07), vol = damage <= 1 ? 0.45 : 0.9;
+    const src = c.createBufferSource(); src.buffer = this._noiseBuffer(len + 0.1);
     const f = c.createBiquadFilter(); f.type = 'lowpass';
-    f.frequency.setValueAtTime(2600, t); f.frequency.exponentialRampToValueAtTime(120, t + 0.45);
+    f.frequency.setValueAtTime(3400 - big * 1500, t); f.frequency.exponentialRampToValueAtTime(120 - big * 50, t + len * 0.9);
     const g = c.createGain();
-    g.gain.setValueAtTime(0.9, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
-    src.connect(f); f.connect(g); g.connect(this.master); src.start(t); src.stop(t + 0.55);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + len);
+    src.connect(f); f.connect(g); g.connect(this.master); src.start(t); src.stop(t + len + 0.05);
 
     const o = c.createOscillator(); o.type = 'sine';
-    o.frequency.setValueAtTime(160, t); o.frequency.exponentialRampToValueAtTime(38, t + 0.3);
+    o.frequency.setValueAtTime(210 - big * 100, t); o.frequency.exponentialRampToValueAtTime(46 - big * 16, t + len * 0.7);
     const og = c.createGain();
-    og.gain.setValueAtTime(0.7, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
-    o.connect(og); og.connect(this.master); o.start(t); o.stop(t + 0.4);
+    og.gain.setValueAtTime(vol * 0.8, t); og.gain.exponentialRampToValueAtTime(0.001, t + len * 0.8);
+    o.connect(og); og.connect(this.master); o.start(t); o.stop(t + len);
   }
 
   /** A shorter, duller crack than yours, quieter with distance (vol 0..1). */

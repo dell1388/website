@@ -130,49 +130,4 @@ export function drawSign(g, x, y, text, accent) {
   g.restore();
 }
 
-/* ----------------------------------------------------------------- decor */
-/** Only the road chevrons survive the clean-up; flowers, tufts and pebbles draw nothing. */
-export function drawDecor(g, d) {
-  if (d.kind === 'frontline') {
-    g.save();
-    g.fillStyle = P.red;
-    for (let x = d.x - d.w / 2; x < d.x + d.w / 2; x += 20) { g.fillRect(x, d.y - 3, 12, 6); }
-    g.restore();
-    return;
-  }
-  if (d.kind === 'border') {
-    g.save();
-    g.fillStyle = '#c8102e';
-    for (let y = d.y - d.w / 2; y < d.y + d.w / 2; y += 20) { g.fillRect(d.x - 3, y, 6, 12); }
-    g.restore();
-    return;
-  }
-  if (d.kind === 'paint') {
-    g.save();
-    g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.font = `600 13px ${FONT.label}`;
-    if ('letterSpacing' in g) { g.letterSpacing = '3px'; }
-    g.globalAlpha = 0.6;
-    g.fillStyle = d.c || P.ink;
-    g.fillText(d.text, d.x, d.y);
-    g.restore();
-    return;
-  }
-  if (d.kind !== 'chevron') { return; }
-  g.save();
-  g.translate(d.x, d.y);
-  g.rotate(d.a);
-  g.globalAlpha = 0.5;
-  g.fillStyle = d.c || P.ink;
-  for (let i = 0; i < 2; i++) {
-    const o = i * 11 - 6;
-    g.beginPath();
-    g.moveTo(o, -11); g.lineTo(o + 9, 0); g.lineTo(o, 11);
-    g.lineTo(o - 4, 11); g.lineTo(o + 5, 0); g.lineTo(o - 4, -11);
-    g.closePath();
-    g.fill();
-  }
-  g.restore();
-}
-
 export { rr as roundRect };

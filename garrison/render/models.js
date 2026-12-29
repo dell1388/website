@@ -5,9 +5,10 @@ import { TAU } from '../core/rng.js';
  * Top-down drawings of each vehicle, in the flat field-map style.
  *
  * Every outline is traced from a plan-view (top-down) scale drawing of the real
- * vehicle and written here in METRES: +x is the front of the hull, +y its right
+ * vehicle (the HSTV-L, a lone prototype, from its measurements and photographs) and
+ * written here in METRES: +x is the front of the hull, +y its right
  * side, origin at the hull centre. One metre is drawn as S px, so the tanks keep
- * their real sizes relative to each other (a Super Hellcat really is that much
+ * their real sizes relative to each other (an HSTV-L really is that much
  * smaller than an IS-7).
  *
  * Every draw takes the live tank state `t`: angle, turret, recoil, treadL/R,
@@ -196,31 +197,36 @@ const MODELS = {
   },
 
   /**
-   * M18 "Super Hellcat": M18 hull (5.28 x 2.87 m) carrying the open-topped M36
-   * turret and 90 mm M3 with its box brake. Horseshoe front, sides converging
-   * to a counterweight bustle that sits back over the engine deck.
+   * HSTV-L. Hull 5.98 x 2.79 m, 8.53 m over the gun. Long sloped nose with the driver
+   * and gunner side by side behind it; a small faceted wedge of a turret, narrow at the
+   * front, with the gun in a slot down its middle; the commander's hunter-killer sight on
+   * the left, a machine gun on the right; 75 mm ARES autocannon with its collar half way.
    */
-  hellcat: {
-    L: 5.28, W: 2.87,
+  hstvl: {
+    L: 5.98, W: 2.79,
     draw(g, t) {
-      const base = lit(t, '#5b5c37'), top = lit(t, '#686a40');
-      hull(g, t, sym([[2.64, 1.1], [2.4, 1.435], [-2.64, 1.435]]), base, { tracks: { x0: -2.64, x1: 2.45, w: 0.36, half: 1.435 } });
-      path(g, sym([[2.25, 0.95], [1.65, 1.08], [-2.4, 1.08]])); fillStroke(g, top, 1.1);
-      seg(g, 1.65, -1.08, 1.65, 1.08);
-      hatch(g, 2.0, -0.6, 0.24, base); hatch(g, 2.0, 0.6, 0.24, base);   // driver / co-driver
-      grille(g, -2.55, -0.9, 0.4, 1.8);
-      star(g, 1.05, 0.62, 0.32, '#efe9d6');
+      const base = lit(t, '#56603f'), top = lit(t, '#626d49'), dark = lit(t, '#4a5336');
+      hull(g, t, sym([[2.99, 0.98], [2.72, 1.395], [-2.86, 1.395], [-2.99, 1.2]]), base, { tracks: { x0: -2.9, x1: 2.75, w: 0.34, half: 1.395 } });
+      path(g, sym([[2.9, 0.86], [1.25, 1.12], [-2.8, 1.12], [-2.9, 0.98]])); fillStroke(g, top, 1.1);
+      seg(g, 1.25, -1.12, 1.25, 1.12);                             // top of the nose
+      for (const y of [-0.46, 0.46]) {                              // driver and gunner
+        hatch(g, 1.62, y, 0.3, base); rect(g, 1.86, y - 0.16, 0.12, 0.32); g.fillStyle = DARK; g.fill();
+      }
+      grille(g, -2.7, -0.95, 0.75, 0.75); grille(g, -2.7, 0.3, 0.75, 0.75);   // turbine deck
+      star(g, -2.3, 0, 0.24, 'rgba(239,233,214,0.8)');
       turret(g, t, -0.35, (rc) => {
-        tube(g, 1.7 + rc, 4.85 + rc, 0.18, top);
-        brake(g, 4.85 + rc, 0.42, 0.32, top);
-        g.fillStyle = INK; g.fillRect(4.98 + rc, -0.07, 0.16, 0.14);
-        rect(g, -1.95, -0.62, 0.45, 1.24); fillStroke(g, top, 1.2);      // counterweight bustle
-        smooth(g, sym([[1.4, 0.45], [1.28, 0.88], [0.98, 1.12], [0.5, 1.2], [0, 1.18], [-0.8, 1.0], [-1.55, 0.72], [-1.55, 0.72]]));
-        fillStroke(g, top);
-        smooth(g, sym([[1.18, 0.38], [1.08, 0.72], [0.8, 0.92], [0.4, 0.98], [-0.7, 0.82], [-1.38, 0.58], [-1.38, 0.58]]));
-        g.fillStyle = DARK; g.fill();                                     // open top
-        rect(g, 0.95 + rc, -0.17, 0.75, 0.34); g.fillStyle = '#4a4b30'; g.fill();   // breech
-        rect(g, 1.3 + rc, -0.32, 0.45, 0.64); fillStroke(g, top, 1.2);              // mantlet
+        tube(g, 1.2 + rc, 5.55 + rc, 0.15, top);
+        tube(g, 1.2 + rc, 2.7 + rc, 0.24, top, 1);                // recoil sleeve
+        tube(g, 3.35 + rc, 3.62 + rc, 0.36, dark, 1.1);           // collar
+        tube(g, 5.55 + rc, 5.86 + rc, 0.24, top, 1.1);            // muzzle
+        path(g, sym([[1.72, 0.3], [0.95, 0.78], [-0.75, 1.06], [-1.5, 0.84], [-1.62, 0.5]])); fillStroke(g, top);
+        path(g, sym([[1.2, 0.28], [0.75, 0.52], [-0.7, 0.74], [-1.28, 0.58], [-1.28, 0]])); stroke(g, 1, LINE);   // roof
+        rect(g, -0.55 + rc * 0.4, -0.17, 2.2, 0.34); fillStroke(g, dark, 1);   // the gun's slot
+        rect(g, 0.02, -0.68, 0.46, 0.38); fillStroke(g, base, 1.1);            // hunter-killer sight
+        g.fillStyle = '#8fb3b8'; g.fillRect(0.38, -0.6, 0.08, 0.22);
+        hatch(g, -0.72, -0.44, 0.27, base);                          // commander
+        hatch(g, -0.62, 0.46, 0.22, base);
+        seg(g, -0.5, 0.5, 0.35, 0.5, 1.6, INK);                      // roof machine gun
       });
     },
   },

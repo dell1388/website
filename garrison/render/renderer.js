@@ -1,13 +1,15 @@
-import { TILE, FLOOR } from '../world/world.js';
-import { FLOORS, WALL_C, P, FONT } from './palette.js';
-import { TAU } from '../core/rng.js';
+import { TILE } from '../world/world.js';
+import { P, FONT } from './palette.js';
+import { TAU, clamp } from '../core/rng.js';
 
-import { drawDecor, drawTarget, roundRect } from './sprites.js';
+import { Ground } from './ground.js';
+import { drawTarget, roundRect } from './sprites.js';
 import { drawModel } from './models.js';
 
 export class Renderer {
   constructor(world) {
     this.world = world;
+    this.ground = new Ground(world);
     this.decalScale = 0.25;
     this.decals = null;
     this.dg = null;
@@ -42,28 +44,10 @@ export class Renderer {
     this.dg.globalAlpha = 1;
   }
 
-  drawFloor(g, view) {
+  /** The city, then the tread marks and scorches on top of it. */
+  drawGround(g, view, res) {
     const w = this.world;
-    const x0 = Math.max(0, Math.floor(view.x0 / TILE) - 1);
-    const x1 = Math.min(w.W - 1, Math.floor(view.x1 / TILE) + 1);
-    const y0 = Math.max(0, Math.floor(view.y0 / TILE) - 1);
-    const y1 = Math.min(w.H - 1, Math.floor(view.y1 / TILE) + 1);
-
-    // flat map paper, a faint grid every tile and a firmer one every 4 (grid squares)
-    for (let ty = y0; ty <= y1; ty++) {
-      for (let tx = x0; tx <= x1; tx++) {
-        const i = ty * w.W + tx;
-        if (w.grid[i] !== FLOOR && !w.shapes.has(i)) { continue; }
-        const f = FLOORS[w.style[i]] || FLOORS[0];
-        const px = tx * TILE, py = ty * TILE;
-        g.fillStyle = f.base;
-        g.fillRect(px, py, TILE, TILE);
-        g.fillStyle = tx % 4 === 0 ? 'rgba(38,42,29,0.13)' : 'rgba(38,42,29,0.055)';
-        g.fillRect(px, py, 1, TILE);
-        g.fillStyle = ty % 4 === 0 ? 'rgba(38,42,29,0.13)' : 'rgba(38,42,29,0.055)';
-        g.fillRect(px, py, TILE, 1);
-      }
-    }
+    this.ground.draw(g, view, res);
 
     // ground decals (tread marks, scorches) - blit only the visible slice
     const s = this.decalScale;
@@ -107,75 +91,15 @@ export class Renderer {
       g.font = `500 10px ${FONT.body}`;
       if ('letterSpacing' in g) { g.letterSpacing = '0px'; }
       g.fillStyle = 'rgba(38,42,29,0.5)';
-      g.fillText(b.spec.nation, b.x, ny + 13);
+      g.fillText(`${b.spec.nation} · ${b.spec.kind}`, b.x, ny + 13);
     }
     // one painted instruction on the floor
     const hub = this.world.hub;
     g.font = `600 12px ${FONT.label}`;
     if ('letterSpacing' in g) { g.letterSpacing = '3px'; }
     g.fillStyle = 'rgba(38,42,29,0.35)';
-    g.fillText('DRIVE INTO A TANK TO TAKE IT', (hub.x + hub.w / 2) * TILE, (hub.y + 10) * TILE);
+    g.fillText('SHOOT A TANK TO TAKE IT', (hub.x + hub.w / 2) * TILE, (hub.y + 10) * TILE);
     g.restore();
-  }
-
-  drawRoomBanners(g, view, time) {
-    for (const r of this.world.rooms) {
-      const cx = (r.x + r.w / 2) * TILE;
-      const cy = (r.y + 0.9) * TILE;
-      if (cx < view.x0 - 300 || cx > view.x1 + 300 || cy < view.y0 - 200 || cy > view.y1 + 200) { continue; }
-      g.save();
-      g.textAlign = 'center';
-      g.textBaseline = 'middle';
-      g.font = `22px ${FONT.head}`;
-      if ('letterSpacing' in g) { g.letterSpacing = '4px'; }
-      g.fillStyle = 'rgba(38,42,29,0.32)';
-      g.fillText(r.name.toUpperCase(), cx, cy);
-      g.restore();
-    }
-  }
-
-  drawWalls(g, view, time) {
-    const w = this.world;
-    const x0 = Math.max(0, Math.floor(view.x0 / TILE) - 1);
-    const x1 = Math.min(w.W - 1, Math.floor(view.x1 / TILE) + 1);
-    const y0 = Math.max(0, Math.floor(view.y0 / TILE) - 1);
-    const y1 = Math.min(w.H - 1, Math.floor(view.y1 / TILE) + 2);
-
-    // a thin shadow on the floor below and right of each wall
-    g.fillStyle = 'rgba(38,42,29,0.10)';
-    for (let ty = y0; ty <= y1; ty++) {
-      for (let tx = x0; tx <= x1; tx++) {
-        if (!w.isWall(tx, ty)) { continue; }
-        const poly = w.shape(tx, ty);
-        if (poly) {
-          g.beginPath();
-          for (const [qx, qy] of poly) { g.lineTo(qx + 4, qy + 6); }
-          g.fill();
-          continue;
-        }
-        if (!w.isWall(tx, ty + 1)) { g.fillRect(tx * TILE, (ty + 1) * TILE, TILE, 6); }
-        if (!w.isWall(tx + 1, ty)) { g.fillRect((tx + 1) * TILE, ty * TILE, 4, TILE); }
-      }
-    }
-
-    // flat olive blocks; one ink line wherever a wall meets the floor
-    for (let ty = y0; ty <= y1; ty++) {
-      for (let tx = x0; tx <= x1; tx++) {
-        if (!w.isWall(tx, ty)) { continue; }
-        const px = tx * TILE, py = ty * TILE;
-        const mask = w.wallMask(tx, ty);
-        const poly = w.shape(tx, ty);
-        if (poly) { roundedWall(g, w, poly, tx, ty); continue; }
-        g.fillStyle = mask === 15 ? WALL_C.top : WALL_C.face;
-        g.fillRect(px, py, TILE + 0.5, TILE + 0.5);
-        if (mask === 15) { continue; }
-        g.fillStyle = WALL_C.edge;
-        if (!(mask & 1)) { g.fillRect(px, py, TILE, 2); }
-        if (!(mask & 4)) { g.fillRect(px, py + TILE - 2, TILE, 2); }
-        if (!(mask & 8)) { g.fillRect(px, py, 2, TILE); }
-        if (!(mask & 2)) { g.fillRect(px + TILE - 2, py, 2, TILE); }
-      }
-    }
   }
 
   drawEntities(g, state, time) {
@@ -255,8 +179,6 @@ export class Renderer {
   }
 }
 
-export { drawDecor };
-
 /** Small ink tag with the enemy's name in signal orange, plus damage pips once hurt. */
 function enemyTag(g, e) {
   const name = e.spec.name.toUpperCase();
@@ -271,36 +193,12 @@ function enemyTag(g, e) {
   g.textAlign = 'center'; g.textBaseline = 'middle';
   g.fillText(name, e.x, y);
   if (e.hp < e.maxHp) {
-    const pw = Math.min(10, (w - 4) / e.maxHp);
-    for (let i = 0; i < e.maxHp; i++) {
-      g.fillStyle = i < e.hp ? P.red : 'rgba(38,42,29,0.35)';
-      g.fillRect(e.x - (e.maxHp * pw) / 2 + i * pw + 1, y + 10, pw - 2, 4);
-    }
+    // a bar rather than pips: a Tiger II has sixteen
+    const bw = clamp(e.maxHp * 4, 26, 74);
+    g.fillStyle = 'rgba(38,42,29,0.75)';
+    g.fillRect(e.x - bw / 2 - 1, y + 9, bw + 2, 6);
+    g.fillStyle = P.red;
+    g.fillRect(e.x - bw / 2, y + 10, (bw * Math.max(0, e.hp)) / e.maxHp, 4);
   }
-  g.restore();
-}
-
-/** A wall tile with rounded corners: fill, then ink only the edges that face open ground. */
-function roundedWall(g, w, poly, tx, ty) {
-  const px = tx * TILE, py = ty * TILE;
-  g.fillStyle = WALL_C.face;
-  g.beginPath();
-  for (const [qx, qy] of poly) { g.lineTo(qx, qy); }
-  g.closePath();
-  g.fill();
-  g.save();
-  g.clip();
-  g.strokeStyle = WALL_C.edge;
-  g.lineWidth = 4;                       // half of it lands inside the clip: a 2px line
-  g.beginPath();
-  for (let i = 0; i < poly.length; i++) {
-    const [ax, ay] = poly[i], [bx, by] = poly[(i + 1) % poly.length];
-    // an edge lying on the tile's own side borders a wall only if that neighbour is solid
-    const n = ax === bx && ax === px ? [-1, 0] : ax === bx && ax === px + TILE ? [1, 0]
-      : ay === by && ay === py ? [0, -1] : ay === by && ay === py + TILE ? [0, 1] : null;
-    if (n && w.isWall(tx + n[0], ty + n[1])) { continue; }
-    g.moveTo(ax, ay); g.lineTo(bx, by);
-  }
-  g.stroke();
   g.restore();
 }
