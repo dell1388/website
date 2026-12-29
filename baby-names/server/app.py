@@ -18,7 +18,7 @@ checkout or the web root, never with a password or cookie in it. The visitors
 job reads it and shows it on the private /visitors/ pages.
 
 The Admin tab (ben's login only) shows the same log live, and keeps nicknames
-and mutes for IPs in /var/lib/baby-names/admin/ips.json (config: "admin_dir"),
+for devices and mutes for IPs in /var/lib/baby-names/admin/ips.json (config: "admin_dir"),
 readable by this service and root only and outside both git checkouts.
 """
 
@@ -46,6 +46,7 @@ from urllib.parse import parse_qs, urlparse
 CONFIG_PATH = os.environ.get('BABY_NAMES_CONFIG', '/etc/baby-names/config.json')
 API = '/baby-names/api'
 USERS = ('ben', 'sarah')
+DEVICE_DAYS = 400       # the longest a browser keeps a cookie; renewed on every visit
 ADMIN = 'ben'            # the only login that can open the Admin tab
 GENDERS = ('girl', 'boy')
 ALL_GENDERS = ('girl', 'boy', 'unisex')
@@ -65,7 +66,7 @@ def log(*a):
 # ------------------------------------------------------------- who is this IP
 
 def ip_key(ip):
-    """What a nickname or a mute sticks to. An IPv4 address is itself; for IPv6
+    """What a mute sticks to. An IPv4 address is itself; for IPv6
     it is the /64, since one phone keeps changing the rest of its address."""
     try:
         a = ipaddress.ip_address(str(ip or '').strip())
@@ -77,7 +78,9 @@ def ip_key(ip):
 
 
 class IpBook:
-    """Nicknames and mutes, by ip_key: {"ips": {"1.2.3.4": {"nick": .., "muted": time}}}."""
+    """Mutes by ip_key, nicknames by device: {"ips": {"1.2.3.4": {"muted": time}},
+    "devices": {"0a1b2c3d4e5f": {"nick": ..}}}. Nicknames went by IP at first; an
+    old one stays on its IP until it is removed."""
     MAX = 5000
 
     def __init__(self, folder):
@@ -108,27 +111,22 @@ class IpBook:
         os.replace(tmp, self.path)
         self.data = data
 
-    def get(self, key):
-        return self.data['ips'].get(key) or {}
+    def part(self, name):
+        return self.data.get(name) or {}
 
     def muted(self, ip):
-        return bool(self.get(ip_key(ip)).get('muted'))
+        return bool((self.part('ips').get(ip_key(ip)) or {}).get('muted'))
 
-    def change(self, key, nick=None, muted=None):
+    def change(self, part, key, **fields):
+        """Set (or, when empty, drop) fields of one record; returns it."""
         with self.lock:
-            ips = dict(self.data['ips'])
-            rec = dict(ips.get(key) or {})
-            if nick is not None:
-                rec['nick'] = nick
-            if muted is not None and muted != bool(rec.get('muted')):
-                rec['muted'] = int(time.time()) if muted else None
-            rec = {k: v for k, v in rec.items() if v}
-            ips.pop(key, None)
+            recs = dict(self.part(part))
+            rec = {k: v for k, v in dict(recs.pop(key, None) or {}, **fields).items() if v}
             if rec:
-                if len(ips) >= self.MAX:
-                    raise ApiError(400, 'That is too many IPs with a nickname or a mute.')
-                ips[key] = rec
-            self.save(dict(self.data, ips=ips))
+                if len(recs) >= self.MAX:
+                    raise ApiError(400, 'That is too many nicknames or mutes.')
+                recs[key] = rec
+            self.save(dict(self.data, **{part: recs}))
             return rec
 
     def flag(self, name):
@@ -156,6 +154,7 @@ class Recent:
     KEEP = {'votes': 20000, 'names': 5000}
     KEEP_OTHER = 5000
     MAX_PEOPLE = 5000
+    MAX_IPS = 5             # remembered per device
 
     def __init__(self):
         self.lock = threading.Lock()
@@ -170,17 +169,22 @@ class Recent:
             t, key = float(entry.get('t')), ip_key(entry.get('ip'))
         except (TypeError, ValueError):
             return
+        dev = entry.get('dev')
         with self.lock:
-            self.kinds[kind].append((t, key, line))
-            if not key:
+            self.kinds[kind].append((t, key, dev, line))
+            who = dev or key        # a person is a device, or an IP where no device is known
+            if not who:
                 return
-            p = self.people.get(key)
+            p = self.people.get(who)
             if p is None:
                 if len(self.people) >= self.MAX_PEOPLE:
                     del self.people[min(self.people, key=lambda k: self.people[k]['last'])]
-                p = self.people[key] = {'first': t, 'last': t, 'votes': 0, 'muted_votes': 0, 'names': 0, 'users': []}
+                p = self.people[who] = {'device': bool(dev), 'first': t, 'last': t, 'votes': 0, 'muted_votes': 0,
+                                        'names': 0, 'users': [], 'ips': []}
             p['first'], p['last'] = min(p['first'], t), max(p['last'], t)
             p['ip'], p['ua'] = entry.get('ip'), entry.get('ua') or p.get('ua')
+            if key and p['ips'][:1] != [key]:
+                p['ips'] = ([key] + [k for k in p['ips'] if k != key])[:self.MAX_IPS]
             if entry.get('user') and entry['user'] not in p['users']:
                 p['users'].append(entry['user'])
             info = entry.get('info') or {}
@@ -190,17 +194,17 @@ class Recent:
                 elif entry['act'] in ('suggest_name', 'add_name') and not info.get('already_there'):
                     p['names'] += 1
 
-    def find(self, kind=None, key=None, before=None, limit=200):
-        """Newest first; and whether there are more."""
+    def find(self, kind=None, who=None, before=None, limit=200):
+        """Newest first; and whether there are more. `who` is a device or an ip_key."""
         with self.lock:
             rows = [r for k in ([kind] if kind in self.kinds else self.kinds) for r in self.kinds[k]
-                    if (not key or r[1] == key) and (before is None or r[0] < before)]
+                    if (not who or who in (r[1], r[2])) and (before is None or r[0] < before)]
         rows.sort(key=lambda r: -r[0])
-        return [dict(json.loads(line), key=k) for _, k, line in rows[:limit]], len(rows) > limit
+        return [dict(json.loads(r[3]), key=r[1]) for r in rows[:limit]], len(rows) > limit
 
     def everyone(self):
         with self.lock:
-            return {k: dict(p, users=list(p['users'])) for k, p in self.people.items()}
+            return {k: dict(p, users=list(p['users']), ips=list(p['ips'])) for k, p in self.people.items()}
 
 
 class ActionLog:
@@ -862,7 +866,7 @@ ACTIONS = {
     ('POST', '/private/add'): 'add_name', ('POST', '/private/update'): 'edit_name',
     ('POST', '/private/delete'): 'delete_name', ('POST', '/private/sync'): 'sync',
     ('GET', '/admin/state'): 'load_admin', ('GET', '/admin/log'): 'load_admin',
-    ('POST', '/admin/ip'): 'admin_change',
+    ('POST', '/admin/ip'): 'admin_change', ('POST', '/admin/device'): 'admin_change',
 }
 
 
@@ -920,6 +924,9 @@ def make_handler(store, git, cfg, actions, book):
             pass
         return None
 
+    def device_mac(dev):
+        return hmac.new(secret, ('device|' + dev).encode(), hashlib.sha256).hexdigest()[:32]
+
     class Handler(BaseHTTPRequestHandler):
         server_version = 'baby-names'
         protocol_version = 'HTTP/1.1'
@@ -932,11 +939,22 @@ def make_handler(store, git, cfg, actions, book):
                 return self.headers.get('X-Real-IP') or self.client_address[0]
             return self.client_address[0]
 
-        def user(self):
+        def cookie(self, name):
             for part in (self.headers.get('Cookie') or '').split(';'):
                 k, _, v = part.strip().partition('=')
-                if k == 'bn_session':
-                    return verify(v)
+                if k == name:
+                    return v
+            return ''
+
+        def user(self):
+            return verify(self.cookie('bn_session'))
+
+        def known_device(self):
+            """The browser this is: a random id we gave it in a cookie, signed so
+            that nobody can pose as another device. Only the id is ever logged."""
+            dev, _, mac = self.cookie('bn_device').partition('.')
+            if re.fullmatch(r'[0-9a-f]{12}', dev) and hmac.compare_digest(mac.encode(), device_mac(dev).encode()):
+                return dev
             return None
 
         def note(self, **kv):
@@ -948,7 +966,7 @@ def make_handler(store, git, cfg, actions, book):
             path = path[len(API):] if path.startswith(API + '/') else path
             entry = {
                 't': round(started, 3), 'ip': str(self.ip())[:45],
-                'user': self.who, 'act': self.act or ACTIONS.get((method, path), 'other'),
+                'dev': self.device, 'user': self.who, 'act': self.act or ACTIONS.get((method, path), 'other'),
                 'info': self.info, 'method': method, 'path': path[:120],
                 'status': self.status, 'error': self.error,
                 'ms': round((time.time() - started) * 1000, 1),
@@ -1054,7 +1072,11 @@ def make_handler(store, git, cfg, actions, book):
                 self.note(name=out['name'], already_there=out['existed'] or None)
                 return self.send(200, out)
             if method == 'GET' and path == '/me':
-                return self.send(200, {'user': self.who})
+                # The page's first call, so it is where a new browser gets its id.
+                self.device = self.device or secrets.token_hex(6)
+                return self.send(200, {'user': self.who},
+                                 'bn_device=%s.%s; Path=/baby-names/; Max-Age=%d; HttpOnly; Secure; SameSite=Strict'
+                                 % (self.device, device_mac(self.device), DEVICE_DAYS * 86400))
             if method == 'POST' and path == '/login':
                 b = self.body()
                 if not LOGINS.hit(ip):
@@ -1158,42 +1180,55 @@ def make_handler(store, git, cfg, actions, book):
                 raise ApiError(403, 'That came from another site.')
             if method == 'GET' and path == '/admin/state':
                 where = places()
+                devices, ips = book.part('devices'), book.part('ips')
                 people = actions.recent.everyone()
-                for key in book.data['ips']:
-                    people.setdefault(key, {})
-                out = []
-                for key, p in people.items():
-                    rec = book.get(key)
-                    p.update(key=key, nick=rec.get('nick', ''), muted=rec.get('muted'),
-                             place=(where.get(p.get('ip')) or ['', ''])[0])
-                    out.append(p)
+                blank = lambda dev: {'device': dev, 'users': [], 'ips': []}
+                for dev in devices:
+                    people.setdefault(dev, blank(True))
+                seen = {k for p in people.values() for k in p['ips']}
+                for key in ips:             # a mute must stay on the page to be undone
+                    if key not in seen:
+                        people.setdefault(key, dict(blank(False), ips=[key]))
+                out = [dict(p, key=key, nick=(devices.get(key) or {}).get('nick', ''),
+                            place=(where.get(p.get('ip')) or ['', ''])[0]) for key, p in people.items()]
                 out.sort(key=lambda p: -(p.get('last') or 0))
-                return self.send(200, {'people': out, 'you': ip_key(self.ip()), 'since': actions.first})
+                return self.send(200, {'people': out, 'ips': ips, 'since': actions.first,
+                                       'you': ip_key(self.ip()), 'your_device': self.device})
             if method == 'GET' and path == '/admin/log':
                 q = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
                 try:
                     before = float(q['before']) if 'before' in q else None
                 except ValueError:
                     raise ApiError(400, 'bad time')
-                rows, more = actions.recent.find(q.get('kind'), q.get('ip'), before)
+                rows, more = actions.recent.find(q.get('kind'), q.get('who'), before)
                 return self.send(200, {'rows': rows, 'more': more})
+            if method == 'POST' and path == '/admin/device':
+                b = self.body()
+                dev, nick = b.get('device'), b.get('nick')
+                if not isinstance(dev, str) or not re.fullmatch(r'[0-9a-f]{12}', dev) or not isinstance(nick, str):
+                    raise ApiError(400, 'Send a device and a nickname.')
+                nick = re.sub(r'\s+', ' ', ''.join(c if c.isprintable() else ' ' for c in nick)).strip()[:40]
+                self.act = 'nickname'
+                self.note(target=dev, nick=nick)
+                book.change('devices', dev, nick=nick)
+                return self.send(200, {'nick': nick})
             if method == 'POST' and path == '/admin/ip':
                 b = self.body()
                 key = b.get('ip') if isinstance(b.get('ip'), str) else ''
                 if not key or ip_key(key.split('/')[0]) != key:
                     raise ApiError(400, 'That is not an IP address.')
                 nick, muted = b.get('nick'), b.get('muted')
-                if isinstance(nick, str) and muted is None:
-                    nick = re.sub(r'\s+', ' ', ''.join(c if c.isprintable() else ' ' for c in nick)).strip()[:40]
+                if nick == '' and muted is None:        # drop an old nickname, from when they went by IP
                     self.act = 'nickname'
-                    self.note(target=key, nick=nick)
+                    self.note(target=key, nick='')
+                    rec = book.change('ips', key, nick='')
                 elif isinstance(muted, bool) and nick is None:
                     self.act = 'mute' if muted else 'unmute'
                     self.note(target=key)
+                    rec = book.change('ips', key, muted=int(time.time()) if muted else None)
                 else:
-                    raise ApiError(400, 'Send a nickname or a mute.')
-                rec = book.change(key, nick, muted)
-                return self.send(200, {'key': key, 'nick': rec.get('nick', ''), 'muted': rec.get('muted')})
+                    raise ApiError(400, 'Nicknames go by device now. Please reload the page.')
+                return self.send(200, rec)
             raise ApiError(404, 'not found')
 
         def handle_method(self, method):
@@ -1201,6 +1236,7 @@ def make_handler(store, git, cfg, actions, book):
             self.act = self.status = self.error = None
             self.info = {}
             self.who = self.user()
+            self.device = self.known_device()
             try:
                 self.route(method)
             except ApiError as e:

@@ -121,7 +121,11 @@ by the server on every request; Sarah's doesn't open it). It shows the Name
 Nursery log live, and works without the /visitors/ password. A muted IP's votes
 are answered as usual and logged as muted, but change no score or count; votes
 from before the mute stay, and unmuting only affects later votes. IPv6 addresses
-go by their /64. All of it is in `/var/lib/baby-names/admin/ips.json` (service
+go by their /64. Nicknames go by device: a random id the server gives each
+browser in the `bn_device` cookie (signed, HttpOnly, 400 days, renewed on every
+visit), so another browser, a private window or cleared cookies is a new device.
+Nicknames set by IP before that stay on their IP until removed. The visits and
+requests pages know no devices and show who was seen on an IP. All of it is in `/var/lib/baby-names/admin/ips.json` (service
 and root only, in neither git repo); the /visitors/ pages show it within 2
 minutes. The visitors job writes `/var/lib/visitors/places.json` so that the tab
 can say where an IP is. Names added before the log started were filled in once

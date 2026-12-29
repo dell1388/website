@@ -229,7 +229,8 @@ ol.names, ul.names { list-style: none; display: grid; gap: 4px; }
 .names.people li { grid-template-columns: minmax(180px, 1fr) minmax(0, 2fr) auto; padding: 8px; }
 .names.people .nick { display: flex; gap: 6px; align-items: center; }
 .names.people .who { display: grid; min-width: 0; overflow-wrap: anywhere; }
-.names.people .who .tag { margin-left: 6px; }
+.names.people .who > span .tag { margin-left: 6px; }
+.names.people .ipline { margin-top: 4px; }
 .names.log li { grid-template-columns: 10.5em 1fr; align-items: baseline; }
 .names li.is-muted { background: rgba(168, 64, 47, 0.12); }
 .tag.mutedtag { background: var(--bad); color: #fff; }

@@ -970,7 +970,7 @@ const LOG_KINDS = { '': 'Everything', votes: 'Votes', names: 'Names', ranker: 'R
 const LIST_WORD = { girl: 'girls', boy: 'boys' };
 
 /** One line of the action log in words (visitors.py has the same for its pages). */
-function inWords(e) {
+function inWords(e, nameOf) {
   const i = e.info || {};
   const v = (k) => String(i[k] ?? '?');
   const lst = LIST_WORD[i.list || i.gender];
@@ -991,7 +991,7 @@ function inWords(e) {
     delete_name: () => `deleted ${v('name')}`,
     login: () => `${e.status >= 400 ? 'failed to log in' : 'logged in'} as ${v('username')}`,
     logout: () => 'logged out',
-    nickname: () => (i.nick ? `nicknamed ${v('target')} ${i.nick}` : `removed the nickname of ${v('target')}`),
+    nickname: () => (i.nick ? `nicknamed a device (#${v('target').slice(0, 4)}) ${i.nick}` : `removed the nickname of ${nameOf(v('target'))}`),
     mute: () => `muted ${v('target')}`,
     unmute: () => `unmuted ${v('target')}`,
     admin_change: () => 'tried to change a nickname or a mute',
@@ -1022,54 +1022,77 @@ async function viewAdmin() {
   const msg = h('p', { class: 'flash note', role: 'status' }, ' ');
   const say = (text, err) => { msg.textContent = text || ' '; msg.className = `flash ${err ? 'err' : 'note'}`; };
   const person = (key) => state.people.find((p) => p.key === key);
-  const nameOf = (key) => (person(key) || {}).nick || key || 'IP not recorded';
+  const ipRec = (ip) => state.ips[ip] || {};
+  /** "Dad", or "Chrome · Android #0a1b" for a device without a nickname, or a bare IP. */
+  const label = (key, dev, ua) => {
+    const p = person(key);
+    if (p && p.nick) { return p.nick; }
+    return dev ? `${device(ua || (p || {}).ua) || 'Device'} #${key.slice(0, 4)}` : key || 'IP not recorded';
+  };
+  const nameOf = (key) => label(key, (person(key) || {}).device);
 
   const people = h('ul', { class: 'names people' });
-  const find = h('input', { type: 'text', placeholder: 'Find an IP, nickname, place or device…', 'aria-label': 'Find a person', oninput: () => drawPeople() });
+  const find = h('input', { type: 'text', placeholder: 'Find a nickname, IP, place or device…', 'aria-label': 'Find a person', oninput: () => drawPeople() });
   const more = h('div', { class: 'row' });
   const logHead = h('div', { class: 'row spread' });
   const logList = h('ul', { class: 'names log' });
   const logMore = h('div', { class: 'row' });
 
-  const change = async (key, body, done) => {
+  const change = async (path, body, done) => {
     try {
-      const r = await api('/admin/ip', { ip: key, ...body });
-      Object.assign(person(key), { nick: r.nick, muted: r.muted });
-      say(done(r));
+      done(await api(path, body));
     } catch (e) { say(e.message, true); }
     drawPeople();
     loadLog();
   };
+  const seeLog = (key) => h('button', { type: 'button', class: 'btn ghost small', onclick: () => {
+    who = key; loadLog(); logHead.scrollIntoView({ behavior: 'smooth' });
+  } }, 'See log');
+
+  /** One IP: mutes go by IP, so the button sits beside the address it is about. */
+  const ipLine = (ip) => {
+    const rec = ipRec(ip);
+    return h('div', { class: 'row ipline' }, h('span', {}, ip),
+      rec.muted ? h('span', { class: 'tag mutedtag' }, 'MUTED') : null,
+      rec.nick ? h('span', { class: 'note' }, `old nickname: ${rec.nick}`) : null,
+      rec.nick ? h('button', { type: 'button', class: 'btn ghost small', 'aria-label': `Remove the old nickname ${rec.nick}`, onclick: () => {
+        change('/admin/ip', { ip, nick: '' }, (x) => { state.ips[ip] = x; say(`Removed the old nickname of ${ip}.`); });
+      } }, 'Remove') : null,
+      h('button', { type: 'button', class: `btn small${rec.muted ? ' on' : ''}`, onclick: () => {
+        if (!rec.muted && ip === state.you && !confirm('That is the connection you are on now. Mute it anyway?')) { return; }
+        change('/admin/ip', { ip, muted: !rec.muted }, (x) => {
+          state.ips[ip] = x;
+          say(x.muted ? `${ip} is muted. New votes from any device on it won't count.` : `${ip} is unmuted. New votes count again.`);
+        });
+      } }, rec.muted ? 'Unmute' : 'Mute'));
+  };
 
   const row = (p) => {
-    const nick = h('input', { type: 'text', maxlength: '40', value: p.nick || null, placeholder: 'Nickname', autocomplete: 'off', 'aria-label': `Nickname for ${p.key}` });
-    const saveNick = h('button', { type: 'submit', class: 'btn small' }, 'Save');
-    return h('li', { class: p.muted ? 'is-muted' : null },
-      h('form', { class: 'nick', onsubmit: (e) => {
+    const nick = h('input', { type: 'text', maxlength: '40', value: p.nick || null, placeholder: 'Nickname', autocomplete: 'off', 'aria-label': `Nickname for ${nameOf(p.key)}` });
+    return h('li', { class: p.ips.length && p.ips.every((ip) => ipRec(ip).muted) ? 'is-muted' : null },
+      p.device ? h('form', { class: 'nick', onsubmit: (e) => {
         e.preventDefault();
-        change(p.key, { nick: nick.value }, (r) => (r.nick ? `${p.key} is now ${r.nick}.` : `${p.key} has no nickname now.`));
-      } }, nick, saveNick),
+        change('/admin/device', { device: p.key, nick: nick.value }, (x) => {
+          p.nick = x.nick;
+          say(x.nick ? `That device is now ${x.nick}.` : 'That device has no nickname now.');
+        });
+      } }, nick, h('button', { type: 'submit', class: 'btn small' }, 'Save'))
+        : h('span', { class: 'note' }, 'No device known'),
       h('div', { class: 'who' },
-        h('span', {}, p.key, p.key === state.you ? h('span', { class: 'tag new' }, 'YOU') : null,
-          p.muted ? h('span', { class: 'tag mutedtag' }, 'MUTED') : null),
-        h('span', { class: 'note' }, [p.place, device(p.ua), (p.users || []).length ? `logged in as ${p.users.map(cap).join(', ')}` : ''].filter(Boolean).join(' · ')),
+        h('span', {}, [device(p.ua) || (p.device ? 'Device' : 'Unknown browser'), p.device ? `#${p.key.slice(0, 4)}` : ''].filter(Boolean).join(' '),
+          p.key === state.your_device ? h('span', { class: 'tag new' }, 'YOU') : null),
+        h('span', { class: 'note' }, [p.place, p.users.length ? `logged in as ${p.users.map(cap).join(', ')}` : ''].filter(Boolean).join(' · ')),
         h('span', { class: 'note' }, p.last
           ? [count(p.votes, 'vote'), p.muted_votes ? `${p.muted_votes} not counted` : '', p.names ? `${count(p.names, 'name')} added` : '', `last seen ${when(p.last)}`].filter(Boolean).join(' · ')
-          : 'nothing in the log')),
-      h('div', { class: 'row' },
-        h('button', { type: 'button', class: `btn small${p.muted ? ' on' : ''}`, onclick: () => {
-          if (!p.muted && p.key === state.you && !confirm('That is the connection you are on now. Mute it anyway?')) { return; }
-          change(p.key, { muted: !p.muted }, (r) => (r.muted ? `${nameOf(p.key)} is muted. New votes won't count.` : `${nameOf(p.key)} is unmuted. New votes count again.`));
-        } }, p.muted ? 'Unmute' : 'Mute'),
-        h('button', { type: 'button', class: 'btn ghost small', onclick: () => {
-          who = p.key; loadLog(); logHead.scrollIntoView({ behavior: 'smooth' });
-        } }, 'See log')));
+          : 'nothing in the log'),
+        p.ips.map(ipLine)),
+      h('div', { class: 'row' }, seeLog(p.key)));
   };
 
   function drawPeople() {
     const words = find.value.toLowerCase().split(/\s+/).filter(Boolean);
     const hits = state.people.filter((p) => {
-      const text = [p.key, p.ip, p.nick, p.place, device(p.ua), ...(p.users || []), p.muted ? 'muted' : ''].join(' ').toLowerCase();
+      const text = [p.key, p.nick, p.place, device(p.ua), ...p.users, ...p.ips.flatMap((ip) => [ip, ipRec(ip).nick, ipRec(ip).muted ? 'muted' : ''])].join(' ').toLowerCase();
       return words.every((w) => text.includes(w));
     });
     const shownPeople = all ? hits : hits.slice(0, SHOW_PEOPLE);
@@ -1084,7 +1107,7 @@ async function viewAdmin() {
     const mine = ++asked;    // a slow answer to an older question is dropped
     const q = new URLSearchParams();
     if (kind) { q.set('kind', kind); }
-    if (who) { q.set('ip', who); }
+    if (who) { q.set('who', who); }
     if (before) { q.set('before', before); }
     let r;
     try { r = await api(`/admin/log?${q}`); } catch (e) { say(e.message, true); return; }
@@ -1096,7 +1119,8 @@ async function viewAdmin() {
         who ? h('button', { type: 'button', class: 'btn ghost small', onclick: () => { who = null; loadLog(); } }, 'Everyone') : null));
     const rows = r.rows.map((e) => h('li', { class: (e.info || {}).muted ? 'is-muted' : null },
       h('span', { class: 'note' }, (e.info || {}).from === 'history' ? `about ${when(e.t)}` : when(e.t)),
-      h('span', { class: 'nm' }, h('b', {}, nameOf(e.key)), e.user ? ` (${cap(e.user)})` : '', ' ', inWords(e),
+      h('span', { class: 'nm' }, h('b', {}, label(e.dev || e.key, e.dev, e.ua)),
+        h('span', { class: 'note' }, e.dev && e.key ? ` ${e.key}` : '', !e.dev && ipRec(e.key).nick ? ` (old nickname: ${ipRec(e.key).nick})` : ''), e.user ? ` (${cap(e.user)})` : '', ' ', inWords(e, nameOf),
         (e.info || {}).from === 'history' ? h('span', { class: 'note' }, ' · before the log started, so no IP') : null,
         e.error ? h('span', { class: 'err' }, ` ${e.error}`) : null)));
     if (before) { logList.append(...rows); } else { logList.replaceChildren(...(rows.length ? rows : [h('p', { class: 'note' }, 'Nothing yet.')])); }
@@ -1109,7 +1133,7 @@ async function viewAdmin() {
       h('button', { type: 'button', class: 'btn small', onclick: async () => {
         try { state = await api('/admin/state'); drawPeople(); loadLog(); } catch (e) { say(e.message, true); }
       } }, 'Refresh')),
-    h('p', { class: 'note' }, 'Everyone on one IP shares its nickname and mute, and an IP can change. Muted votes are logged but change no score or count, and the voter isn\'t told. Votes from before a mute stay.'),
+    h('p', { class: 'note' }, 'Nicknames go by device, mutes by IP. A device is one browser: another browser, a private window or cleared cookies shows up as a new one. A mute covers every device on that IP; its votes are logged but change no score or count, and the voter isn\'t told. Votes from before a mute stay.'),
     msg, h('h3', {}, 'People, last seen first'), find, people, more, logHead, logList, logMore,
     h('p', { class: 'note', style: 'margin-top:10px' }, state.since ? `Log starts ${when(state.since)}. ` : '',
       h('a', { href: '/visitors/nursery.html' }, 'Full log and download'), ' (separate password)')));

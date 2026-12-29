@@ -92,9 +92,9 @@ print(f'   {r[0]} requests from {r[1]} IPs; {a[0]} Name Nursery actions from {a[
   # Counts only here too: nicknames and IPs must never reach the public deploy log.
   python3 -c "
 import json
-ips = json.load(open('/var/lib/baby-names/admin/ips.json'))['ips']
-n = lambda k: sum(1 for v in ips.values() if v.get(k))
-print('   admin:', n('nick'), 'nicknames,', n('muted'), 'mutes')
+d = json.load(open('/var/lib/baby-names/admin/ips.json'))
+n = lambda part, k: sum(1 for v in (d.get(part) or {}).values() if v.get(k))
+print('   admin:', n('devices', 'nick'), 'device nicknames,', n('ips', 'nick'), 'old IP nicknames,', n('ips', 'muted'), 'mutes')
 " 2>/dev/null || true
   echo "== visitors: done"
   exit 0
