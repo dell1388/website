@@ -1,6 +1,7 @@
 import { TILE } from '../world/world.js';
 import { clamp, angleDelta, TAU } from '../core/rng.js';
 import { hullBox } from '../render/models.js';
+import { FRONT } from '../content/tanks.js';
 
 const HULL_R = 15;
 
@@ -33,6 +34,8 @@ export class Tank {
     this.calm = 0;         // s since you were last hit (armor regenerates after a while)
     this.shield = 0;       // s of invulnerability after a respawn
     this.turnMul = 1;
+    this.armor = 0;        // share of a frontal hit the plate stops
+    this.blockT = 0;       // s left of the "front armor held" note
     this.damage = 1;
     this.muzzle = 34;
     this.spec = null;
@@ -48,6 +51,7 @@ export class Tank {
     this.r = spec.r;
     this.box = hullBox(id) || { f: spec.r, b: spec.r, hw: spec.r * 0.75 };
     this.turnMul = spec.turn ?? 1;
+    this.armor = spec.armor ?? 0;
     this.damage = spec.damage ?? 1;
     this.muzzle = spec.muzzle ?? 34;
     this.clipLeft = spec.clip ? spec.clip.size : 0;
@@ -238,12 +242,25 @@ export class Tank {
     return Math.hypot(eu, ev);
   }
 
+  /** What a shell does to this tank once the front plate has had its say. */
+  takes(b) {
+    const n = b.damage || 1;
+    if (!this.armor || b.arc) { return n; }
+    const off = Math.abs(angleDelta(this.angle, b.angle + Math.PI));     // 0: straight on the nose
+    if (off > FRONT) { return n; }
+    this.blockT = 0.8;
+    return n * (1 - this.armor);
+  }
+
   canFire() { return this.reload <= 0; }
 
   /** Seconds the current reload takes in total (clip gap or full reload). */
   get reloadSpan() {
     return this.spec && this.spec.clip && !this.clipRefill ? this.spec.clip.gap : this.reloadTime;
   }
+
+  /** Seconds left, to a tenth, rounded up so it never reads zero early: "4.3s". */
+  get reloadLeft() { return (Math.ceil(this.reload * 10 - 1e-6) / 10).toFixed(1) + 's'; }
 
   fire() {
     const clip = this.spec && this.spec.clip;

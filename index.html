@@ -20,36 +20,36 @@
        and a mix of old and new files will not start. Bump all of them together. -->
   <script type="importmap">
   { "imports": {
-    "/garrison/content/site.js": "/garrison/content/site.js?v=20",
-    "/garrison/content/tanks.js": "/garrison/content/tanks.js?v=20",
-    "/garrison/core/audio.js": "/garrison/core/audio.js?v=20",
-    "/garrison/core/camera.js": "/garrison/core/camera.js?v=20",
-    "/garrison/core/dom.js": "/garrison/core/dom.js?v=20",
-    "/garrison/core/input.js": "/garrison/core/input.js?v=20",
-    "/garrison/core/particles.js": "/garrison/core/particles.js?v=20",
-    "/garrison/core/rng.js": "/garrison/core/rng.js?v=20",
-    "/garrison/core/storage.js": "/garrison/core/storage.js?v=20",
-    "/garrison/entities/bullet.js": "/garrison/entities/bullet.js?v=20",
-    "/garrison/entities/enemy.js": "/garrison/entities/enemy.js?v=20",
-    "/garrison/entities/tank.js": "/garrison/entities/tank.js?v=20",
-    "/garrison/entities/target.js": "/garrison/entities/target.js?v=20",
-    "/garrison/modules/ambience.js": "/garrison/modules/ambience.js?v=20",
-    "/garrison/modules/hints.js": "/garrison/modules/hints.js?v=20",
-    "/garrison/modules/index.js": "/garrison/modules/index.js?v=20",
-    "/garrison/modules/registry.js": "/garrison/modules/registry.js?v=20",
-    "/garrison/modules/stats.js": "/garrison/modules/stats.js?v=20",
-    "/garrison/render/ground.js": "/garrison/render/ground.js?v=20",
-    "/garrison/render/models.js": "/garrison/render/models.js?v=20",
-    "/garrison/render/palette.js": "/garrison/render/palette.js?v=20",
-    "/garrison/render/renderer.js": "/garrison/render/renderer.js?v=20",
-    "/garrison/render/sprites.js": "/garrison/render/sprites.js?v=20",
-    "/garrison/ui/hud.js": "/garrison/ui/hud.js?v=20",
-    "/garrison/ui/minimap.js": "/garrison/ui/minimap.js?v=20",
-    "/garrison/ui/overlays.js": "/garrison/ui/overlays.js?v=20",
-    "/garrison/world/city.js": "/garrison/world/city.js?v=20",
-    "/garrison/world/geom.js": "/garrison/world/geom.js?v=20",
-    "/garrison/world/nav.js": "/garrison/world/nav.js?v=20",
-    "/garrison/world/world.js": "/garrison/world/world.js?v=20"
+    "/garrison/content/site.js": "/garrison/content/site.js?v=21",
+    "/garrison/content/tanks.js": "/garrison/content/tanks.js?v=21",
+    "/garrison/core/audio.js": "/garrison/core/audio.js?v=21",
+    "/garrison/core/camera.js": "/garrison/core/camera.js?v=21",
+    "/garrison/core/dom.js": "/garrison/core/dom.js?v=21",
+    "/garrison/core/input.js": "/garrison/core/input.js?v=21",
+    "/garrison/core/particles.js": "/garrison/core/particles.js?v=21",
+    "/garrison/core/rng.js": "/garrison/core/rng.js?v=21",
+    "/garrison/core/storage.js": "/garrison/core/storage.js?v=21",
+    "/garrison/entities/bullet.js": "/garrison/entities/bullet.js?v=21",
+    "/garrison/entities/enemy.js": "/garrison/entities/enemy.js?v=21",
+    "/garrison/entities/tank.js": "/garrison/entities/tank.js?v=21",
+    "/garrison/entities/target.js": "/garrison/entities/target.js?v=21",
+    "/garrison/modules/ambience.js": "/garrison/modules/ambience.js?v=21",
+    "/garrison/modules/hints.js": "/garrison/modules/hints.js?v=21",
+    "/garrison/modules/index.js": "/garrison/modules/index.js?v=21",
+    "/garrison/modules/registry.js": "/garrison/modules/registry.js?v=21",
+    "/garrison/modules/stats.js": "/garrison/modules/stats.js?v=21",
+    "/garrison/render/ground.js": "/garrison/render/ground.js?v=21",
+    "/garrison/render/models.js": "/garrison/render/models.js?v=21",
+    "/garrison/render/palette.js": "/garrison/render/palette.js?v=21",
+    "/garrison/render/renderer.js": "/garrison/render/renderer.js?v=21",
+    "/garrison/render/sprites.js": "/garrison/render/sprites.js?v=21",
+    "/garrison/ui/hud.js": "/garrison/ui/hud.js?v=21",
+    "/garrison/ui/minimap.js": "/garrison/ui/minimap.js?v=21",
+    "/garrison/ui/overlays.js": "/garrison/ui/overlays.js?v=21",
+    "/garrison/world/city.js": "/garrison/world/city.js?v=21",
+    "/garrison/world/geom.js": "/garrison/world/geom.js?v=21",
+    "/garrison/world/nav.js": "/garrison/world/nav.js?v=21",
+    "/garrison/world/world.js": "/garrison/world/world.js?v=21"
   } }
   </script>
   <link rel="icon" href="/favicon.ico" sizes="48x48" />
@@ -111,6 +111,7 @@
         <div class="keyhint">
           <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> drive
           <span class="dot">·</span><kbd>MOUSE</kbd>/<kbd>←</kbd><kbd>→</kbd> aim
+          <span class="dot">·</span><kbd>WHEEL</kbd> zoom
           <span class="dot">·</span><kbd>SPACE</kbd> fire
           <span class="dot">·</span><kbd>SHIFT</kbd> boost
         </div>
@@ -143,10 +144,12 @@
             <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>drive</span></li>
             <li><kbd>MOUSE</kbd><span>aim turret</span></li>
             <li><kbd>←</kbd><kbd>→</kbd><span>aim without a mouse</span></li>
+            <li><kbd>WHEEL</kbd><span>zoom in and out</span></li>
             <li><kbd>SPACE</kbd><span>fire</span></li>
             <li><kbd>SHIFT</kbd><span>boost</span></li>
             <li><kbd>M</kbd><span>mute</span></li>
             <li><span style="margin-left:0">In the Motor Pool, shoot a parked tank to take it</span></li>
+            <li><span style="margin-left:0">Front armor blunts shells, so hit heavies from the side</span></li>
             <li><kbd>ESC</kbd><span>this menu</span></li>
           </ul>
         </section>
@@ -264,6 +267,6 @@
     </div>
   </noscript>
 
-  <script type="module" src="garrison/main.js?v=20"></script>
+  <script type="module" src="garrison/main.js?v=21"></script>
 </body>
 </html>

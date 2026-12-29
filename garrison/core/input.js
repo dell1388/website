@@ -16,6 +16,7 @@ export class Input {
     this.touchEnded = false;      // the aiming finger is off the glass
     this.finger = false;          // aiming by touch: a tap fires once the gun has come round to it
     this.tapT = 0;                // s a tap still waits for the gun
+    this.wheel = 0;               // px scrolled since the game last looked
     this.enabled = true;
     this._bind();
   }
@@ -52,6 +53,13 @@ export class Input {
     });
     addEventListener('mouseup', () => { this.fireHeld = false; });
     this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    // Wheel and trackpad: zoom. Ctrl + wheel (a trackpad pinch) too, instead of the page.
+    this.canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const px = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1) * (e.ctrlKey ? 4 : 1);
+      this.wheel += Math.max(-240, Math.min(240, px));
+    }, { passive: false });
 
     // Touch: left half = virtual stick, right half = aim + fire.
     this.canvas.addEventListener('touchstart', (e) => this._touch(e), { passive: false });

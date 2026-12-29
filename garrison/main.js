@@ -19,7 +19,10 @@ import { HUD } from './ui/hud.js';
 import { Minimap } from './ui/minimap.js';
 import { Overlays } from './ui/overlays.js';
 import { clamp, angleDelta } from './core/rng.js';
+import { P, FONT } from './render/palette.js';
 import { requireCanvas, el, showFallback, warnStale } from './core/dom.js';
+
+const ZOOM = { min: 0.55, max: 2.2 };       // how far the wheel goes either way from the usual view
 
 class Game {
   constructor() {
@@ -74,9 +77,11 @@ class Game {
     this.registry = new Registry(this);
     this.registry.addAll(MODULES);
 
+    this.zoom = clamp(+load('garrison.zoom') || 1, ZOOM.min, ZOOM.max);
     this.camera.x = this.tank.x;
     this.camera.y = this.tank.y;
     this._resize();
+    this.camera.zoom = this.camera.targetZoom = this.baseZoom * this.zoom;
     addEventListener('resize', () => this._resize());
 
     const muteBtn = el('muteBtn');
@@ -176,8 +181,19 @@ class Game {
     showFallback(err);
   }
 
+  /** The mouse wheel: smoothly closer or farther, remembered for next time. */
+  _wheelZoom() {
+    const input = this.input;
+    if (!input.wheel) { return; }
+    this.zoom = clamp(this.zoom * Math.exp(-input.wheel * 0.0015), ZOOM.min, ZOOM.max);
+    if (Math.abs(this.zoom - 1) < 0.04) { this.zoom = 1; }
+    input.wheel = 0;
+    save('garrison.zoom', this.zoom.toFixed(3));
+  }
+
   _update(dt) {
     const input = this.input;
+    this._wheelZoom();
 
     const aim = input.aimMode === 'mouse'
       ? this.camera.screenToWorld(input.mouse.x, input.mouse.y)
@@ -199,6 +215,7 @@ class Game {
       if (tank.calm > 5 && tank.hp < tank.maxHp) { tank.hp = Math.min(tank.maxHp, tank.hp + (tank.maxHp * dt) / 18); }
     }
     if (this.hurtT > 0) { this.hurtT -= dt; }
+    if (tank.blockT > 0) { tank.blockT -= dt; }
 
     for (const e of this.enemies) {
       const shot = e.think(dt, { player: tank, world: this.world, enemies: this.enemies });
@@ -256,7 +273,7 @@ class Game {
     this.registry.update(dt);
 
     const spd = this.tank.speed01;
-    this.camera.targetZoom = this.baseZoom * (1 - spd * 0.06);
+    this.camera.targetZoom = this.baseZoom * this.zoom * (1 - spd * 0.06);
     const lead = this.tank.speed * 0.28;
     const look = this._lookAhead(dt);
     this.camera.follow(
@@ -411,17 +428,26 @@ class Game {
   }
 
   _hitEnemy(e, b) {
-    this.audio.hit();
+    const n = e.takes(b), held = n < (b.damage || 1);
+    if (held) { this.audio.thud(); this._sparks(b); } else { this.audio.hit(); }
     this.camera.kick(4);
-    this.particles.burst(b.x, b.y, 12, {
+    this.particles.burst(b.x, b.y, held ? 5 : 12, {
       color: ['#efe9d6', '#c8532d', '#4a4e47'], speed: 200, life: 0.45, size: 4, drag: 0.86,
     });
     this.registry.emit('enemy:hit', e);
-    if (e.hurt(b.damage || 1)) {
+    if (e.hurt(n)) {
       this._explode(e.x, e.y);
       this.hud.showToast(`${e.spec.name} destroyed`, 'it will be back in a while');
       this.registry.emit('enemy:destroyed', e);
     }
+  }
+
+  /** A shell the front plate took the sting out of: bright sparks flying back off it. */
+  _sparks(b) {
+    this.particles.burst(b.x, b.y, 12, {
+      color: ['#ffffff', '#fff3c4', '#ffd47a'], speed: 240, life: 0.28, size: 3,
+      vx: -Math.cos(b.angle) * 150, vy: -Math.sin(b.angle) * 150, drag: 0.84, shape: 'spark',
+    });
   }
 
   _hurtPlayer(b) {
@@ -430,13 +456,15 @@ class Game {
       color: ['#fff3c4', '#c8532d', '#5f6b3c'], speed: 200, life: 0.45, size: 4, drag: 0.86,
     });
     if (tank.shield > 0) { this.audio.thud(); return; }
-    tank.hp = Math.ceil(tank.hp) - (b.damage || 1);
+    const n = tank.takes(b);
+    if (n < (b.damage || 1)) { this._sparks(b); }
+    tank.hp -= n;
     tank.calm = 0;
     this.hurtT = 0.35;
     this.camera.kick(10);
     this.audio.hurt();
     this.registry.emit('player:hit', tank);
-    if (tank.hp <= 0) {
+    if (tank.hp < 0.01) {
       tank.hp = 0;
       tank.dead = true;
       tank.respawnT = 2.2;
@@ -530,6 +558,27 @@ class Game {
     }
   }
 
+  /**
+   * Seconds to the next shell, where you are looking: beside the crosshair, or under the
+   * tank when there is no mouse. The autocannon's gap is too short to read, so it has none.
+   */
+  _drawReload(g) {
+    const t = this.tank;
+    if (t.dead || t.reload <= 0 || t.reloadSpan < 1) { return; }
+    const m = this.input.mouse, c = this.camera, mouse = this.input.aimMode === 'mouse' && !this.input.finger;
+    const x = mouse ? m.x + 16 : (t.x - c.x) * c.zoom + c.viewW / 2 - 24;
+    const y = mouse ? m.y + 14 : (t.y - c.y) * c.zoom + c.viewH / 2 + 36 * c.zoom;
+    const full = 48, k = 1 - t.reload / t.reloadSpan;
+    g.save();
+    g.globalAlpha = 0.9;
+    g.fillStyle = P.ink; g.fillRect(x, y, full, 21);
+    g.fillStyle = P.red; g.fillRect(x, y + 18, full * k, 3);
+    g.fillStyle = P.cream; g.font = `600 13px ${FONT.body}`;
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(t.reloadLeft, x + full / 2, y + 10);
+    g.restore();
+  }
+
   _draw(dt) {
     const g = this.g;
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
@@ -541,7 +590,7 @@ class Game {
     this.camera.apply(g);
     const view = this.camera.view();
 
-    this.renderer.drawGround(g, view, this.baseZoom * this.dpr);
+    this.renderer.drawGround(g, view, this.baseZoom * this.zoom * this.dpr);
     this.renderer.drawGarage(g, view, this.tank);
     this.renderer.drawEntities(g, this, this.time);
     this.renderer.drawLighting(g, this);
@@ -554,6 +603,7 @@ class Game {
     }
 
     this.registry.drawUI(g);
+    this._drawReload(g);
     if (this.minimap) { this.minimap.draw(this, dt); }
   }
 }
@@ -563,7 +613,7 @@ class Game {
  * fonts arrive late they simply appear - nothing needs to wait for them,
  * and a font CDN that never answers can no longer hold the game hostage.
  */
-export const VERSION = '2026.12.29-1';
+export const VERSION = '2026.12.29-2';
 
 const boot = () => {
   try {

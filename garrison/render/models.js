@@ -5,7 +5,7 @@ import { TAU } from '../core/rng.js';
  * Top-down drawings of each vehicle, in the flat field-map style.
  *
  * Every outline is traced from a plan-view (top-down) scale drawing of the real
- * vehicle (the HSTV-L, a lone prototype, from its measurements and photographs) and
+ * vehicle (the HSTV-L, a lone prototype, from its measurements and pictures all round it) and
  * written here in METRES: +x is the front of the hull, +y its right
  * side, origin at the hull centre. One metre is drawn as S px, so the tanks keep
  * their real sizes relative to each other (an HSTV-L really is that much
@@ -151,6 +151,53 @@ function roundel(g, x, y, r) {
   }
 }
 
+/** Soviet red star, edged so it reads on green. */
+function redStar(g, x, y, r) { star(g, x, y, r * 1.28, '#f4f1e6'); star(g, x, y, r, '#c8322d'); }
+
+/** Swedish Air Force: three gold crowns, two over one, on blue ringed with yellow. "Up" is forward. */
+function sweden(g, x, y, r) {
+  g.save();
+  g.translate(x, y); g.rotate(Math.PI / 2); g.scale(r, r);
+  ellipse(g, 0, 0, 1, 1); g.fillStyle = '#f2c230'; g.fill();
+  ellipse(g, 0, 0, 0.84, 0.84); g.fillStyle = '#1f5a96'; g.fill();
+  g.fillStyle = '#f2c230';
+  for (const [cx, cy] of [[-0.36, -0.2], [0.36, -0.2], [0, 0.42]]) {
+    path(g, [[-0.2, 0.17], [-0.3, -0.17], [-0.13, -0.02], [0, -0.26], [0.13, -0.02], [0.3, -0.17], [0.2, 0.17]].map(([u, v]) => [cx + u, cy + v]));
+    g.fill();
+  }
+  g.restore();
+}
+
+/** Norwegian Air Force: the flag as an arrow, pointing forward, in a blue ring. */
+function norway(g, x, y, r) {
+  const at = (pts, c) => { path(g, pts.map(([u, v]) => [x + u * r, y + v * r])); g.fillStyle = c; g.fill(); };
+  ellipse(g, x, y, r, r); g.fillStyle = '#1c2f63'; g.fill();
+  ellipse(g, x, y, r * 0.75, r * 0.75); g.fillStyle = '#f4f1e6'; g.fill();
+  for (const k of [-1, 1]) { at([[-0.37, 0.64 * k], [-0.37, 0.22 * k], [0.34, 0.22 * k]], '#c8322d'); }
+  at([[-0.37, -0.12], [0.55, -0.12], [0.73, 0], [0.55, 0.12], [-0.37, 0.12]], '#1c2f63');
+}
+
+/** Union Jack, `w` across the turret by half that along it; its top edge faces forward. */
+function unionJack(g, x, y, w) {
+  g.save();
+  g.translate(x, y); g.rotate(Math.PI / 2); g.scale(w / 60, w / 60);      // 60 x 30, as the flag is drawn
+  g.beginPath(); g.rect(-30, -15, 60, 30); g.save(); g.clip();
+  g.fillStyle = '#24408e'; g.fillRect(-30, -15, 60, 30);
+  const bar = (x0, y0, x1, y1, lw, c) => { g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.lineWidth = lw; g.strokeStyle = c; g.stroke(); };
+  const W = '#f4f1e6', R = '#c8322d';
+  bar(-30, -15, 30, 15, 6, W); bar(-30, 15, 30, -15, 6, W);
+  // the red saltire is pinwheeled: each arm hugs one side of its white one
+  for (const [ex, ey] of [[-30, -15], [30, 15], [30, -15], [-30, 15]]) {
+    const n = Math.hypot(ex, ey), ox = ey / n, oy = -ex / n;
+    bar(ox, oy, ex + ox, ey + oy, 2, R);
+  }
+  bar(-30, 0, 30, 0, 10, W); bar(0, -15, 0, 15, 10, W);
+  bar(-30, 0, 30, 0, 6, R); bar(0, -15, 0, 15, 6, R);
+  g.restore();
+  g.beginPath(); g.rect(-30, -15, 60, 30); g.lineWidth = (0.9 / S) * (60 / w); g.strokeStyle = INK; g.stroke();
+  g.restore();
+}
+
 /** Turret group: rotate about (px, 0) by the turret's angle relative to the hull. */
 function turret(g, t, px, draw) {
   g.save();
@@ -191,42 +238,87 @@ const MODELS = {
         smooth(g, sym([[2.62 + rc, 0.18], [2.5 + rc, 0.42], [1.9, 0.46], [1.85, 0.2]])); fillStroke(g, top, 1.2);   // mantlet
         hatch(g, 0.35, -0.68, 0.36, base);
         hatch(g, 0.35, 0.56, 0.36, base);
-        seg(g, -0.6, -0.35, -0.6, 0.35);
+        redStar(g, -0.85, 0, 0.42);
       });
     },
   },
 
   /**
-   * HSTV-L. Hull 5.98 x 2.79 m, 8.53 m over the gun. Long sloped nose with the driver
-   * and gunner side by side behind it; a small faceted wedge of a turret, narrow at the
-   * front, with the gun in a slot down its middle; the commander's hunter-killer sight on
-   * the left, a machine gun on the right; 75 mm ARES autocannon with its collar half way.
+   * HSTV-L. Hull 5.98 x 2.79 m, 8.53 m over the gun. A flat wedge: the whole front half is
+   * one long glacis, square across the nose, with the driver and gunner lying side by side
+   * under twin hatches at its top. The turret is two swept cheeks with an open slot between
+   * them for the 75 mm ARES: breech housing, long box shroud with its row of lightening
+   * holes, clamp, thin tube. Behind the slot the commander's periscope sight, the gunner's
+   * sight box on the right roof and the big cupola with its ring of vision blocks on the left.
    */
   hstvl: {
     L: 5.98, W: 2.79,
     draw(g, t) {
-      const base = lit(t, '#56603f'), top = lit(t, '#626d49'), dark = lit(t, '#4a5336');
-      hull(g, t, sym([[2.99, 0.98], [2.72, 1.395], [-2.86, 1.395], [-2.99, 1.2]]), base, { tracks: { x0: -2.9, x1: 2.75, w: 0.34, half: 1.395 } });
-      path(g, sym([[2.9, 0.86], [1.25, 1.12], [-2.8, 1.12], [-2.9, 0.98]])); fillStroke(g, top, 1.1);
-      seg(g, 1.25, -1.12, 1.25, 1.12);                             // top of the nose
-      for (const y of [-0.46, 0.46]) {                              // driver and gunner
-        hatch(g, 1.62, y, 0.3, base); rect(g, 1.86, y - 0.16, 0.12, 0.32); g.fillStyle = DARK; g.fill();
+      // a small, busy machine: fine lines inside, so the shapes stay readable
+      const base = lit(t, '#4f5a3a'), deck = lit(t, '#5b6643'), roof = lit(t, '#6f7a54'), dark = lit(t, '#434c31'), pale = lit(t, '#7f8a63');
+      const glass = '#9cc0c4';
+      hull(g, t, sym([[2.99, 1.22], [2.86, 1.33], [0.7, 1.395], [-2.8, 1.395], [-2.99, 1.27]]), base,
+        { tracks: { x0: -2.95, x1: 2.95, w: 0.27, half: 1.395 } });
+      // glacis: a plain sheet from the square nose up to the turret ring; then the flat deck
+      path(g, sym([[2.93, 1.16], [0.75, 0.94], [-0.2, 1.13], [-2.92, 1.13]])); fillStroke(g, deck, 0.8);
+      for (const k of [-1, 1]) {                                    // chines falling away to the skirts
+        path(g, [[2.93, 1.16 * k], [0.75, 0.94 * k], [-0.2, 1.13 * k], [0.1, 1.3 * k], [2.8, 1.27 * k]]);
+        fillStroke(g, base, 0.6);
+        rect(g, 2.1, 0.88 * k - 0.09, 0.14, 0.18); fillStroke(g, pale, 0.6);   // headlight
       }
-      grille(g, -2.7, -0.95, 0.75, 0.75); grille(g, -2.7, 0.3, 0.75, 0.75);   // turbine deck
-      star(g, -2.3, 0, 0.24, 'rgba(239,233,214,0.8)');
-      turret(g, t, -0.35, (rc) => {
-        tube(g, 1.2 + rc, 5.55 + rc, 0.15, top);
-        tube(g, 1.2 + rc, 2.7 + rc, 0.24, top, 1);                // recoil sleeve
-        tube(g, 3.35 + rc, 3.62 + rc, 0.36, dark, 1.1);           // collar
-        tube(g, 5.55 + rc, 5.86 + rc, 0.24, top, 1.1);            // muzzle
-        path(g, sym([[1.72, 0.3], [0.95, 0.78], [-0.75, 1.06], [-1.5, 0.84], [-1.62, 0.5]])); fillStroke(g, top);
-        path(g, sym([[1.2, 0.28], [0.75, 0.52], [-0.7, 0.74], [-1.28, 0.58], [-1.28, 0]])); stroke(g, 1, LINE);   // roof
-        rect(g, -0.55 + rc * 0.4, -0.17, 2.2, 0.34); fillStroke(g, dark, 1);   // the gun's slot
-        rect(g, 0.02, -0.68, 0.46, 0.38); fillStroke(g, base, 1.1);            // hunter-killer sight
-        g.fillStyle = '#8fb3b8'; g.fillRect(0.38, -0.6, 0.08, 0.22);
-        hatch(g, -0.72, -0.44, 0.27, base);                          // commander
-        hatch(g, -0.62, 0.46, 0.22, base);
-        seg(g, -0.5, 0.5, 0.35, 0.5, 1.6, INK);                      // roof machine gun
+      seg(g, 2.74, -1.1, 2.74, 1.1, 0.7);                           // nose seam
+      seg(g, 2.6, -0.42, 2.15, -0.42, 0.9, INK); seg(g, 2.15, -0.56, 2.15, -0.28, 0.9, INK);   // tow bar
+      // crew hatches: a pair of half hexagons, each with its row of periscopes
+      for (const k of [-1, 1]) {
+        path(g, [[1.72, 0.2 * k], [1.72, 0.62 * k], [1.46, 0.86 * k], [0.7, 0.86 * k], [0.7, 0.08 * k], [1.6, 0.08 * k]]);
+        fillStroke(g, base, 0.8);
+        g.fillStyle = DARK;
+        for (const y of [0.26, 0.44, 0.62]) { g.fillRect(1.46, y * k - 0.07, 0.12, 0.14); }
+      }
+      // rear deck: turbine exhaust louvres on the left, hatch seams, star
+      for (const x of [-2.72, -2.12]) {
+        rect(g, x, -1.03, 0.5, 0.52); fillStroke(g, dark, 0.7);
+        g.fillStyle = INK;
+        for (let i = 0; i < 4; i++) { g.fillRect(x + 0.06, -0.96 + i * 0.12, 0.38, 0.05); }
+      }
+      seg(g, -1.95, 0.2, -2.92, 0.2, 0.6);
+      star(g, -2.36, 0.62, 0.4, 'rgba(239,233,214,0.9)');
+      turret(g, t, -0.45, (rc) => {
+        const half = [[1.16, 0.26], [0.5, 1.12], [-0.6, 1.1], [-1.16, 0.74], [-1.36, 0.5]];
+        path(g, sym(half)); fillStroke(g, dark, 1.3);              // turret floor, seen in the slot
+        for (const k of [-1, 1]) {                                  // the two cheeks
+          path(g, [...half.map(([x, y]) => [x, y * k]), [-1.36, 0], [-0.55, 0], [-0.55, 0.26 * k]]);
+          fillStroke(g, roof, 1);
+          path(g, [[1.16, 0.26 * k], [0.5, 1.12 * k], [-0.6, 1.1 * k], [-1.16, 0.74 * k], [-0.62, 0.84 * k], [0.28, 0.8 * k]]);
+          g.fillStyle = deck; g.fill(); stroke(g, 0.6, LINE);      // sloping outer faces
+          for (const x of [-0.16, 0.04, 0.24]) { ellipse(g, x, 0.97 * k, 0.065, 0.065); g.fillStyle = INK; g.fill(); }   // smoke launchers
+        }
+        // the gun, front to back
+        tube(g, 3.6 + rc, 5.75 + rc, 0.17, roof, 0.8);
+        tube(g, 5.72 + rc, 5.99 + rc, 0.28, dark, 0.8);             // muzzle ring
+        path(g, [[1.95 + rc, -0.23], [3.62 + rc, -0.14], [3.62 + rc, 0.14], [1.95 + rc, 0.23]]); fillStroke(g, roof, 0.9);   // shroud
+        g.fillStyle = INK;
+        for (let i = 0; i < 6; i++) { ellipse(g, 2.16 + i * 0.24 + rc, 0, 0.085 - i * 0.008, 0.085 - i * 0.008); g.fill(); }
+        rect(g, 3.55 + rc, -0.24, 0.16, 0.48); fillStroke(g, dark, 0.8);           // clamp
+        path(g, [[0.95 + rc, -0.2], [1.1 + rc, -0.29], [1.98 + rc, -0.25], [1.98 + rc, 0.25], [1.1 + rc, 0.29], [0.95 + rc, 0.2]]);
+        fillStroke(g, pale, 0.9);                                    // recoil housing
+        seg(g, 1.2 + rc, -0.1, 1.85 + rc, -0.1, 0.6); seg(g, 1.2 + rc, 0.1, 1.85 + rc, 0.1, 0.6);
+        rect(g, -0.45 + rc * 0.5, -0.16, 1.45, 0.32); fillStroke(g, base, 0.8);    // breech, down in the slot
+        for (const k of [-1, 1]) { rect(g, 0.66, k > 0 ? 0.2 : -0.42, 0.5, 0.22); fillStroke(g, pale, 0.8); }   // trunnion blocks
+        // roof
+        ellipse(g, -0.72, 0.08, 0.26, 0.26); fillStroke(g, dark, 0.8);             // commander's panoramic sight
+        rect(g, -0.88, -0.12, 0.34, 0.4); fillStroke(g, pale, 0.8);
+        g.fillStyle = glass; g.fillRect(-0.62, -0.07, 0.07, 0.3);
+        rect(g, -0.86, 0.38, 0.38, 0.36); fillStroke(g, pale, 0.8);                // gunner's sight
+        g.fillStyle = glass; g.fillRect(-0.56, 0.44, 0.07, 0.24);
+        ellipse(g, -0.52, -0.6, 0.44, 0.44); fillStroke(g, base, 0.9);             // commander's cupola
+        g.fillStyle = glass;
+        for (let i = 0; i < 8; i++) {
+          g.save(); g.translate(-0.52, -0.6); g.rotate((i * TAU) / 8 + TAU / 16); g.fillRect(0.31, -0.07, 0.07, 0.14); g.restore();
+        }
+        hatch(g, -0.52, -0.6, 0.24, roof);
+        seg(g, -0.4, -0.42, 0.42, -0.42, 1.4, INK);                 // its machine gun
+        ellipse(g, -1.16, 0.3, 0.07, 0.07); g.fillStyle = INK; g.fill();   // mast
       });
     },
   },
@@ -290,6 +382,7 @@ const MODELS = {
       hatch(g, -0.8, 0.56, 0.45, dark);                           // commander's cupola
       hatch(g, -0.8, 0.56, 0.2, base);
       hatch(g, -0.55, -0.75, 0.3, dark);                          // driver / radio operator
+      sweden(g, 0.95, -0.82, 0.52);
     },
   },
 
@@ -319,6 +412,7 @@ const MODELS = {
         hatch(g, -0.7, 0.75, 0.34, base);
         hatch(g, -0.7, -0.75, 0.3, base);
         seg(g, -1.9, -1.2, -1.9, 1.2);
+        norway(g, 0.45, 0, 0.58);
       });
     },
   },
@@ -353,7 +447,7 @@ const MODELS = {
         rect(g, 0.6, 0.3, 0.7, 0.6); fillStroke(g, base, 1);      // roof hatches
         rect(g, 0.6, -0.9, 0.7, 0.6); fillStroke(g, base, 1);
         rect(g, -1.4, -0.35, 0.7, 0.7); fillStroke(g, base, 1);   // stowage hatch
-        seg(g, 0.25, -1.23, 0.25, 1.23);                          // ammunition bustle joint
+        unionJack(g, 0, 0, 1.96);
       });
     },
   },

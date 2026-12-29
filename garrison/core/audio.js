@@ -104,7 +104,7 @@ export class Audio {
   fire(damage = 2) {
     if (!this.ctx) { return; }
     const c = this.ctx, t = c.currentTime;
-    const big = Math.min(1, damage / 12), len = 0.16 + Math.min(0.6, damage * 0.07), vol = damage <= 1 ? 0.45 : 0.9;
+    const big = Math.min(1, damage / 12), len = 0.16 + Math.min(0.6, damage * 0.07), vol = damage < 2 ? 0.45 : 0.9;
     const src = c.createBufferSource(); src.buffer = this._noiseBuffer(len + 0.1);
     const f = c.createBiquadFilter(); f.type = 'lowpass';
     f.frequency.setValueAtTime(3400 - big * 1500, t); f.frequency.exponentialRampToValueAtTime(120 - big * 50, t + len * 0.9);

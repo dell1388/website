@@ -3,7 +3,7 @@
 The front page is a small top-down tank game. It drops you straight into the
 motor pool - no splash screen. You drive with **WASD**, aim the turret with the
 mouse (or the arrow keys), and shoot the target in a room to open that room's
-page: three light shells, two from a big gun, one from the FV4005.
+page: three light shells, two from a big gun, one from anything bigger.
 
 ```
 index.html          the game shell + HUD markup
@@ -85,7 +85,10 @@ Soviet ones (IS-4, ISU-152 BL-10, Object 268);
 scale drawings and written in metres (8 px = 1 m). Your tanks
 park in `MOTOR_POOL` bays in the hub; shoot one to take it. Every tank is one
 role taken to an extreme, and `look` lets the Strv 103's camera lean toward the
-mouse. Each hull's
+mouse. Reloads are balanced against the FV4005's ten seconds.
+`armor` is the share of a hit the front plate stops (IS-7 0.6, HSTV-L none): it
+counts for shells striking within 45° of the nose (`FRONT`), for both sides, and
+never for howitzer shells, which land on the roof. Each hull's
 collision box is its real footprint (`hullBox()` in `render/models.js`).
 
 Enemy tanks live in `ENEMIES` in `content/site.js` (each names a `model`):
@@ -136,6 +139,7 @@ label near a target) and `stats` (accuracy and distance in the HUD).
 |---|---|
 | `W` `A` `S` `D` | drive |
 | mouse / `←` `→` / `Q` `E` | aim the turret |
+| mouse wheel | zoom in and out (remembered) |
 | `SPACE` or left click | fire |
 | `SHIFT` | boost |
 | `M` | mute |

@@ -92,6 +92,7 @@ export class Renderer {
       if ('letterSpacing' in g) { g.letterSpacing = '0px'; }
       g.fillStyle = 'rgba(38,42,29,0.5)';
       g.fillText(`${b.spec.nation} · ${b.spec.kind}`, b.x, ny + 13);
+      if (b.spec.armor) { g.fillText(`front armor ${Math.round(b.spec.armor * 100)}%`, b.x, ny + 25); }
     }
     // one painted instruction on the floor
     const hub = this.world.hub;
@@ -199,6 +200,13 @@ function enemyTag(g, e) {
     g.fillRect(e.x - bw / 2 - 1, y + 9, bw + 2, 6);
     g.fillStyle = P.red;
     g.fillRect(e.x - bw / 2, y + 10, (bw * Math.max(0, e.hp)) / e.maxHp, 4);
+  }
+  if (e.blockT > 0) {
+    // the shell met the front plate: go round the side
+    g.globalAlpha = Math.min(1, e.blockT * 3);
+    g.font = `600 9px ${FONT.label}`;
+    g.fillStyle = P.ink;
+    g.fillText(`FRONT ARMOR −${Math.round(e.armor * 100)}%`, e.x, y - 15);
   }
   g.restore();
 }

@@ -12,7 +12,9 @@ import { hull } from '../world/geom.js';
  */
 
 const CHUNK = 400;           // px of world per chunk
-const KEEP = 34;             // chunks held on to
+const KEEP = 34;             // chunks held on to (fewer when they are big, see draw)
+const BURST = 4;              // most chunks painted in one frame once the first view is up
+const SHARPEST = 3;          // most pixels per world px worth painting
 const BLEED = 1;             // px of overlap, so no seams show between chunks
 
 export class Ground {
@@ -28,24 +30,35 @@ export class Ground {
 
   /** Copy the visible part to the screen; `res` is screen pixels per world pixel. */
   draw(g, view, res) {
-    const k = Math.min(2, Math.max(1, Math.ceil(res * 4) / 4));
-    if (k !== this.k) { this.k = k; this.chunks.clear(); }
+    // Zooming changes the sharpness wanted. Chunks already painted stay in use, and the ones
+    // that are now too coarse (or needlessly fine) are repainted one a frame.
+    this.k = Math.min(SHARPEST, Math.max(1, Math.ceil(res * 4) / 4));
+    const stale = (c) => c.k < this.k * 0.85 || c.k > this.k * 1.8;
+    let worn = null;
     const x0 = Math.floor(view.x0 / CHUNK), x1 = Math.floor(view.x1 / CHUNK);
     const y0 = Math.floor(view.y0 / CHUNK), y1 = Math.floor(view.y1 / CHUNK);
     if (this.direct) { this.paint(g, view.x0 - 2, view.y0 - 2, view.x1 + 2, view.y1 + 2); return; }
     let made = 0;
+    const cap = this.chunks.size ? BURST : Infinity;
     for (let cy = y0; cy <= y1; cy++) {
       for (let cx = x0; cx <= x1; cx++) {
         if (!this._inMap(cx, cy)) { continue; }
         let c = this.chunks.get(cy * 1000 + cx);
+        if (!c && made >= cap) {
+          // bare ground for a frame or two beats a stutter
+          g.fillStyle = CITY.ground; g.fillRect(cx * CHUNK, cy * CHUNK, CHUNK + 1, CHUNK + 1);
+          continue;
+        }
         if (!c) { c = this._make(cx, cy); made++; }
         if (!c) { this.direct = true; this.draw(g, view, res); return; }
+        if (!worn && stale(c)) { worn = [cx, cy]; }
         this.chunks.delete(cy * 1000 + cx); this.chunks.set(cy * 1000 + cx, c);        // most recent last
         g.drawImage(c, cx * CHUNK - BLEED, cy * CHUNK - BLEED, CHUNK + BLEED * 2, CHUNK + BLEED * 2);
       }
     }
-    // with time to spare, get one chunk ready just out of sight
-    if (!made) {
+    // with time to spare, repaint one that needs it, or get one ready just out of sight
+    if (!made && worn) { this._make(worn[0], worn[1]); }
+    else if (!made) {
       ring: for (let cy = y0 - 1; cy <= y1 + 1; cy++) {
         for (let cx = x0 - 1; cx <= x1 + 1; cx++) {
           if (this._inMap(cx, cy) && !this.chunks.has(cy * 1000 + cx)) { this._make(cx, cy); break ring; }
@@ -54,7 +67,7 @@ export class Ground {
     }
     const need = (x1 - x0 + 3) * (y1 - y0 + 3);
     for (const key of this.chunks.keys()) {
-      if (this.chunks.size <= Math.max(KEEP, need)) { break; }
+      if (this.chunks.size <= Math.max(Math.min(KEEP, Math.floor(144 / (this.k * this.k))), need)) { break; }
       this.chunks.delete(key);
     }
   }
@@ -81,6 +94,7 @@ export class Ground {
       g.setTransform(s, 0, 0, s, (BLEED - cx * CHUNK) * s, (BLEED - cy * CHUNK) * s);
       this.paint(g, cx * CHUNK - BLEED, cy * CHUNK - BLEED, (cx + 1) * CHUNK + BLEED, (cy + 1) * CHUNK + BLEED);
       out.drawImage(this.scratch, 0, 0);
+      c.k = this.k;
       this.chunks.set(cy * 1000 + cx, c);
       return c;
     } catch (e) {

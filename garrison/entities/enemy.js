@@ -67,7 +67,7 @@ export class Enemy extends Tank {
     this.spotT = 0;
     this.hurtPing = false;
     this.reload = 1 + Math.random();
-    this.hitFlash = 0;
+    this.hitFlash = 0; this.blockT = 0;
     this.sweep = Math.random() * TAU;
   }
 
@@ -99,6 +99,7 @@ export class Enemy extends Tank {
       return null;
     }
     if (this.hitFlash > 0) { this.hitFlash -= dt; }
+    if (this.blockT > 0) { this.blockT -= dt; }
     this.stateT += dt;
     this.replanT -= dt;
 
@@ -362,7 +363,7 @@ export class Enemy extends Tank {
     this.alert = FORGET * 2;      // shooting it gives your position away
     this.hurtPing = true;
     this.calmT = 0;
-    if (this.hp <= 0) {
+    if (this.hp < 0.01) {               // part damage never adds up quite evenly
       this.dead = true;
       this.respawnT = RESPAWN;
       return true;
