@@ -9,7 +9,9 @@
  *   - add it to the minimap + objective list
  * then add a ROADS entry that reaches it (the walls open where a road meets them).
  *
- * Coordinates are in tiles (TILE = 40px of world space, 5 m); fractions are fine.
+ * Coordinates are in tiles (TILE = 40px of world space, 5 m) counted from the city's
+ * north-west corner; fractions are fine, and ground north of the city has a negative y.
+ * (The bottom of this file moves everything to its place on the whole map.)
  * Rooms must not overlap each other or the river.
  *
  * Layout: a ruined city on the west bank of a river. In the south is the REAR (Motor
@@ -17,35 +19,43 @@
  * railway is the FRONT: streets, squares and gutted blocks with the game rooms among
  * them. The OUTSKIRTS lie between the two, wide enough that neither can see into the other. Two bridges cross the river to Россия, with its own rooms and tanks.
  * The blocks between the streets fill themselves with ruins (world/city.js).
+ *
+ * Round the city lies open COUNTRY (world/wilds.js): the Fields to the north of it, and over
+ * the river the Steppe and the Forest, where the tank destroyers shoot from far off. No page
+ * links out there, so none is a long drive from the Motor Pool.
  */
 
-export const MAP = { width: 120, height: 81 };
+/** The whole map, and where the city (120 x 81) sits on it. */
+export const MAP = { width: 180, height: 120 };
+export const CITY = { x: 0, y: 39, w: 120, h: 81 };
 
 /**
  * Tile rows. Enemy crews live north of the railway. Chasing you, they come as far south as
  * CHASE_LINE; south of SAFE_LINE is the rear, and they don't fire at you there (unless you
  * hit one of them a moment ago).
  */
-export const FRONT_LINE = 41;
-export const CHASE_LINE = 49;
-export const SAFE_LINE = 56;
+export const FRONT_LINE = CITY.y + 41;
+export const CHASE_LINE = CITY.y + 49;
+export const SAFE_LINE = CITY.y + 56;
 
 /**
  * The river, as a line of tile points down its middle, `w` tiles wide. It is the Russian
  * border: German crews keep west of it, Soviet ones east. It must only ever run downhill
  * (y growing), because the border is looked up by row. Hulls can't cross it; shells can.
+ * `north` and `south` carry it on through the country, from its two ends in the city.
  */
-export const RIVER = { pts: [[80, -3], [79.6, 4], [81, 11], [81.6, 17], [80.4, 25], [81.6, 31], [86, 37], [95, 42.2], [106, 45.2], [123, 47]], w: 5.4 };
+const river = { pts: [[80, -3], [79.6, 4], [81, 11], [81.6, 17], [80.4, 25], [81.6, 31], [86, 37], [95, 42.2], [106, 45.2], [123, 47]], w: 5.4,
+  north: [[89, -43], [86.4, -32], [82, -21], [83.4, -11], [80, -3]], south: [[123, 47], [134, 48.2], [146, 50], [160, 50.6], [185, 53]] };
 
 /** The railway along the front line. Nothing stops you driving or shooting across it, anywhere. */
-export const RAILWAY = { pts: [[-2, 43.6], [14, 42.8], [30, 43.4], [46, 42.8], [62, 43.5], [76, 42.7], [87.2, 42.9]], w: 1.1 };
+const railway = { pts: [[-2, 43.6], [14, 42.8], [30, 43.4], [46, 42.8], [62, 43.5], [76, 42.7], [87.2, 42.9]], w: 1.1 };
 
 /**
  * Floor styles: 'wood' | 'stone' | 'grass' | 'dirt' | 'tile' | 'sand' | 'snow'.
  * `look` picks what stands in the room (world/city.js LOOKS): 'depot' | 'press' | 'church' | 'scrap' |
  * 'square' | 'station' | 'library' | 'hall' | 'fountain' | 'factory' | 'park'. Leave it out for a bare ruin.
  */
-export const ROOMS = [
+const rooms = [
   {
     id: 'hub',
     name: 'The Motor Pool',
@@ -173,7 +183,7 @@ export const ROOMS = [
  * With `to`, painted arrows in that room's colour run along it towards the room.
  * `gate`: runs from the rear through the outskirts to the front (it bends on the way, so nobody can shoot straight down it). `border`: crosses the river. `tram`: has tram rails.
  */
-export const ROADS = [
+const roads = [
   // --- the front
   { pts: [[45.5, 65], [45.5, 58.6], [42.6, 53.4], [47.8, 47.8], [45.5, 42.9], [44.6, 36.6], [45.8, 28.2], [44.2, 20], [44, 14.7]], w: 3.2, gate: true, tram: true },
   { pts: [[-1, 15], [9, 15.3], [18, 14.2], [30, 13], [36, 14.5], [44, 14.7], [54, 14.2], [62, 15.8], [70, 15.4], [75, 13]], w: 2.8 },
@@ -204,18 +214,40 @@ export const ROADS = [
   { pts: [[90, 24], [90.4, 31.4], [97, 36.4], [108, 37]], w: 2.2 },
 ];
 
+/** Dirt tracks through the country, as ROADS. Where one starts inside the city, whatever stood in its way is gone. */
+const tracks = [
+  { pts: [[30, 13], [27.4, 6], [28.6, -3], [24, -14.6], [19, -25], [23, -34], [21, -43]], w: 2.4 },
+  { pts: [[56, 14.6], [56.4, 6], [55, -4], [58, -15.4], [52, -26], [56, -35], [54, -43]], w: 2.4 },
+  { pts: [[-2, -13], [10, -15.6], [24, -14.6], [40, -18], [58, -15.4], [71, -18.6], [82.4, -17.6], [95, -19], [109, -15.6], [130, -20], [150, -15], [166, -19], [183, -17]], w: 2.5, border: true },
+  { pts: [[100, 26], [109, 26.6], [118, 25.4], [129, 28], [141, 25.4], [154, 30], [168, 26.4], [183, 29]], w: 2.5 },
+  { pts: [[106.3, 21], [106.4, 6], [108.4, -4], [109, -15.6], [104, -26], [108, -43]], w: 2.3 },
+  { pts: [[75.6, 51], [88, 52.6], [101, 53.4], [114, 54.2], [127, 55.6], [137.4, 54.6], [139.6, 48.9], [141, 42], [138, 34], [141, 25.4], [147, 13], [142, 2], [133, -8], [130, -20], [136, -30], [133, -43]], w: 2.4, border: true },
+  { pts: [[127, 55.6], [131, 64], [126, 72.4], [134, 78], [140, 84]], w: 2.2 },
+  { pts: [[137.4, 54.6], [150, 60], [164, 58], [183, 63]], w: 2.2 },
+  { pts: [[154, 30], [160, 39], [156, 45.4]], w: 2 },
+  { pts: [[150, -15], [160, -4], [158, 10], [154, 30]], w: 2.1 },
+];
+
+/** What the country round the city is like: the first box a point is in. [x, y, w, h] in tiles. */
+const country = [
+  { id: 'forest', name: 'The Forest', blurb: 'long shots: go from cover to cover', box: [120, -8, 62, 60] },
+  { id: 'steppe', name: 'The Steppe', blurb: 'snow, a few cabins and a lot of sky', box: [80, -43, 102, 44] },
+  { id: 'fields', name: 'The Fields', blurb: 'low walls hide your hull, not your turret', box: [-2, -43, 84, 45] },
+  { id: 'meadows', name: 'The Meadows', blurb: 'nobody shoots at you here, unless you just hit them', box: [120, 49, 62, 34] },
+];
+
 /** Open ground in the middle of the city: no ruins here, only craters and cover. [x, y, radius] in tiles. */
-export const SQUARES = [[45.6, 23.6, 4.6], [24, 20.6, 3.6], [64.6, 30.8, 3]];
+const squares = [[45.6, 23.6, 4.6], [24, 20.6, 3.6], [64.6, 30.8, 3]];
 
 /** Places you can find your way by: { kind: 'silos' | 'house' | 'tower', at, name }. */
-export const LANDMARKS = [
+const landmarks = [
   { kind: 'silos', at: [27.5, 31.4], name: 'GRAIN ELEVATOR' },
   { kind: 'house', at: [67.6, 21.2], name: 'THE CORNER HOUSE' },
   { kind: 'tower', at: [52.4, 19.4], name: 'WATER TOWER' },
 ];
 
 /** Fingerposts at the junctions: where they stand, and the rooms they point to. */
-export const SIGNPOSTS = [
+const signposts = [
   { at: [50, 39.9], to: ['nursery', 'spire', 'armory'] },
   { at: [47.9, 30.6], to: ['yard', 'russia', 'nursery'] },
   { at: [42, 16.9], to: ['armory', 'spire'] },
@@ -239,6 +271,12 @@ const SNIPER_POSTS = {
   south: [[92.4, 32.3, -2.44], [101.8, 37.6, -2.97], [106, 30.3, -2.79], [100, 28.5, -1.75], [91.8, 24.8, -2.62]],
 };
 
+/** The same in the country, where each is dug in: world/wilds.js throws up a bank of earth in front. */
+const COUNTRY_POSTS = {
+  fields: [[8, -30, 0.5], [33, -8, -0.6], [70, -30, 2.7], [68, -9, -2.9], [6, -8, -0.4]],
+  forest: [[124, 8, 0.2], [176, 10, 3], [150, 44, -1.5], [172, 40, -2.6], [150, -5, 1.6], [126, 38, -0.4], [160, 20, 2.6], [176, 26, 3.1], [128, 20, 0.1], [136, 44, -1.1], [168, -4, 2.3], [134, -4, 1.0], [162, 44, -2.0], [146, 18, 0.4]],
+};
+
 /**
  * AI tanks (tile coords), models from content/tanks.js ENEMY_TANKS: Germans on
  * the front, Soviets in Россия. Neither side crosses the river.
@@ -253,7 +291,7 @@ const SNIPER_POSTS = {
  *   hunter: drives `route` like a patrol, but chases you anywhere on the front.
  * Crews radio sightings to each other; see entities/enemy.js for the AI.
  */
-export const ENEMIES = [
+const enemies = [
   { id: 'north-street', model: 'panther', mode: 'patrol', route: [[18, 14], [30, 13], [44, 14.5], [62, 15.5], [73.5, 19], [72.5, 26], [56, 25.5], [45.5, 28], [35, 28.5], [18, 28]] },
   { id: 'south-street', model: 'leopard1', mode: 'patrol', route: [[74, 33], [66, 34], [56, 35.5], [44, 36], [27, 35], [18, 35.5], [18, 20], [29, 19], [44, 14.5], [59, 20]] },
   { id: 'centre', model: 'pz4', mode: 'patrol', route: [[45, 32], [35, 28.5], [33, 33], [44, 36], [57, 35.5], [59, 31], [56, 25.5]] },
@@ -265,6 +303,13 @@ export const ENEMIES = [
   { id: 'ru-gate', model: 'isu152', mode: 'sniper', posts: SNIPER_POSTS.north },
   { id: 'ru-rooms', model: 'obj268', mode: 'sniper', posts: SNIPER_POSTS.south },
   { id: 'hunter', model: 'leopard2', mode: 'hunter', route: [[44, 14.5], [30, 13], [26, 26], [35, 28.5], [45, 32], [57, 35.5], [73.5, 34], [73.5, 20], [62, 15.5]] },
+  // the country
+  { id: 'fields-patrol', model: 'panther', mode: 'patrol', route: [[27.5, -5], [24, -14.5], [40, -18], [57.5, -15], [55, -5], [57.5, -15], [40, -18], [20, -24], [24, -14.5]] },
+  { id: 'fields-farm', model: 'tiger1', mode: 'guard', at: [41, -27], facing: Math.PI / 2 },
+  { id: 'fields-ambush', model: 'jagdpanther', mode: 'sniper', posts: COUNTRY_POSTS.fields, ai: { sight: 1400 } },
+  { id: 'steppe-patrol', model: 'is4', mode: 'patrol', route: [[95, -19], [109, -15.6], [130, -20], [150, -15], [130, -20], [109, -15.6]] },
+  { id: 'forest-isu', model: 'isu152', mode: 'sniper', posts: COUNTRY_POSTS.forest.slice(0, 7), ai: { sight: 1700 } },
+  { id: 'forest-268', model: 'obj268', mode: 'sniper', posts: COUNTRY_POSTS.forest.slice(7), ai: { sight: 1700 } },
 ];
 
 /**
@@ -272,7 +317,7 @@ export const ENEMIES = [
  * wall either side of the gate road. Shoot a parked tank to take it; the
  * one you leave goes back to its own bay. `angle` is the way it faces (PI/2 = south).
  */
-export const MOTOR_POOL = [
+const motorPool = [
   { model: 'is7', x: 35, y: 63.2, angle: Math.PI / 2 },
   { model: 'hstvl', x: 38.8, y: 63.2, angle: Math.PI / 2 },
   { model: 'amx50', x: 42.6, y: 63.2, angle: Math.PI / 2 },
@@ -282,7 +327,7 @@ export const MOTOR_POOL = [
 ];
 
 /** Where the tank starts (tile coords, inside the hub). */
-export const SPAWN = { x: 45.5, y: 67, angle: -Math.PI / 2 };
+const spawn = { x: 45.5, y: 67, angle: -Math.PI / 2 };
 
 export const SITE = {
   title: 'GARRISON',
@@ -292,3 +337,23 @@ export const SITE = {
     href: 'https://commons.wikimedia.org/wiki/File:CV90120.jpg',
   },
 };
+
+/* ------------------------------------------------ from the city's corner to the whole map */
+const put = (o) => ({ ...o, x: o.x + CITY.x, y: o.y + CITY.y });
+const move = ([x, y, ...more]) => [x + CITY.x, y + CITY.y, ...more];
+const line = (o) => ({ ...o, pts: o.pts.map(move) });
+
+export const ROOMS = rooms.map(put);
+export const ROADS = roads.map(line);
+export const TRACKS = tracks.map(line);
+export const RIVER = { ...line(river), north: river.north.map(move), south: river.south.map(move) };
+export const RAILWAY = line(railway);
+export const COUNTRY = country.map((c) => ({ ...c, box: move(c.box) }));
+export const SQUARES = squares.map(move);
+export const LANDMARKS = landmarks.map((m) => ({ ...m, at: move(m.at) }));
+export const SIGNPOSTS = signposts.map((m) => ({ ...m, at: move(m.at) }));
+export const ENEMIES = enemies.map((e) => ({
+  ...e, ...(e.at && { at: move(e.at) }), ...(e.route && { route: e.route.map(move) }), ...(e.posts && { posts: e.posts.map(move) }),
+}));
+export const MOTOR_POOL = motorPool.map(put);
+export const SPAWN = put(spawn);

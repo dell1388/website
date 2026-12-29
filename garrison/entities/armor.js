@@ -12,11 +12,19 @@
  *      a HESH shell doesn't care, plate counts as its bare thickness;
  *   3. the gun's penetration varies by SPREAD either way, as in World of Tanks. More than
  *      the plate: full damage. Less: none.
+ *
+ * Half cover (sandbags, low walls, logs) hides the hull of whoever is behind it: a shell that
+ * came over some can only hit the turret, or the casemate of a tank destroyer, and otherwise
+ * flies on over. The Strv 103 has neither and sits low, so half of those shells clear it and
+ * the rest find the hull. Cover a gun is itself leaning on doesn't count: it shoots over that
+ * as if it weren't there.
  */
 
 export const RICOCHET = (70 * Math.PI) / 180;
 export const SPREAD = 0.25;
 export const PAD = 3;                 // px: a shell is not a point
+
+const LEAN = 90;                      // px from the muzzle: cover this close is what the gun leans on
 
 const FACES = ['front', 'side', 'rear'];
 
@@ -68,25 +76,39 @@ export function plate(spec, part, face, off = 0) {
 
 const placeName = (tk, part) => (part === 'turret' && tk.spec.fixedTurret ? 'casemate' : part);
 
+/** Did shell `b` come over half cover that hides the hull of `tk`? (b.cover: the last it crossed; x0, y0: the muzzle) */
+export function hullHidden(tk, b) {
+  if (!b.cover) { return false; }
+  const own = Math.hypot(b.cover.x - b.x0, b.cover.y - b.y0);
+  return own > LEAN || Math.hypot(b.cover.x - tk.x, b.cover.y - tk.y) < own;
+}
+
 /**
  * What becomes of shell `b` ({x, y, angle, pen, damage}) on tank `tk`.
- * `result`: 'through' (full damage), 'stopped' or 'ricochet'. Null if the path misses both boxes.
+ * `result`: 'through' (full damage), 'stopped', 'ricochet', or 'over': it passed above a hull that
+ * half cover hides. Null if the path misses both boxes.
  */
 export function strike(tk, b, rnd = Math.random) {
-  const met = boxes(tk).map((q) => entry(q, b.x, b.y, b.angle, PAD)).filter(Boolean);
+  let met = boxes(tk).map((q) => entry(q, b.x, b.y, b.angle, PAD)).filter(Boolean);
   if (!met.length) { return null; }
+  const hidden = hullHidden(tk, b);
+  if (hidden) {
+    met = tk.turretBox ? met.filter((m) => m.part === 'turret') : rnd() < 0.5 ? met : [];
+    if (!met.length) { return { result: 'over', damage: 0 }; }
+  }
   const hit = met[met.length > 1 && rnd() < 0.5 ? 1 : 0];
   const p = plate(tk.spec, hit.part, hit.face, hit.off), { mm, slant, lean } = p;
   const worth = b.hesh ? mm : p.worth, where = placeName(tk, hit.part);
   // a shell off a plate that leans back more than it is turned goes up and over the tank
-  if (slant > RICOCHET) { return { ...hit, where, mm, slant, worth, result: 'ricochet', over: lean > hit.off, damage: 0 }; }
+  if (slant > RICOCHET) { return { ...hit, where, mm, slant, worth, hidden, result: 'ricochet', over: lean > hit.off, damage: 0 }; }
   const roll = (b.pen || 0) * (1 - SPREAD + rnd() * SPREAD * 2);
   const through = roll >= worth;
-  return { ...hit, where, mm, slant, worth, roll, result: through ? 'through' : 'stopped', damage: through ? b.damage || 1 : 0 };
+  return { ...hit, where, mm, slant, worth, hidden, roll, result: through ? 'through' : 'stopped', damage: through ? b.damage || 1 : 0 };
 }
 
 /** What to tell the player about a shell that did nothing. */
 export function verdict(h) {
+  if (h.result === 'over') { return 'OVER THE HULL'; }
   if (h.result === 'ricochet') { return 'RICOCHET'; }
   if (h.result === 'stopped') { return `BLOCKED · ${h.where.toUpperCase()} ${h.face.toUpperCase()} ${Math.round(h.mm)} MM`; }
   return '';
@@ -94,8 +116,8 @@ export function verdict(h) {
 
 /** One hit as a line of the hit log: what became of it, and why. */
 export function logLine(h, name, dead) {
-  const mm = Math.round, spot = `${h.where} ${h.face}`;
-  const lost = h.damage >= 0.05 ? ` −${+h.damage.toFixed(1)}` : '';
+  const mm = Math.round, spot = `${h.hidden ? 'over cover, ' : ''}${h.where} ${h.face}`;
+  const lost = h.damage >= 1 ? ` −${Math.round(h.damage)}` : '';
   const outcome = dead ? 'destroyed' : h.result === 'ricochet' ? 'ricochet' : h.result === 'stopped' ? 'blocked' : `through${lost}`;
   let why;
   if (h.result === 'ricochet') { why = `${spot}, ${mm(h.mm)} mm at ${mm((h.slant * 180) / Math.PI)}°`; }

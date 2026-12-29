@@ -10,7 +10,7 @@ const RADIO = 820;          // px a spotting report reaches other crews
 const FORGET = 3;           // s it keeps tracking after losing sight
 const RESPAWN = 30;         // s before a destroyed enemy comes back
 const REPLAN = 0.7;         // s between path refreshes
-const PATCH = 4;            // s per armor point patched up once things are quiet
+const PATCH = 4;            // s between repairs, an eighth of its health each, once things are quiet
 const POST_SHOTS = 2;       // a tank destroyer's shots from one position before it moves
 const POST_MIN = 420;       // px: closer than this is no place to snipe from
 
@@ -30,6 +30,10 @@ const POST_MIN = 420;       // px: closer than this is no place to snipe from
  * south of the chase line or fires into the rear, unless you have just hit somebody. Nor do
  * crews cross the river: Germans keep west of it, Soviets east.
  * A gun with no turret (spec.fixedTurret) is aimed by turning the hull.
+ *
+ * A crew sees you when it can see any part of your tank, a corner round a wall included, and
+ * shoots at that part. No crew shoots perfectly straight: every shot goes off by a random
+ * angle, small most of the time (spec.ai.spread).
  */
 export class Enemy extends Tank {
   constructor(world, def) {
@@ -43,7 +47,7 @@ export class Enemy extends Tank {
     this.home = this.posts[0] || { ...this.route[0], angle: def.facing ?? 0 };
     const id = ENEMY_TANKS[def.model] ? def.model : 'panther';
     this.applySpec(id, ENEMY_TANKS[id]);
-    this.ai = { sight: SIGHT, range: 300, retreat: 0.34, spread: 0.06, strafe: false, ...(this.spec.ai || {}) };
+    this.ai = { sight: SIGHT, range: 300, retreat: 0.34, spread: 0.04, strafe: false, ...(this.spec.ai || {}), ...(def.ai || {}) };
     this.east = ENEMY_TANKS[id].nation === 'USSR';     // which side of the border it keeps to
     this.leash = def.leash ?? (this.mode === 'guard' ? 280 : this.mode === 'hunter' ? Infinity : 900);
     this.shellSpeed = this.spec.shell || 540;   // slower than yours, so they can be dodged
@@ -57,7 +61,7 @@ export class Enemy extends Tank {
     this.angle = this.home.angle; this.turret = this.home.angle;
     this.speed = 0;
     this.hp = this.maxHp;
-    this.dead = false; this.respawnT = 0;
+    this.dead = false; this.respawnT = 0; this.blockT = 0;
     this.wp = this.route.length > 1 ? 1 : 0;
     this.state = 'route';
     this.stateT = 0;           // time in the current state
@@ -116,7 +120,7 @@ export class Enemy extends Tank {
     const dx = player.x - this.x, dy = player.y - this.y;
     const dist = Math.hypot(dx, dy) || 1;
     const safe = player.dead || (player.y > world.safeY && !(player.exposedT > 0));   // shoot from the rear and it's fair game
-    const sees = !safe && dist < this.ai.sight && clearLine(world, this.x, this.y, player.x, player.y);
+    const mark = !safe && dist < this.ai.sight + 40 ? this._spot(world, player) : null, sees = !!mark;
     if (sees || (this.hurtPing && !safe)) {
       this.lkp = { x: player.x, y: player.y, vx: player.vx || 0, vy: player.vy || 0 };
       this.alert = FORGET;
@@ -164,7 +168,23 @@ export class Enemy extends Tank {
     this._applyDrive(dt, this._drive(dt, world, player, dist));
 
     // --- aim and fire
-    return this._gun(dt, world, player, dist, sees, safe, allies);
+    return this._gun(dt, world, player, dist, mark, safe, allies);
+  }
+
+  /**
+   * The part of you it can see, best first: turret, middle, sides, corners. Prefers one the
+   * gun can reach too (`clear`). Null if you are hidden altogether.
+   */
+  _spot(world, player) {
+    let seen = null;
+    for (const [x, y] of player.marks()) {
+      const d = Math.hypot(x - this.x, y - this.y) || 1;
+      if (d > this.ai.sight || !clearLine(world, this.x, this.y, x, y)) { continue; }
+      const m = Math.min(this.muzzle, d * 0.8) / d;
+      if (clearLine(world, this.x + (x - this.x) * m, this.y + (y - this.y) * m, x, y)) { return { x, y, clear: true }; }
+      seen ||= { x, y, clear: false };
+    }
+    return seen;
   }
 
   /**
@@ -256,7 +276,7 @@ export class Enemy extends Tank {
       case 'shift': return { ...this.home, mode: 'go', speed: 1 };
       case 'engage': {
         if (this.mode === 'sniper') { return { mode: 'hold' }; }
-        const r = this.ai.range;
+        const r = this.blockT > 0.8 ? 130 : this.ai.range;         // it sees you but the gun can't reach: come round
         const face = Math.atan2(player.y - this.y, player.x - this.x);
         if (!this._mySide(this) || (this.mode === 'guard' && this._leashed(this))) { return { ...this.home, mode: 'go', speed: 0.7 }; }
         if (dist > r + 60 && this._mySide(player) && !(this.mode === 'guard' && this._leashed(player))) {
@@ -358,13 +378,15 @@ export class Enemy extends Tank {
   }
 
   /** Where to point the gun, and whether to shoot. */
-  _gun(dt, world, player, dist, sees, safe, allies) {
+  _gun(dt, world, player, dist, mark, safe, allies) {
+    const sees = !!mark;
+    this.blockT = sees && !mark.clear ? (this.blockT || 0) + dt : Math.max(0, (this.blockT || 0) - dt);
     let aim;
     if (sees) {
       // lead the shot: where you'll be when the shell gets there
-      let t = dist / this.shellSpeed, ax = player.x, ay = player.y;
+      let t = dist / this.shellSpeed, ax = mark.x, ay = mark.y;
       for (let i = 0; i < 2; i++) {
-        ax = player.x + (player.vx || 0) * t * 0.8; ay = player.y + (player.vy || 0) * t * 0.8;
+        ax = mark.x + (player.vx || 0) * t * 0.8; ay = mark.y + (player.vy || 0) * t * 0.8;
         t = Math.hypot(ax - this.x, ay - this.y) / this.shellSpeed;
       }
       aim = Math.atan2(ay - this.y, ax - this.x);
@@ -397,7 +419,7 @@ export class Enemy extends Tank {
 
     if (!sees || this.spotT < 0.6 || this.reload > 0 || Math.abs(td) > 0.07) { return null; }
     const mx = this.x + Math.cos(this.turret) * this.muzzle, my = this.y + Math.sin(this.turret) * this.muzzle;
-    if (!clearLine(world, mx, my, player.x, player.y)) { return null; }
+    if (!clearLine(world, mx, my, mark.x, mark.y)) { return null; }
     // never through a friend
     for (const a of allies) {
       if (a === this || a.dead) { continue; }
@@ -407,7 +429,7 @@ export class Enemy extends Tank {
     this.reload = this.reloadTime + Math.random() * 0.6;
     this.postShots++;
     this.recoil = 1;
-    const a = this.turret + (Math.random() - 0.5) * this.ai.spread;
+    const a = this.turret + clamp(gauss(), -2.4, 2.4) * this.ai.spread;
     return { x: mx, y: my, angle: a, speed: this.shellSpeed, damage: this.damage, pen: this.pen };
   }
 
@@ -418,7 +440,7 @@ export class Enemy extends Tank {
     this.hurtPing = true;
     this.stung = this.mode === 'sniper';
     this.calmT = 0;
-    if (this.hp < 0.01) {               // part damage never adds up quite evenly
+    if (this.hp < 1) {
       this.dead = true;
       this.respawnT = RESPAWN;
       return true;
@@ -427,6 +449,9 @@ export class Enemy extends Tank {
     return false;
   }
 }
+
+/** A random number spread like a bell round zero: two in three within 1. */
+const gauss = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(TAU * Math.random());
 
 const dx = (a, b) => a.x - b.x;
 const dy = (a, b) => a.y - b.y;

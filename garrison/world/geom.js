@@ -17,6 +17,11 @@ export function smoothLine(pts, step = 40) {
   }
   const last = pts[pts.length - 1];
   out.push({ x: last[0], y: last[1] });
+  return measure(out);
+}
+
+/** Give a line's points their heading (a) and distance along it (s). */
+function measure(out) {
   let s = 0;
   out.forEach((p, i) => {
     const a = out[Math.max(0, i - 1)], b = out[Math.min(out.length - 1, i + 1)];
@@ -25,7 +30,15 @@ export function smoothLine(pts, step = 40) {
     p.s = s;
   });
   out.total = s;
+  out.box = bbox(out.map((p) => [p.x, p.y]));
   return out;
+}
+
+/** Smoothed lines laid end to end as one. */
+export function joinLines(...lines) {
+  const out = [];
+  for (const l of lines) { for (const p of l) { const q = out[out.length - 1]; if (!q || Math.hypot(q.x - p.x, q.y - p.y) > 1) { out.push({ x: p.x, y: p.y }); } } }
+  return measure(out);
 }
 
 /** Point at distance `s` along a smoothed line. */
@@ -36,10 +49,21 @@ export function pointAt(line, s) {
   return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, a: Math.atan2(b.y - a.y, b.x - a.x) };
 }
 
+/** At least how far a point is from a line: cheap, and often all you need to know. */
+export function lineBeyond(line, x, y) {
+  const b = line.box, dx = Math.max(b.x0 - x, 0, x - b.x1), dy = Math.max(b.y0 - y, 0, y - b.y1);
+  return Math.hypot(dx, dy);
+}
+
 /** Nearest point on a line: { d, s, a }. */
 export function nearLine(line, x, y) {
   let d2 = Infinity, at = 1, k = 0;
   for (let i = 1; i < line.length; i++) {
+    // eight points on it can be no nearer than the first of them less the way there
+    if (i % 8 === 1 && i + 7 < line.length) {
+      const p = line[i - 1], reach = line[i + 7].s - p.s, ex = x - p.x, ey = y - p.y, e = Math.sqrt(ex * ex + ey * ey) - reach;
+      if (e > 0 && e * e > d2) { i += 7; continue; }
+    }
     const a = line[i - 1], b = line[i];
     const vx = b.x - a.x, vy = b.y - a.y, l2 = vx * vx + vy * vy || 1;
     let t = ((x - a.x) * vx + (y - a.y) * vy) / l2;
@@ -92,16 +116,20 @@ export function tooClose(p, q, gap = 0) {
   return true;
 }
 
-/** Shortest distance from a convex polygon to a smoothed line (0 when they cross). */
-export function polyToLine(poly, line) {
-  let best = Infinity;
+/** Does a smoothed line come within `d` of a convex polygon (or cross it)? */
+export function lineNear(poly, line, d) {
+  const b = bbox(poly), l = line.box;
+  if (b.x0 > l.x1 + d || b.x1 < l.x0 - d || b.y0 > l.y1 + d || b.y1 < l.y0 - d) { return false; }
   for (let i = 0; i < poly.length; i++) {
     const [x0, y0] = poly[i], [x1, y1] = poly[(i + 1) % poly.length];
-    const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 24));
-    for (let k = 0; k < n; k++) { best = Math.min(best, nearLine(line, x0 + ((x1 - x0) * k) / n, y0 + ((y1 - y0) * k) / n).d); }
+    const len = Math.hypot(x1 - x0, y1 - y0), n = Math.max(1, Math.ceil(len / 24));
+    for (let k = 0; k < n;) {
+      const e = nearLine(line, x0 + ((x1 - x0) * k) / n, y0 + ((y1 - y0) * k) / n).d;
+      if (e <= d) { return true; }
+      k += Math.max(1, Math.floor(((e - d) * n) / len));                // the line can't be nearer than that until then
+    }
   }
-  for (const p of line) { if (insideConvex(poly, p.x, p.y)) { return 0; } }
-  return best;
+  return line.some((p) => p.x > b.x0 && p.x < b.x1 && p.y > b.y0 && p.y < b.y1 && insideConvex(poly, p.x, p.y));
 }
 
 /** Convex hull, clockwise on screen. */

@@ -10,19 +10,23 @@
  * litter: craters, wrecks, dead trees. The random numbers are seeded, so the city is
  * the same one every visit.
  */
-import { LANDMARKS, SQUARES, SIGNPOSTS, ENEMIES } from '../content/site.js';
+import { LANDMARKS, SQUARES, SIGNPOSTS, ENEMIES, CITY } from '../content/site.js';
 import { makeRng, TAU } from '../core/rng.js';
-import { rectPoly, discPoly, bbox, tooClose, nearLine, pointAt, polyToLine, insideConvex, hull } from './geom.js';
+import { rectPoly, discPoly, bbox, tooClose, nearLine, lineBeyond, pointAt, lineNear, insideConvex, hull } from './geom.js';
 
 const T = 40;
 const SEED = 1942;
+const FLAT = new Set(['rails', 'frontline', 'border', 'label', 'post']);
+const LOW = new Set(['block', 'bench']);                   // half cover: shells come over it (entities/armor.js)
 
 export function buildCity(world) {
   const rng = makeRng(SEED);
   const art = world.art = [];
+  const X0 = CITY.x * T, Y0 = CITY.y * T, W = CITY.w * T, H = CITY.h * T;       // the city's own ground, in px
   world.fires = [];
   const put = (kind, z, poly, more = {}, pad = 14) => {
     const b = bbox(poly);
+    if (z >= 7 && !FLAT.has(kind) && world.keepClear(poly)) { return {}; }        // a track comes through here
     const it = { kind, z, poly, ...more, box: { x0: b.x0 - pad, y0: b.y0 - pad, x1: b.x1 + pad, y1: b.y1 + pad } };
     art.push(it);
     return it;
@@ -35,7 +39,7 @@ export function buildCity(world) {
   const roomPolys = rects.map((q) => rectPoly(q.x + q.w / 2, q.y + q.h / 2, q.w, q.h));
   const targets = world.rooms.filter((r) => !r.hub).flatMap((r) => (r.targets || [{}]).map((t) =>
     [(r.x + r.w / 2 + (t.dx || 0)) * T, (r.y + r.h / 2 + (t.dy || 0)) * T]));
-  const posts = ENEMIES.filter((e) => e.at).map((e) => [(e.at[0] + 0.5) * T, (e.at[1] + 0.5) * T]);
+  const posts = ENEMIES.filter((e) => e.at && e.at[1] >= CITY.y).map((e) => [(e.at[0] + 0.5) * T, (e.at[1] + 0.5) * T]);
 
   const { river, rail, roads } = world;
 
@@ -48,11 +52,11 @@ export function buildCity(world) {
   /** May something with this outline stand here? */
   const free = (poly, { road = 10, gap = 52, room = 26, post = 60 } = {}) => {
     const b = bbox(poly);
-    if (b.x0 < -40 || b.y0 < -40 || b.x1 > world.pxW + 40 || b.y1 > world.pxH + 40) { return false; }
+    if (b.x0 < X0 - 40 || b.y0 < Y0 - 40 || b.x1 > X0 + W + 40 || b.y1 > Y0 + H + 40) { return false; }
     if (roomPolys.some((q) => tooClose(poly, q, room))) { return false; }
     if (taken.some((q) => near(q, b, gap) && tooClose(poly, q, gap))) { return false; }
     const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2, R = Math.hypot(b.x1 - b.x0, b.y1 - b.y0) / 2;
-    const clear = (line, d) => nearLine(line, cx, cy).d > R + d || polyToLine(poly, line) > d;
+    const clear = (line, d) => lineBeyond(line, cx, cy) > R + d || nearLine(line, cx, cy).d > R + d || !lineNear(poly, line, d);
     if (!clear(river.line, river.hw + 34) || !clear(rail.line, rail.hw + 30)) { return false; }
     if (!roads.every((r) => clear(r.line, r.hw + road))) { return false; }
     if (SQUARES.some(([x, y, r]) => Math.hypot(cx - x * T, cy - y * T) < r * T + R * 0.7)) { return false; }
@@ -82,11 +86,11 @@ export function buildCity(world) {
   put('river', 2, river.line.map((p) => [p.x, p.y]), { line: river.line, hw: river.hw }, river.hw + 40);
   let from = 0;
   for (const c of [...crossings].sort((a, b) => a.s0 - b.s0)) {
-    lay(river.line, river.hw, from, c.s0, (poly) => world.addSolid(poly, true));
+    lay(river.line, river.hw, from, c.s0, (poly) => world.addSolid(poly, 'water'));
     lay(river.line, river.hw + 26, c.s0 + 0.1, c.s1, (poly, p, q) => put('bridge', 6, poly, { p, q, hw: river.hw + 26, seed: rng() }), true);
     from = c.s1;
   }
-  lay(river.line, river.hw, from, river.line.total, (poly) => world.addSolid(poly, true));
+  lay(river.line, river.hw, from, river.line.total, (poly) => world.addSolid(poly, 'water'));
   world.crossings = crossings;
 
   // the railway: hulls and shells cross it anywhere, streets on boards
@@ -306,7 +310,7 @@ export function buildCity(world) {
   function solidBox(kind, x, y, w, h, more) {
     if (targets.some(([tx, ty]) => Math.hypot(tx - x, ty - y) < 74 + Math.max(w, h) / 2) || world.roadGap(x, y) < Math.max(w, h) / 2 + 8) { return; }
     const p = rectPoly(x, y, w, h);
-    world.addSolid(p); put(kind, 10, p, { x, y, w, h, seed: rng(), ...more });
+    world.addSolid(p, LOW.has(kind) ? 'low' : ''); put(kind, 10, p, { x, y, w, h, seed: rng(), ...more });
   }
   function litter(kind, q) {
     spot(kind, 4, q.x + rng.range(24, q.w - 24), q.y + rng.range(24, q.h - 24), 8, { a: rng() * TAU, seed: rng() });
@@ -315,7 +319,7 @@ export function buildCity(world) {
     for (let i = 0; i < n; i++) {
       const cx = x + ((i % 2) - 0.5) * 30 + rng.range(-3, 3), cy = y + Math.floor(i / 2) * 30, a = rng.range(-0.2, 0.2);
       const p = rectPoly(cx, cy, 24, 24, a);
-      world.addSolid(p); put('crate', 10, p, { x: cx, y: cy, w: 24, h: 24, a, seed: rng() });
+      world.addSolid(p, 'low'); put('crate', 10, p, { x: cx, y: cy, w: 24, h: 24, a, seed: rng() });
     }
   }
   function wreck(x, y, a, tidy = false) {
@@ -379,11 +383,11 @@ export function buildCity(world) {
   }
   // back yards: whatever still fits, square to the nearest street
   for (let i = 0; i < 6000; i++) {
-    const x = rng.range(0, world.pxW), y = rng.range(0, world.pxH), z = zone(x, y);
+    const x = X0 + rng.range(0, W), y = Y0 + rng.range(0, H), z = zone(x, y);
     if (z !== 'front' && rng() < (z === 'rear' ? 0.6 : 0.9)) { continue; }
     if (taken.some((q) => near(q, { x0: x, y0: y, x1: x, y1: y }, 0)) || roomPolys.some((q) => insideConvex(q, x, y))) { continue; }
     let by = { d: Infinity, a: 0 }, kerb = Infinity;
-    for (const r of roads) { const n = nearLine(r.line, x, y); kerb = Math.min(kerb, n.d - r.hw); if (n.d < by.d) { by = n; } }
+    for (const r of roads) { const far = lineBeyond(r.line, x, y); if (far > by.d && far - r.hw > kerb) { continue; } const n = nearLine(r.line, x, y); kerb = Math.min(kerb, n.d - r.hw); if (n.d < by.d) { by = n; } }
     const big = i < 2000, w = big ? rng.range(110, 220) : rng.range(50, 120), h = big ? rng.range(80, 150) : rng.range(40, 90);
     const a = by.a + rng.pick([0, Math.PI / 2]) + rng.range(-0.05, 0.05);
     if (kerb < 18 + Math.min(w, h) / 2) { continue; }
@@ -392,12 +396,13 @@ export function buildCity(world) {
   }
 
   /* ------------------------------------------------------------ litter */
-  const openAt = (x, y, r) => !world.offMap(x, y) && world.roadGap(x, y) > r
+  const offCity = (x, y) => x < X0 + 16 || y < Y0 + 16 || x > X0 + W - 16 || y > Y0 + H - 16;
+  const openAt = (x, y, r) => !offCity(x, y) && world.roadGap(x, y) > r
     && !roomPolys.some((q) => insideConvex(q, x, y)) && !taken.some((q) => tooClose(rectPoly(x, y, r * 2, r * 2), q, 4))
     && nearLine(river.line, x, y).d > river.hw + r + 8 && nearLine(rail.line, x, y).d > rail.hw + r + 4;
   // craters lie anywhere on the front, streets too: they are only marks on the ground
   for (let i = 0; i < 260; i++) {
-    const x = rng.range(20, world.pxW - 20), y = rng.range(20, world.pxH - 20);
+    const x = X0 + rng.range(20, W - 20), y = Y0 + rng.range(20, H - 20);
     if (zone(x, y) !== 'front' && rng() < 0.7) { continue; }
     if (nearLine(river.line, x, y).d < river.hw + 40 || nearLine(rail.line, x, y).d < 60) { continue; }
     if (roomPolys.some((q) => insideConvex(q, x, y)) || taken.some((q) => tooClose(rectPoly(x, y, 20, 20), q, 6))) { continue; }
@@ -422,7 +427,7 @@ export function buildCity(world) {
       const q = rng() * TAU, d = rng.range(0.35, 0.95) * cr * T, x = cx * T + Math.cos(q) * d, y = cy * T + Math.sin(q) * d;
       if (!openAt(x, y, 30) || posts.some(([ex, ey]) => Math.hypot(ex - x, ey - y) < 90)) { continue; }
       const a = rng() * TAU, L = rng.range(60, 110), p = rectPoly(x, y, L, 16, a);
-      taken.push(rectPoly(x, y, L + 70, 90, a)); world.addSolid(p); put('bags', 10, p, { x, y, w: L, h: 16, a, seed: rng() });
+      taken.push(rectPoly(x, y, L + 70, 90, a)); world.addSolid(p, 'low'); put('bags', 10, p, { x, y, w: L, h: 16, a, seed: rng() });
     }
   }
   // tank traps either side of the front line and on the banks by the bridges
@@ -433,18 +438,18 @@ export function buildCity(world) {
   }
   for (const [x, y] of traps) {
     if (world.isBlockedPx(x, y)) { continue; }
-    world.addSolid(discPoly(x, y, 10, 8)); spot('trap', 10, x, y, 11, { seed: rng() });
+    world.addSolid(discPoly(x, y, 10, 8), 'low'); spot('trap', 10, x, y, 11, { seed: rng() });
   }
   // trees: burnt in the city, snowed-on pines over the river
   for (let i = 0; i < 700; i++) {
-    const x = rng.range(20, world.pxW - 20), y = rng.range(20, world.pxH - 20), z = zone(x, y), r = rng.range(16, 34);
+    const x = X0 + rng.range(20, W - 20), y = Y0 + rng.range(20, H - 20), z = zone(x, y), r = rng.range(16, 34);
     if (z === 'front' && rng() < 0.8) { continue; }
     if (!openAt(x, y, r * 0.7)) { continue; }
     spot(z === 'east' ? 'pine' : 'tree', 11, x, y, r, { seed: rng() });
   }
   // loose rubble along the kerbs
   for (let i = 0; i < 420; i++) {
-    const x = rng.range(10, world.pxW - 10), y = rng.range(10, world.pxH - 10);
+    const x = X0 + rng.range(10, W - 10), y = Y0 + rng.range(10, H - 10);
     if (zone(x, y) !== 'front' || nearLine(river.line, x, y).d < river.hw + 20 || roomPolys.some((q) => insideConvex(q, x, y))) { continue; }
     const g = world.roadGap(x, y);
     if (g < -14 || g > 60) { continue; }
@@ -480,5 +485,4 @@ export function buildCity(world) {
   for (const q of rects) {
     put('banner', 5, [[q.x, q.y], [q.x + q.w, q.y + 60]], { x: q.x + q.w / 2, y: q.y + (q.r.look === 'station' ? q.h - 48 : 40), text: q.r.name.toUpperCase() });
   }
-  art.sort((a, b) => a.z - b.z);
 }

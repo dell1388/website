@@ -5,10 +5,11 @@ import { TILE } from './world.js';
  * width of ground round its centre is clear, and it lies north of `maxY` (enemies never
  * cross into the rear); two neighbours are joined when a hull can drive straight between
  * them. Paths are A* over 8 directions, with a small toll for squeezing past things.
+ * Nothing is worked out until a path first goes near it, so a big map costs nothing to load.
  */
 export function buildNav(world, maxY) {
   const { W, H } = world;
-  const ok = new Uint8Array(W * H);
+  const ok = new Uint8Array(W * H);                     // 0 unknown, 1 yes, 2 no
   const toll = new Float32Array(W * H);
   const ring = (x, y, r, n) => {
     for (let i = 0; i < n; i++) {
@@ -17,15 +18,17 @@ export function buildNav(world, maxY) {
     }
     return true;
   };
-  for (let y = 0; y < Math.min(H, maxY); y++) {
-    for (let x = 0; x < W; x++) {
+  const top = Math.min(H, maxY);
+  const passable = (x, y) => {
+    if (x < 0 || y < 0 || x >= W || y >= top) { return false; }
+    const i = y * W + x;
+    if (!ok[i]) {
       const px = (x + 0.5) * TILE, py = (y + 0.5) * TILE;
-      if (world.isBlockedPx(px, py) || !ring(px, py, 8, 6) || !ring(px, py, 16, 12) || !ring(px, py, 23, 18)) { continue; }
-      ok[y * W + x] = 1;
-      toll[y * W + x] = ring(px, py, 32, 20) && ring(px, py, 44, 24) ? 0 : 0.6;
+      ok[i] = world.isBlockedPx(px, py) || !ring(px, py, 8, 6) || !ring(px, py, 16, 12) || !ring(px, py, 23, 18) ? 2 : 1;
+      toll[i] = ok[i] === 1 && ring(px, py, 32, 20) && ring(px, py, 44, 24) ? 0 : 0.6;
     }
-  }
-  const passable = (x, y) => x >= 0 && y >= 0 && x < W && y < H && ok[y * W + x] === 1;
+    return ok[i] === 1;
+  };
 
   /** Nearest drivable tile to (tx, ty) within `rad` tiles, or null. */
   function snap(tx, ty, rad = 4) {
@@ -143,5 +146,5 @@ export function buildNav(world, maxY) {
     return null;
   }
 
-  return { ok, passable, snap, path, nearest };
+  return { passable, snap, path, nearest };
 }

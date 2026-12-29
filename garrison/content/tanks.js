@@ -3,22 +3,25 @@
  * =====
  * Game stats for every vehicle. Drawing lives in render/models.js (same ids).
  *
- *   hp       armor points            speed   top speed, px/s
+ *   hp       health                  speed   top speed, px/s
  *   turn     hull turn multiplier    reload  seconds between shots
  *   damage   per hit on a tank       r       collision radius, px
  *   shell    shell speed, px/s       muzzle  barrel-tip distance from the hull centre, px
  *   clip     { size, gap }: autoloader, `gap` between rounds, `reload` refills the clip
  *   fixedTurret  no turret: the gun points where the hull does
  *   traverse turret turn rate, rad/s (default 6.2)
- *   turbine  a gas turbine: it whistles
+ *   engine   { cyl, idle, max, rough }: cylinders, revs a minute, how uneven it runs (core/audio.js)
+ *   turbine  a gas turbine instead: a roar and a whistle
+ *   voice    a gun sound of its own (core/audio.js VOICES); otherwise the caliber picks one
  *   look     how far, in px, the camera may lean toward the mouse
  *   hull, turret   [front, sides, rear] plate in mm; no `turret` means there isn't one; on a tank with fixedTurret it is the casemate
  *   slope    { hull, turret }: degrees the front plate leans back from upright
  *   gun      caliber, mm (how it sounds)   pen   mm of plate it goes through
  *   round    the shell that figure is for   hesh   goes through the same plate at any angle
  *
- * Every tank is one thing taken to an extreme, and pays for it: health for speed,
- * rate of fire for punch. Reloads are set against the FV4005's ten seconds.
+ * Your six tanks' damage and health are the site owner's own figures (December 2026); the enemies' are
+ * fitted to them: an IS-7 shell (490) kills a Panzer IV, two a Panther, five an IS-4. The two
+ * Soviet 152s do more damage than any tank has health.
  */
 
 /*
@@ -47,38 +50,44 @@ export const PLAYER_TANKS = {
   is7: {
     name: 'IS-7', nation: 'USSR', kind: 'Heavy', role: 'Heavy tank · 130 mm',
     tip: 'A wall from the front, thick even at the side. Nothing about it is quick.',
-    hp: 24, speed: 130, turn: 0.6, reload: 4.5, damage: 10, r: 18, muzzle: 62, shell: 1700, traverse: 2.6,
+    hp: 2500, speed: 130, turn: 0.6, reload: 4.5, damage: 490, r: 18, muzzle: 62, shell: 1700, traverse: 2.6,
     hull: [150, 150, 60], turret: [250, 203, 99], slope: { hull: 65 }, gun: 130, pen: 309, round: 'BR-482B',
+    engine: { cyl: 12, idle: 560, max: 1850, rough: 1.15 },
   },
   hstvl: {
     name: 'HSTV-L', nation: 'USA', kind: 'Light', role: 'Light tank · 75 mm autocannon',
     tip: 'Very fast, never stops firing, made of foil. Get round behind them.',
-    hp: 3, speed: 370, turn: 1.6, reload: 0.35, damage: 1.5, r: 15, muzzle: 44, shell: 2400, traverse: 9, turbine: true,
+    hp: 1500, speed: 370, turn: 1.6, reload: 0.35, damage: 300, r: 15, muzzle: 44, shell: 2400, traverse: 9, turbine: true,
     hull: [38, 38, 25], turret: [25, 25, 25], slope: { hull: 80 }, gun: 75, pen: 273, round: 'XM885 dart',
   },
   amx50: {
     name: 'AMX 50 Surbaissé', nation: 'France', kind: 'Autoloader', role: 'Heavy tank · 120 mm autoloader',
     tip: 'Four big rounds in one second, then eight seconds with nothing. Its armor stops very little.',
-    hp: 10, speed: 215, turn: 0.95, reload: 8, clip: { size: 4, gap: 0.33 }, damage: 9, r: 17, muzzle: 61, shell: 1900,
+    hp: 2000, speed: 215, turn: 0.95, reload: 8, clip: { size: 4, gap: 0.33 }, damage: 400, r: 17, muzzle: 61, shell: 1900,
     hull: [60, 30, 30], turret: [90, 60, 40], slope: { hull: 50, turret: 48 }, gun: 120, pen: 298, round: 'AP shell',
+    engine: { cyl: 12, idle: 720, max: 2600, rough: 0.8 },
   },
   strv103: {
     name: 'Strv 103', nation: 'Sweden', kind: 'Sniper', role: 'Turretless tank · 105 mm',
     tip: 'Sees farther: push the mouse out to look ahead. Shells skip off its nose; its sides stop nothing.',
-    hp: 5, speed: 230, turn: 1.25, reload: 2.5, damage: 8, r: 17, muzzle: 43, shell: 2700, fixedTurret: true, look: 380,
+    hp: 1800, speed: 230, turn: 1.25, reload: 2.5, damage: 450, r: 17, muzzle: 43, shell: 2700, fixedTurret: true, look: 380,
     hull: [40, 30, 30], slope: { hull: 78 }, gun: 105, pen: 336, round: 'm/80 dart',
+    engine: { cyl: 12, idle: 640, max: 2500, rough: 0.7 },
+    voice: 'long105',
   },
   of40: {
     name: 'OF-40', nation: 'Italy', kind: 'Medium', role: 'Main battle tank · 105 mm',
     tip: 'Quick, with a turret and a gun that goes through nearly anything. Keep moving: its armor is thin.',
-    hp: 6, speed: 290, turn: 1.3, reload: 3.2, damage: 8, r: 17, muzzle: 47, shell: 2300, traverse: 5,
+    hp: 1800, speed: 290, turn: 1.3, reload: 3.2, damage: 420, r: 17, muzzle: 47, shell: 2300, traverse: 5,
     hull: [70, 35, 25], turret: [68, 47, 30], slope: { hull: 55 }, gun: 105, pen: 347, round: 'M392A2 APDS',
+    engine: { cyl: 10, idle: 680, max: 2300 },
   },
   fv4005: {
     name: 'FV4005', nation: 'UK', kind: 'Heavy hitter', role: 'Tank destroyer · 183 mm',
     tip: 'If it goes through, it kills. Then ten seconds of hiding behind a tin turret.',
-    hp: 4, speed: 150, turn: 0.7, reload: 10, damage: 40, r: 18, muzzle: 62, shell: 1500, traverse: 1.1,
+    hp: 1850, speed: 150, turn: 0.7, reload: 10, damage: 3000, r: 18, muzzle: 62, shell: 1500, traverse: 1.1,
     hull: [76, 51, 38], turret: [14, 14, 14], slope: { hull: 57 }, gun: 183, pen: 228, round: 'L1 HESH', hesh: true,
+    engine: { cyl: 12, idle: 640, max: 2350, rough: 0.9 },
   },
 };
 
@@ -90,72 +99,82 @@ export const REPLACED = { hellcat: 'hstvl', k9: 'of40' };
 /**
  * The opposition: German tanks, and Soviet ones in Россия. `shell` is shell speed (px/s, yours is
  * faster); `ai` tunes the crew: `sight` (px, 560 if not given), preferred fighting `range` (px), `retreat`
- * below this share of armor, aim `spread` (radians), `strafe` sideways when
- * holding range.
+ * below this share of health, `strafe` sideways when holding range, and aim `spread`: how far
+ * off, in radians, a typical shot goes (two in three are nearer the mark, one in twenty twice as far).
  */
 export const ENEMY_TANKS = {
   // light and quick: little armor, quick little shells
   pz4: {
-    name: 'Panzer IV', nation: 'Germany',
-    hp: 4, speed: 145, reload: 1.3, damage: 1, r: 15, muzzle: 29, shell: 1150,
+    name: 'Panzer IV', nation: 'Germany', kind: 'Medium',
+    tip: 'Quick and thin-skinned. One big shell and it is gone.',
+    hp: 480, speed: 145, reload: 1.3, damage: 150, r: 15, muzzle: 29, shell: 1150,
     hull: [80, 30, 20], turret: [50, 30, 30], gun: 75, pen: 135, round: 'PzGr 39',
-    ai: { range: 260, retreat: 0.34, spread: 0.07 },
+    ai: { range: 260, retreat: 0.34, spread: 0.05 },
   },
   leopard1: {
-    name: 'Leopard 1', nation: 'Germany',
-    hp: 3, speed: 215, reload: 1.5, damage: 2, r: 17, muzzle: 51, shell: 1450,
+    name: 'Leopard 1', nation: 'Germany', kind: 'Medium',
+    tip: 'Fast, with a gun that goes through anything you drive. It circles, so lead it.',
+    hp: 1000, speed: 215, reload: 1.5, damage: 280, r: 17, muzzle: 51, shell: 1450,
     hull: [70, 35, 25], turret: [65, 45, 52], slope: { hull: 55 }, gun: 105, pen: 347, round: 'DM13',
-    ai: { range: 320, retreat: 0.34, spread: 0.06, strafe: true },
+    ai: { range: 320, retreat: 0.34, spread: 0.045, strafe: true },
   },
   panther: {
-    name: 'Panther', nation: 'Germany',
-    hp: 7, speed: 125, reload: 2.1, damage: 2, r: 17, muzzle: 42, shell: 1350,
+    name: 'Panther', nation: 'Germany', kind: 'Medium',
+    tip: 'Hard from the front, soft from the side.',
+    hp: 950, speed: 125, reload: 2.1, damage: 240, r: 17, muzzle: 42, shell: 1350,
     hull: [80, 50, 40], turret: [110, 45, 45], slope: { hull: 55 }, gun: 75, pen: 188, round: 'PzGr 39/42',
-    ai: { range: 340, retreat: 0.3, spread: 0.05 },
+    ai: { range: 340, retreat: 0.3, spread: 0.04 },
   },
   // heavies: a lot of armor, very slow
   tiger1: {
-    name: 'Tiger I', nation: 'Germany',
-    hp: 11, speed: 75, reload: 2.6, damage: 3, r: 17, muzzle: 42, shell: 1150,
+    name: 'Tiger I', nation: 'Germany', kind: 'Heavy',
+    tip: 'Upright plate, the same nearly all round. Slow to turn on you.',
+    hp: 1500, speed: 75, reload: 2.6, damage: 320, r: 17, muzzle: 42, shell: 1150,
     hull: [100, 80, 80], turret: [100, 80, 80], gun: 88, pen: 162, round: 'PzGr 39',
-    ai: { range: 280, retreat: 0.2, spread: 0.06 },
+    ai: { range: 280, retreat: 0.2, spread: 0.04 },
   },
   tiger2: {
-    name: 'Tiger II', nation: 'Germany',
-    hp: 16, speed: 58, reload: 3.0, damage: 4, r: 18, muzzle: 52, shell: 1300,
+    name: 'Tiger II', nation: 'Germany', kind: 'Heavy',
+    tip: 'The wall on the square. Go round it: the sides are half as thick.',
+    hp: 2000, speed: 58, reload: 3.0, damage: 400, r: 18, muzzle: 52, shell: 1300,
     hull: [150, 80, 80], turret: [185, 80, 80], slope: { hull: 50 }, gun: 105, pen: 234, round: 'PzGr 39/43',
-    ai: { range: 320, retreat: 0.12, spread: 0.045 },
+    ai: { range: 320, retreat: 0.12, spread: 0.034 },
   },
   // tank destroyers and big guns: thin sides, and destroyers see and shoot twice as far as the rest
   jagdpanther: {
-    name: 'Jagdpanther', nation: 'Germany',
-    hp: 5, speed: 100, reload: 3.6, damage: 5, r: 17, muzzle: 51, shell: 1500, fixedTurret: true,
+    name: 'Jagdpanther', nation: 'Germany', kind: 'Tank destroyer',
+    tip: 'Shoots from far off and then moves. No turret, so it has to swing its whole hull at you.',
+    hp: 950, speed: 100, reload: 3.6, damage: 600, r: 17, muzzle: 51, shell: 1500, fixedTurret: true,
     hull: [80, 40, 40], turret: [80, 50, 40], slope: { hull: 55, turret: 55 }, gun: 105, pen: 234, round: 'PzGr 39/43',
-    ai: { sight: 1200, range: 760, retreat: 0.3, spread: 0.02 },
+    ai: { sight: 1200, range: 760, retreat: 0.3, spread: 0.016 },
   },
   leopard2: {
-    name: 'Leopard 2A4', nation: 'Germany',
-    hp: 9, speed: 180, reload: 2.4, damage: 3, r: 18, muzzle: 47, shell: 1650,
+    name: 'Leopard 2A4', nation: 'Germany', kind: 'Main battle tank',
+    tip: 'It hunts you across the city. Nothing small gets through its front; its flanks are open.',
+    hp: 1500, speed: 180, reload: 2.4, damage: 380, r: 18, muzzle: 47, shell: 1650,
     hull: [330, 65, 25], turret: [400, 80, 25], gun: 120, pen: 407, round: 'DM23 dart',
-    ai: { range: 320, retreat: 0.34, spread: 0.04, strafe: true },
+    ai: { range: 320, retreat: 0.34, spread: 0.032, strafe: true },
   },
   // Soviet: slower, thicker-skinned and bigger-gunned still
   is4: {
-    name: 'IS-4', nation: 'USSR',
-    hp: 20, speed: 60, reload: 3.0, damage: 4, r: 18, muzzle: 52, shell: 1300,
+    name: 'IS-4', nation: 'USSR', kind: 'Heavy',
+    tip: 'The thickest thing out here. Hit it from behind.',
+    hp: 2400, speed: 60, reload: 3.0, damage: 460, r: 18, muzzle: 52, shell: 1300,
     hull: [160, 160, 100], turret: [250, 200, 170], slope: { hull: 45, turret: 27 }, gun: 122, pen: 227, round: 'BR-471D',
-    ai: { range: 300, retreat: 0.1, spread: 0.05 },
+    ai: { range: 300, retreat: 0.1, spread: 0.04 },
   },
   isu152: {
-    name: 'ISU-152 BL-10', nation: 'USSR',
-    hp: 6, speed: 65, reload: 6.5, damage: 40, r: 17, muzzle: 66, shell: 1450, fixedTurret: true,
+    name: 'ISU-152 BL-10', nation: 'USSR', kind: 'Assault gun',
+    tip: 'If it goes through, you are gone. Six seconds to reload: cross the open then.',
+    hp: 1100, speed: 65, reload: 6.5, damage: 2800, r: 17, muzzle: 66, shell: 1450, fixedTurret: true,
     hull: [90, 90, 60], turret: [90, 75, 60], gun: 152, pen: 250, round: 'BP-540 HEAT',
-    ai: { sight: 1300, range: 820, retreat: 0.3, spread: 0.02 },
+    ai: { sight: 1300, range: 820, retreat: 0.3, spread: 0.018 },
   },
   obj268: {
-    name: 'Object 268', nation: 'USSR',
-    hp: 8, speed: 100, reload: 4.6, damage: 40, r: 18, muzzle: 46, shell: 1500, fixedTurret: true,
+    name: 'Object 268', nation: 'USSR', kind: 'Tank destroyer',
+    tip: 'As deadly as the ISU, quicker to reload and better armored in front.',
+    hp: 1500, speed: 100, reload: 4.6, damage: 2600, r: 18, muzzle: 46, shell: 1500, fixedTurret: true,
     hull: [120, 80, 60], turret: [187, 100, 50], slope: { hull: 55, turret: 44 }, gun: 152, pen: 237, round: 'BR-540B',
-    ai: { sight: 1300, range: 760, retreat: 0.25, spread: 0.02 },
+    ai: { sight: 1300, range: 760, retreat: 0.25, spread: 0.017 },
   },
 };

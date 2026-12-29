@@ -13,13 +13,14 @@ garrison/
   main.js           wires everything together and runs the frame loop
   content/site.js   >>> THE FILE YOU EDIT TO ADD A PAGE <<<
   core/             rng, input, camera, particles, procedural audio
-  world/            the city: world.js (streets, river, lookups), city.js (ruins and
-                    everything standing), geom.js (outlines), nav.js (paths for the AI)
+  world/            world.js (streets, river, lookups), city.js (ruins and everything
+                    standing), wilds.js (the country round the city), geom.js (outlines),
+                    nav.js (paths for the AI)
   entities/         tank, enemy crews, shells and armor, target.js (the pads)
-  render/           palette, ground.js (the city, painted once in chunks), models.js and
+  render/           palette, ground.js (the land, painted once in chunks), models.js and
                     models-enemy.js (tanks, built from the parts in brush.js), sprites.js
                     (pads and signs), renderer.js (everything that moves)
-  ui/               HUD, minimap, pause and way-out overlays
+  ui/               HUD, minimap, bestiary, pause and way-out overlays
   modules/          the plug-in system + the modules that ship with it
 ```
 
@@ -47,7 +48,7 @@ Open `garrison/content/site.js` and add a room:
   id: 'observatory',            // unique, also the localStorage key
   name: 'Star Charts',          // shown on the sign, HUD and minimap
   blurb: 'Point the telescope, name the constellation.',
-  x: 60, y: 22, w: 14, h: 11,   // tile coords; keep clear of other rooms and the river
+  x: 60, y: 22, w: 14, h: 11,   // tiles from the city's corner; keep clear of other rooms and the river
   floor: 'stone',               // wood | stone | grass | dirt | tile | sand
   look: 'library',              // what stands in it (LOOKS in world/city.js); optional
   accent: '#6fb6d8',            // colour for the sign, halo and minimap pip
@@ -75,8 +76,18 @@ last eight seconds. `SQUARES` stay open ground,
 filled by `world/city.js` from a fixed seed (`SEED`): gutted shells, houses you
 can drive through, rubble, wrecks. Same seed, same city.
 
+The city (`CITY`) is only part of the map (`MAP`). Round it lies open country, filled by
+`world/wilds.js` with its own seed: the Fields, the Steppe, the Forest and the Meadows (`COUNTRY`),
+joined by dirt `TRACKS`. The ruins are laid out as if none of it were there, so changing the
+country moves nothing in the city.
+
+A big map costs little: ground is painted in chunks, a slice a frame, ahead of where you are
+going; tread marks, paths and snow exist only where they are needed; crews far away think a few
+times a second instead of every frame; and nothing is redrawn behind a menu.
+
 Solid things are convex outlines (`world.addSolid`), at any angle. Walls stop
-hulls, shells and sight; water stops only hulls. Two lookups cover nearly
+hulls, shells and sight; water stops only hulls, and so does half cover (`'low'`: sandbags,
+low walls, logs, crates, banks of earth). Two lookups cover nearly
 everything: `world.isWallPx` (would a shell stop here?) and `world.isBlockedPx`
 (can a hull not be here?). After moving a room or a street, drive to it once.
 
@@ -88,23 +99,26 @@ Soviet ones (IS-4, ISU-152 BL-10, Object 268);
 scale drawings and written in metres (8 px = 1 m). Your tanks
 park in `MOTOR_POOL` bays in the hub; shoot one to take it. Every tank is one
 role taken to an extreme, and `look` lets the Strv 103's camera lean toward the
-mouse. Reloads are balanced against the FV4005's ten seconds.
+mouse. The bestiary (`B`, or the TANKS button) shows all of these numbers in the game.
+`engine` and `voice` choose a tank's sound (`core/audio.js`).
 `hull` and `turret` are [front, sides, rear] plate in mm and `pen` what the gun goes
 through, War Thunder's figures (sources in that file). `entities/armor.js` has the rules, the same for both sides: a shell whose
 path crosses hull and turret hits either at random; angle, turned or sloped, makes
 plate count for more, and past 70° the shell skips off (up and over, off a nose that leans back); penetration varies by 25%
-either way; through is full damage, stopped is none. The turret's box is `T` in its drawing.
+either way; through is full damage, stopped is none. A shell that came over half cover can only
+hit the turret or casemate; the Strv 103 has neither, so half of those miss it. The turret's box is `T` in its drawing.
 Each hull's collision box is its real footprint (`hullBox()` in `render/models.js`).
 
 Enemy tanks live in `ENEMIES` in `content/site.js` (each names a `model`):
 `patrol` ones drive a `route` of tile points, `guard` ones hold an `at` point
 on a short `leash`, and `hunter`s patrol but chase you anywhere on the front.
-`sniper` ones, the tank destroyers, have a list of firing `posts` (`SNIPER_POSTS`: x, y and
+`sniper` ones, the tank destroyers, have a list of firing `posts` (`SNIPER_POSTS`, `COUNTRY_POSTS`: x, y and
 the way they face) and move from one to the next: after two shots, a hit or a quiet spell,
 or to one that can see you once they hear where you are.
 The AI (`entities/enemy.js`, paths from `world/nav.js`) radios sightings to
 nearby crews, fights at each tank's preferred range (`ai` in `ENEMY_TANKS`),
-leads its shots, won't fire through a friend, hunts your last known position,
+sees you when any part of your tank shows, leads its shots, misses by a little (`spread`),
+won't fire through a friend, hunts your last known position,
 and pulls back behind cover when badly hurt. Nobody drives past the chase
 line or fires past the safe line, or crosses the river (tanks with nation `USSR` keep east of it, the
 rest west), and destroyed tanks come back about half a minute later. Your armor
@@ -150,6 +164,8 @@ label near a pad) and `stats` (accuracy and distance in the HUD).
 | `SPACE` or left click | fire |
 | `SHIFT` | boost |
 | `M` | mute |
+| `H` | hit log |
+| `B` | bestiary |
 | `ESC` or `P` | menu, with direct links to every page |
 
 Touch: drag the left half of the screen to drive, touch the right half to aim

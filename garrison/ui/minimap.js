@@ -32,8 +32,13 @@ export class Minimap {
     const rl = w.river.line, end = rl[rl.length - 1];
     g.fillStyle = '#e6e4dc';
     trace(rl); g.lineTo(w.pxW + 400, end.y); g.lineTo(w.pxW + 400, -400); g.lineTo(rl[0].x, -400); g.fill();
-    g.strokeStyle = '#efe9d6';
-    for (const r of w.roads) { g.lineWidth = r.hw * 2; trace(r.line); g.stroke(); }
+    // fields, woods, then the roads through them
+    for (const a of w.art) {
+      if (a.kind === 'field') { g.fillStyle = '#b8b08f'; g.beginPath(); for (const [x, y] of a.poly) { g.lineTo(x, y); } g.fill(); }
+      if (a.kind === 'pond') { g.fillStyle = '#9fb3b8'; g.beginPath(); g.arc(a.x, a.y, a.r, 0, TAU); g.fill(); }
+      if (a.kind === 'pine') { g.fillStyle = '#7e917d'; g.beginPath(); g.arc(a.x, a.y, a.r * 1.1, 0, TAU); g.fill(); }
+    }
+    for (const r of w.roads) { g.strokeStyle = r.dirt ? '#d3c49f' : '#efe9d6'; g.lineWidth = r.hw * 2; trace(r.line); g.stroke(); }
     for (const r of w.rooms) {
       g.fillStyle = r.hub ? '#d8cfae' : '#efe9d6'; g.fillRect(r.x * TILE, r.y * TILE, r.w * TILE, r.h * TILE);
     }
@@ -80,7 +85,7 @@ export class Minimap {
       } else {
         g.fillStyle = t.visited ? '#5f6b3c' : '#c8532d';
       }
-      g.beginPath(); g.arc(x, y, 3.4, 0, TAU); g.fill();
+      g.beginPath(); g.arc(x, y, 3, 0, TAU); g.fill();
       g.strokeStyle = '#262a1d'; g.lineWidth = 1; g.stroke();
     }
 
@@ -88,7 +93,7 @@ export class Minimap {
     for (const e of this.world.enemies || []) {
       if (e.dead) { continue; }
       const ex = this.ox + (e.x / TILE) * s, ey = this.oy + (e.y / TILE) * s;
-      g.fillStyle = '#262a1d'; g.fillRect(ex - 3, ey - 3, 6, 6);
+      g.fillStyle = '#262a1d'; g.fillRect(ex - 2.5, ey - 2.5, 5, 5);
       g.fillStyle = '#c8532d'; g.fillRect(ex - 1.5, ey - 1.5, 3, 3);
     }
 

@@ -13,7 +13,7 @@ import { hull } from '../world/geom.js';
 
 const CHUNK = 400;           // px of world per chunk
 const KEEP = 34;             // chunks held on to (fewer when they are big, see draw)
-const BURST = 4;              // most chunks painted in one frame once the first view is up
+const SLICES = 4;            // a chunk nobody can see yet is painted in this many goes, one a frame
 const SHARPEST = 3;          // most pixels per world px worth painting
 const BLEED = 1;             // px of overlap, so no seams show between chunks
 
@@ -24,52 +24,86 @@ export class Ground {
     this.k = 0;
     this.direct = false;
     this.patches = groundPatches(world);
+    this.grid = fileByChunk(world.art.map((a, i) => ({ a, i })), (q) => q.a.box);
+    this.patchGrid = fileByChunk(this.patches.map((a, i) => ({ a, i })), (q) => q.a.box);
+    this.job = null;                                     // the chunk being painted ahead of time
+    this.was = null;
     // lettering painted before the web fonts arrived is painted again with them
-    document.fonts?.ready?.then(() => this.chunks.clear());
+    document.fonts?.ready?.then(() => { this.chunks.clear(); this.job = null; });
   }
 
   /** Copy the visible part to the screen; `res` is screen pixels per world pixel. */
   draw(g, view, res) {
     // Zooming changes the sharpness wanted. Chunks already painted stay in use, and the ones
-    // that are now too coarse (or needlessly fine) are repainted one a frame.
+    // that are now too coarse (or needlessly fine) are repainted, a slice a frame. So is the
+    // ground just out of sight, starting with the side the view is moving to: by the time you
+    // get there it is ready, and no frame has to paint a whole chunk.
     this.k = Math.min(SHARPEST, Math.max(1, Math.ceil(res * 4) / 4));
     const stale = (c) => c.k < this.k * 0.85 || c.k > this.k * 1.8;
     let worn = null;
     const x0 = Math.floor(view.x0 / CHUNK), x1 = Math.floor(view.x1 / CHUNK);
     const y0 = Math.floor(view.y0 / CHUNK), y1 = Math.floor(view.y1 / CHUNK);
     if (this.direct) { this.paint(g, view.x0 - 2, view.y0 - 2, view.x1 + 2, view.y1 + 2); return; }
-    let made = 0;
-    const cap = this.chunks.size ? BURST : Infinity;
     for (let cy = y0; cy <= y1; cy++) {
       for (let cx = x0; cx <= x1; cx++) {
         if (!this._inMap(cx, cy)) { continue; }
         let c = this.chunks.get(cy * 1000 + cx);
-        if (!c && made >= cap) {
-          // bare ground for a frame or two beats a stutter
-          g.fillStyle = CITY.ground; g.fillRect(cx * CHUNK, cy * CHUNK, CHUNK + 1, CHUNK + 1);
-          continue;
-        }
-        if (!c) { c = this._make(cx, cy); made++; }
+        if (!c) { c = this._make(cx, cy); }
         if (!c) { this.direct = true; this.draw(g, view, res); return; }
         if (!worn && stale(c)) { worn = [cx, cy]; }
         this.chunks.delete(cy * 1000 + cx); this.chunks.set(cy * 1000 + cx, c);        // most recent last
         g.drawImage(c, cx * CHUNK - BLEED, cy * CHUNK - BLEED, CHUNK + BLEED * 2, CHUNK + BLEED * 2);
       }
     }
-    // with time to spare, repaint one that needs it, or get one ready just out of sight
-    if (!made && worn) { this._make(worn[0], worn[1]); }
-    else if (!made) {
-      ring: for (let cy = y0 - 1; cy <= y1 + 1; cy++) {
-        for (let cx = x0 - 1; cx <= x1 + 1; cx++) {
-          if (this._inMap(cx, cy) && !this.chunks.has(cy * 1000 + cx)) { this._make(cx, cy); break ring; }
-        }
-      }
-    }
+    this._ahead(view, worn, [x0, y0, x1, y1]);
     const need = (x1 - x0 + 3) * (y1 - y0 + 3);
     for (const key of this.chunks.keys()) {
       if (this.chunks.size <= Math.max(Math.min(KEEP, Math.floor(144 / (this.k * this.k))), need)) { break; }
       this.chunks.delete(key);
     }
+  }
+
+  /** One slice of the chunk most worth having next. */
+  _ahead(view, worn, [x0, y0, x1, y1]) {
+    const mx = (view.x0 + view.x1) / 2, my = (view.y0 + view.y1) / 2;
+    const vx = this.was ? mx - this.was[0] : 0, vy = this.was ? my - this.was[1] : 0;
+    this.was = [mx, my];
+    if (!this.job) {
+      let best = null, top = Infinity;
+      for (let cy = y0 - 1; cy <= y1 + 1; cy++) {
+        for (let cx = x0 - 1; cx <= x1 + 1; cx++) {
+          if (!this._inMap(cx, cy) || this.chunks.has(cy * 1000 + cx)) { continue; }
+          const dx = (cx + 0.5) * CHUNK - mx, dy = (cy + 0.5) * CHUNK - my, l = Math.hypot(dx, dy);
+          const far = l - ((dx * vx + dy * vy) / (Math.hypot(vx, vy) || 1)) * 0.8;
+          if (far < top) { top = far; best = [cx, cy]; }
+        }
+      }
+      best ||= worn;
+      if (best) { this.job = { cx: best[0], cy: best[1], k: this.k, slice: 0, c: null }; }
+    }
+    const j = this.job;
+    if (!j) { return; }
+    if (j.k !== this.k || !this._slice(j)) { this.job = null; return; }
+    if (j.slice === SLICES) { this.chunks.set(j.cy * 1000 + j.cx, j.c); this.job = null; }
+  }
+
+  /** Paint the next strip of a chunk. False if there is no canvas for it. */
+  _slice(j) {
+    const size = Math.round((CHUNK + BLEED * 2) * j.k), h = Math.ceil(size / SLICES);
+    try {
+      if (!j.c) { j.c = document.createElement('canvas'); j.c.width = j.c.height = size; j.c.k = j.k; j.out = j.c.getContext('2d', { alpha: false }); }
+      if (!this.strip || this.strip.width !== size || this.strip.height !== h) {
+        this.strip = document.createElement('canvas'); this.strip.width = size; this.strip.height = h;
+        this.stripG = this.strip.getContext('2d', { willReadFrequently: true, alpha: false });
+      }
+      const g = this.stripG, s = size / (CHUNK + BLEED * 2), x = j.cx * CHUNK - BLEED, y = j.cy * CHUNK - BLEED + (j.slice * h) / s;
+      if (!g || !j.out) { return false; }
+      g.setTransform(s, 0, 0, s, -x * s, -y * s);
+      this.paint(g, x, y, x + CHUNK + BLEED * 2, y + h / s);
+      j.out.drawImage(this.strip, 0, j.slice * h);
+      j.slice++;
+      return true;
+    } catch (e) { return false; }
   }
 
   _inMap(cx, cy) { return cx >= 0 && cy >= 0 && cx * CHUNK < this.world.pxW && cy * CHUNK < this.world.pxH; }
@@ -111,10 +145,12 @@ export class Ground {
     g.lineJoin = 'round'; g.lineCap = 'butt';
     g.fillStyle = CITY.ground; g.fillRect(x0, y0, x1 - x0, y1 - y0);
     this._eastBank(g);
-    for (const p of this.patches) { if (seen(p.box)) { g.fillStyle = p.c; blob(g, p); g.fill(); } }
+    clip.x0 = x0; clip.y0 = y0; clip.x1 = x1; clip.y1 = y1;
+    for (const p of this._filed(this.patchGrid, x0, y0, x1, y1)) { if (seen(p.box)) { g.fillStyle = p.c; blob(g, p); g.fill(); } }
+    const list = this._filed(this.grid, x0, y0, x1, y1).filter((a) => seen(a.box));
+    for (const a of list) { if (a.z === 2 && a.kind === 'field') { DRAW.field(g, a, w); } }          // ploughland lies under the roads
     this._streets(g);
-    const list = w.art.filter((a) => seen(a.box));
-    const low = list.filter((a) => a.z < 7), high = list.filter((a) => a.z >= 7);
+    const low = list.filter((a) => a.z < 7 && a.kind !== 'field'), high = list.filter((a) => a.z >= 7);
     for (const a of low) { DRAW[a.kind]?.(g, a, w); }
     // long winter shadows, under everything that stands up
     g.fillStyle = 'rgba(34,32,28,0.2)';
@@ -132,17 +168,41 @@ export class Ground {
     g.fill();
   }
 
+  /** What is filed under the chunks a rectangle touches, in drawing order. */
+  _filed(grid, x0, y0, x1, y1) {
+    const found = new Set();
+    for (let cy = Math.floor(y0 / CHUNK); cy <= Math.floor(y1 / CHUNK); cy++) {
+      for (let cx = Math.floor(x0 / CHUNK); cx <= Math.floor(x1 / CHUNK); cx++) { for (const q of grid.get(cy * 1000 + cx) || []) { found.add(q); } }
+    }
+    return [...found].sort((p, q) => p.i - q.i).map((q) => q.a);
+  }
+
   _streets(g) {
     const trace = (line) => { g.beginPath(); for (const p of line) { g.lineTo(p.x, p.y); } };
+    const roads = [];
+    for (const r of this.world.roads) { for (const line of inView(r.line, r.hw + 12)) { roads.push({ ...r, line }); } }
+    const paved = roads.filter((r) => !r.dirt), dirt = roads.filter((r) => r.dirt);
+    // tracks: two ruts worn through grass and snow
+    g.lineCap = 'round';
+    for (const [extra, c] of [[10, 'rgba(150,136,110,0.35)'], [-6, '#b09d7c']]) {
+      g.strokeStyle = c;
+      for (const r of dirt) { g.lineWidth = r.hw * 2 + extra; trace(r.line); g.stroke(); }
+    }
+    g.lineCap = 'butt';
+    for (const r of dirt) {
+      g.strokeStyle = 'rgba(112,94,68,0.5)'; g.lineWidth = 12;
+      for (const k of [-1, 1]) { g.beginPath(); for (const p of r.line) { g.lineTo(p.x - Math.sin(p.a) * 19 * k, p.y + Math.cos(p.a) * 19 * k); } g.stroke(); }
+      g.strokeStyle = 'rgba(196,186,160,0.4)'; g.lineWidth = 9; trace(r.line); g.stroke();
+    }
     g.lineCap = 'round';
     for (const [extra, c] of [[9, 'rgba(120,112,98,0.35)'], [4, CITY.kerb], [0, CITY.street]]) {
       g.strokeStyle = c;
-      for (const r of this.world.roads) { g.lineWidth = r.hw * 2 + extra; trace(r.line); g.stroke(); }
+      for (const r of paved) { g.lineWidth = r.hw * 2 + extra; trace(r.line); g.stroke(); }
     }
     // worn setts across each street, and wheel ruts along it
     g.lineCap = 'butt';
-    for (const r of this.world.roads) {
-      g.strokeStyle = CITY.cobble; g.lineWidth = r.hw * 2 - 6; g.setLineDash([1.6, 9]); trace(r.line); g.stroke();
+    for (const r of paved) {
+      g.strokeStyle = CITY.cobble; g.lineWidth = r.hw * 2 - 6; g.setLineDash([1.6, 9]); g.lineDashOffset = r.line[0].s; trace(r.line); g.stroke();
       g.setLineDash([]);
       g.strokeStyle = 'rgba(214,209,198,0.22)'; g.lineWidth = 11;
       for (const k of [-1, 1]) {
@@ -164,9 +224,40 @@ export class Ground {
 
 /* ------------------------------------------------------------ helpers */
 
+/** What is being painted, for the painters of things that run right across the map. */
+const clip = { x0: 0, y0: 0, x1: 0, y1: 0 };
+
+/** The stretches of a line that come within `m` px of what is being painted. */
+function inView(line, m) {
+  const out = [], near = (p) => p.x > clip.x0 - m - 50 && p.x < clip.x1 + m + 50 && p.y > clip.y0 - m - 50 && p.y < clip.y1 + m + 50;
+  let run = null;
+  for (let i = 0; i < line.length; i++) {
+    if (near(line[i]) || (i && near(line[i - 1])) || (i < line.length - 1 && near(line[i + 1]))) { (run ||= []).push(line[i]); }
+    else if (run) { out.push(run); run = null; }
+  }
+  if (run) { out.push(run); }
+  return out.filter((l) => l.length > 1);
+}
+
+/** Things filed under every chunk their box touches. */
+function fileByChunk(list, box) {
+  const grid = new Map();
+  for (const q of list) {
+    const b = box(q), all = b.x1 - b.x0 > 1e5;
+    for (let cy = all ? 0 : Math.floor(b.y0 / CHUNK); cy <= (all ? 40 : Math.floor(b.y1 / CHUNK)); cy++) {
+      for (let cx = all ? 0 : Math.floor(b.x0 / CHUNK); cx <= (all ? 40 : Math.floor(b.x1 / CHUNK)); cx++) {
+        const key = cy * 1000 + cx;
+        if (!grid.has(key)) { grid.set(key, []); }
+        grid.get(key).push(q);
+      }
+    }
+  }
+  return grid;
+}
+
 function groundPatches(world) {
   const rng = makeRng(77), out = [];
-  for (let i = 0; i < 520; i++) {
+  for (let i = 0; i < 1100; i++) {
     const x = rng.range(0, world.pxW), y = rng.range(0, world.pxH), r = rng.range(40, 170);
     const east = world.isEast({ x, y }), roll = rng();
     const c = east ? (roll < 0.7 ? '#eeece6' : '#d5d3c9') : roll < 0.42 ? CITY.snow : roll < 0.86 ? CITY.ash : CITY.scorch;
@@ -215,7 +306,7 @@ function stones(g, rng, x, y, r, n, tone) {
 /** Local frame of something with x, y, a. */
 function at(g, a, draw) { g.save(); g.translate(a.x, a.y); g.rotate(a.a || 0); draw(); g.restore(); }
 
-const TALL = { house: 15, heap: 6, wall: 7, wagon: 7, silos: 30, tent: 7, press: 5, shelf: 6, block: 5, crate: 5, wreck: 5, bags: 4 };
+const TALL = { house: 15, heap: 6, wall: 7, wagon: 7, silos: 30, tent: 7, press: 5, shelf: 6, block: 4, crate: 4, wreck: 5, bags: 3, rock: 9, lowwall: 3, logs: 4, trunk: 3, bank: 2, lookout: 24 };
 
 function shadowOf(g, a) {
   const h = a.kind === 'house' && a.open ? 0 : TALL[a.kind];
@@ -247,27 +338,40 @@ function track(g, pts) {
   }
 }
 
+/** The river's current, and the ice on it (thickest by the banks). Worked out once. */
+function current(a) {
+  const rng = makeRng(31);
+  return Array.from({ length: Math.round(a.line.total / 15) }, () => {
+    const p = a.line[rng.int(0, a.line.length - 2)], o = rng.range(-0.85, 0.85) * a.hw, l = rng.range(14, 46);
+    return [p.x - Math.sin(p.a) * o, p.y + Math.cos(p.a) * o, Math.cos(p.a) * l, Math.sin(p.a) * l];
+  });
+}
+function floes(a) {
+  const rng = makeRng(32);
+  return Array.from({ length: Math.round(a.line.total / 20) }, () => {
+    const p = a.line[rng.int(0, a.line.length - 1)], side = rng() < 0.5 ? -1 : 1, o = side * a.hw * (1 - rng() * rng() * 1.1);
+    const r = rng.range(8, 28), n = rng.int(5, 7), x = p.x - Math.sin(p.a) * o * 0.92, y = p.y + Math.cos(p.a) * o * 0.92;
+    const pts = Array.from({ length: n }, (_, k) => { const q = (k / n) * TAU, d = r * rng.range(0.7, 1); return [x + Math.cos(q) * d, y + Math.sin(q) * d]; });
+    return { x, y, pts, c: rng() < 0.7 ? CITY.ice : '#c9d2d3' };
+  });
+}
+
 /* ------------------------------------------------------------ one painter per kind of thing */
 const DRAW = {
   river(g, a) {
-    const line = () => { g.beginPath(); for (const p of a.line) { g.lineTo(p.x, p.y); } };
+    const parts = inView(a.line, a.hw + 40);
+    if (!parts.length) { return; }
     g.save();
-    for (const [w, c] of [[34, 'rgba(150,140,120,0.45)'], [16, CITY.bank], [3, P.ink], [0, CITY.water]]) { g.strokeStyle = c; g.lineWidth = a.hw * 2 + w; line(); g.stroke(); }
-    g.strokeStyle = CITY.deep; g.lineWidth = a.hw * 1.1; line(); g.stroke();
-    const rng = makeRng(31);
-    g.strokeStyle = 'rgba(223,228,227,0.35)'; g.lineWidth = 1.4;
-    for (let i = 0; i < 260; i++) {                                 // current
-      const p = a.line[rng.int(0, a.line.length - 2)], o = rng.range(-0.85, 0.85) * a.hw, l = rng.range(14, 46);
-      const x = p.x - Math.sin(p.a) * o, y = p.y + Math.cos(p.a) * o;
-      g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(p.a) * l, y + Math.sin(p.a) * l); g.stroke();
+    for (const [w, c] of [[34, 'rgba(150,140,120,0.45)'], [16, CITY.bank], [3, P.ink], [0, CITY.water], [-a.hw * 0.9, CITY.deep]]) {
+      g.strokeStyle = c; g.lineWidth = a.hw * 2 + w;
+      for (const l of parts) { g.beginPath(); for (const p of l) { g.lineTo(p.x, p.y); } g.stroke(); }
     }
-    for (let i = 0; i < 190; i++) {                                 // ice, thickest by the banks
-      const p = a.line[rng.int(0, a.line.length - 1)], side = rng() < 0.5 ? -1 : 1, o = side * a.hw * (1 - rng() * rng() * 1.1);
-      const r = rng.range(8, 28), n = rng.int(5, 7);
-      const x = p.x - Math.sin(p.a) * o * 0.92, y = p.y + Math.cos(p.a) * o * 0.92;
-      g.beginPath();
-      for (let k = 0; k < n; k++) { const q = (k / n) * TAU, d = r * rng.range(0.7, 1); g.lineTo(x + Math.cos(q) * d, y + Math.sin(q) * d); }
-      g.closePath(); g.fillStyle = rng() < 0.7 ? CITY.ice : '#c9d2d3'; g.fill(); ink(g, 0.9, 'rgba(60,78,86,0.5)');
+    const here = (x, y, m) => x > clip.x0 - m && x < clip.x1 + m && y > clip.y0 - m && y < clip.y1 + m;
+    g.strokeStyle = 'rgba(223,228,227,0.35)'; g.lineWidth = 1.4;
+    for (const [x, y, dx, dy] of (a.flow ||= current(a))) { if (here(x, y, 50)) { g.beginPath(); g.moveTo(x, y); g.lineTo(x + dx, y + dy); g.stroke(); } }
+    for (const f of (a.ice ||= floes(a))) {
+      if (!here(f.x, f.y, 30)) { continue; }
+      trace(g, f.pts); g.fillStyle = f.c; g.fill(); ink(g, 0.9, 'rgba(60,78,86,0.5)');
     }
     g.restore();
   },
@@ -695,6 +799,110 @@ const DRAW = {
       g.closePath(); g.fillStyle = c; g.fill(); if (k === 1) { ink(g, 1.3); }
     }
     g.restore();
+  },
+
+  /* ---------------------------------------- the country */
+  field(g, a) {
+    const c = [['#b3a689', '#a69878'], ['#bfb79f', '#b2a98e'], ['#aaa387', '#9d9577']][a.type];
+    at(g, a, () => {
+      const w = a.w, h = a.h, rng = seeded(a), edge = [];
+      for (let i = 0; i < 26; i++) { const q = i / 26, s = q < 0.35 ? [q / 0.35, 0] : q < 0.5 ? [1, (q - 0.35) / 0.15] : q < 0.85 ? [1 - (q - 0.5) / 0.35, 1] : [0, 1 - (q - 0.85) / 0.15]; edge.push([(s[0] - 0.5) * w + rng.range(-7, 7), (s[1] - 0.5) * h + rng.range(-7, 7)]); }
+      trace(g, edge); g.fillStyle = c[0]; g.fill(); g.save(); g.clip();
+      g.strokeStyle = c[1]; g.lineWidth = 4.5; g.beginPath();
+      for (let y = -h / 2 + 7; y < h / 2; y += 13) { g.moveTo(-w / 2, y); g.lineTo(w / 2, y); }
+      g.stroke();
+      g.strokeStyle = 'rgba(238,234,224,0.5)'; g.lineWidth = 2; g.beginPath();                     // snow lying in the furrows
+      for (let y = -h / 2 + 13; y < h / 2; y += 13) { let x = -w / 2 + rng.range(0, 90); while (x < w / 2) { const l = rng.range(20, 120); g.moveTo(x, y); g.lineTo(x + l, y); x += l + rng.range(30, 160); } }
+      g.stroke(); g.restore();
+    });
+  },
+  pond(g, a) {
+    blob(g, { ...a, r: a.r * 1.1 }, 13, 0.24); g.fillStyle = '#b9b3a2'; g.fill();
+    blob(g, a, 13, 0.24); g.fillStyle = '#c3d0d2'; g.fill(); ink(g, 1.4, 'rgba(60,78,86,0.6)');
+    blob(g, { ...a, r: a.r * 0.7 }, 11, 0.3); g.fillStyle = '#d5dedf'; g.fill();
+    const rng = seeded(a);
+    for (let i = 0; i < 7; i++) {                                    // cracks in the ice
+      let x = a.x + rng.range(-0.5, 0.5) * a.r, y = a.y + rng.range(-0.5, 0.5) * a.r, q = rng() * TAU;
+      g.beginPath(); g.moveTo(x, y);
+      for (let k = 0; k < 4; k++) { q += rng.range(-0.6, 0.6); x += Math.cos(q) * a.r * 0.12; y += Math.sin(q) * a.r * 0.12; g.lineTo(x, y); }
+      ink(g, 1, 'rgba(70,92,100,0.45)');
+    }
+  },
+  rock(g, a) {
+    const rng = seeded(a);
+    trace(g, a.poly); g.fillStyle = '#8b8a84'; g.fill();
+    g.save(); trace(g, a.poly); g.clip();
+    g.fillStyle = '#6f6e69'; g.beginPath(); g.moveTo(a.x - a.r * 1.2, a.y + a.r * 0.25); g.lineTo(a.x + a.r * 0.2, a.y + a.r * 0.1); g.lineTo(a.x + a.r * 1.2, a.y - a.r * 0.5); g.lineTo(a.x + a.r * 1.3, a.y + a.r * 1.3); g.lineTo(a.x - a.r * 1.3, a.y + a.r * 1.3); g.closePath(); g.fill();
+    blob(g, { x: a.x - a.r * 0.24, y: a.y - a.r * 0.36, r: a.r * 0.56, seed: a.seed }, 8, 0.35); g.fillStyle = '#e9e7e0'; g.fill();
+    g.beginPath(); g.moveTo(a.x + a.r * 0.2, a.y + a.r * 0.1); g.lineTo(a.x + a.r * rng.range(0, 0.4), a.y + a.r); ink(g, 1.1, 'rgba(38,36,30,0.6)');
+    g.restore();
+    trace(g, a.poly); ink(g, 2);
+  },
+  lowwall(g, a) {
+    const rng = seeded(a), t = TONES[a.tone] || TONES[4];
+    at(g, a, () => {
+      const w = a.w, h = a.h;
+      g.beginPath(); g.rect(-w / 2, -h / 2, w, h); g.fillStyle = t[2]; g.fill();
+      for (const y of [-h / 4, h / 4]) {
+        for (let x = -w / 2; x < w / 2 - 3;) { const l = Math.min(rng.range(7, 13), w / 2 - x); g.beginPath(); g.rect(x + 0.6, y - h / 4 + 0.6, l - 1.2, h / 2 - 1.2); g.fillStyle = rng.pick([t[0], t[1], '#b3ab9b']); g.fill(); x += l; }
+      }
+      g.beginPath(); g.rect(-w / 2, -h / 2, w, h); ink(g, 1.4);
+    });
+    stones(g, rng, a.poly[0][0], a.poly[0][1], 10, 4, a.tone); stones(g, rng, a.poly[2][0], a.poly[2][1], 10, 4, a.tone);
+  },
+  logs(g, a) {
+    const rng = seeded(a);
+    at(g, a, () => {
+      for (const y of [-6.6, 6.6, 0]) {
+        const o = rng.range(-4, 4), l = a.w - 8;
+        g.beginPath(); g.rect(-l / 2 + o, y - 3.6, l, 7.2); g.fillStyle = y ? '#7d6547' : '#927755'; g.fill(); ink(g, 1.2);
+        for (const e of [-1, 1]) { g.beginPath(); g.ellipse((e * l) / 2 + o, y, 2.2, 3.6, 0, 0, TAU); g.fillStyle = '#c9ae83'; g.fill(); ink(g, 0.9); }
+      }
+      g.fillStyle = 'rgba(240,238,232,0.75)'; g.fillRect(-a.w * 0.3, -2.2, a.w * 0.36, 3);
+    });
+  },
+  trunk(g, a) {
+    const rng = seeded(a), l = a.w;
+    at(g, a, () => {
+      g.lineCap = 'round';
+      for (let i = 0; i < 7; i++) { const x = rng.range(-0.1, 0.48) * l, s = rng() < 0.5 ? -1 : 1; g.beginPath(); g.moveTo(x, 0); g.lineTo(x + rng.range(6, 16), s * rng.range(10, 21)); ink(g, 1.8, '#5b4a35'); }
+      g.beginPath(); g.moveTo(-l / 2, -5.4); g.lineTo(l / 2, -3); g.lineTo(l / 2, 3); g.lineTo(-l / 2, 5.4); g.closePath(); g.fillStyle = '#6f5a40'; g.fill(); ink(g, 1.4);
+      g.beginPath(); g.moveTo(-l / 2 + 8, -2.6); g.lineTo(l / 2 - 14, -1.4); ink(g, 2, 'rgba(240,238,232,0.7)');
+      g.beginPath(); g.ellipse(-l / 2, 0, 2.8, 5.6, 0, 0, TAU); g.fillStyle = '#c9ae83'; g.fill(); ink(g, 1.1);
+    });
+  },
+  /** A bank of earth, thrown up in a hurry. */
+  bank(g, a) {
+    const rng = seeded(a);
+    at(g, a, () => {
+      const w = a.w, h = a.h, pts = [];
+      for (let i = 0; i < 18; i++) { const q = (i / 18) * TAU; pts.push([Math.cos(q) * w * 0.53 * rng.range(0.92, 1.05), Math.sin(q) * h * 0.66 * rng.range(0.85, 1.1)]); }
+      trace(g, pts); g.fillStyle = '#85745b'; g.fill(); ink(g, 1.5);
+      g.beginPath(); g.ellipse(-w * 0.03, -h * 0.12, w * 0.4, h * 0.26, 0, 0, TAU); g.fillStyle = '#a08d70'; g.fill();
+      for (let i = 0; i < 6; i++) { g.beginPath(); g.arc(rng.range(-0.42, 0.42) * w, rng.range(-0.3, 0.4) * h, rng.range(1.2, 2.6), 0, TAU); g.fillStyle = '#6a5b46'; g.fill(); }
+    });
+  },
+  mill(g, a) {
+    g.save(); g.translate(a.x, a.y);
+    g.beginPath(); g.arc(0, 0, 34, 0, TAU); g.fillStyle = TONES[3][0]; g.fill(); ink(g, 2);
+    g.beginPath(); g.arc(0, 0, 25, 0, TAU); g.fillStyle = CITY.rust; g.fill(); ink(g, 1.4);
+    g.rotate(0.5);
+    for (let i = 0; i < 4; i++) {
+      g.rotate(TAU / 4);
+      if (i === 2) { g.beginPath(); g.moveTo(0, 0); g.lineTo(30, 3); ink(g, 4, '#5b4a35'); continue; }          // one sail shot away
+      g.beginPath(); g.rect(10, -2, 52, 13); g.fillStyle = 'rgba(226,217,196,0.92)'; g.fill(); ink(g, 1.2);
+      for (let x = 18; x < 60; x += 8) { g.beginPath(); g.moveTo(x, -2); g.lineTo(x, 11); ink(g, 0.9, 'rgba(38,42,29,0.5)'); }
+      g.beginPath(); g.moveTo(0, 0); g.lineTo(64, 0); ink(g, 3, '#5b4a35');
+    }
+    g.beginPath(); g.arc(0, 0, 6, 0, TAU); g.fillStyle = P.ink; g.fill(); g.restore();
+  },
+  lookout(g, a) {
+    at(g, a, () => {
+      g.beginPath(); g.rect(-24, -24, 48, 48); g.fillStyle = '#6d583f'; g.fill(); ink(g, 2);
+      for (let x = -17; x < 24; x += 7) { g.beginPath(); g.moveTo(x, -24); g.lineTo(x, 24); ink(g, 0.9, 'rgba(38,36,30,0.45)'); }
+      g.beginPath(); g.rect(-15, -15, 30, 30); g.fillStyle = '#e9e7e0'; g.fill(); ink(g, 1.6);
+      g.beginPath(); g.moveTo(-15, -15); g.lineTo(15, 15); g.moveTo(15, -15); g.lineTo(-15, 15); ink(g, 1.1);
+    });
   },
 
   /** A fingerpost: one plank per room, with an arrow that points the way. */

@@ -188,6 +188,13 @@ export class Tank {
       [this.x + lx * c - ly * s, this.y + lx * s + ly * c]);
   }
 
+  /** The parts of the tank somebody might see, best to shoot at first: turret, middle, sides, corners. World px. */
+  marks() {
+    const { f, b, hw } = this.box, c = Math.cos(this.angle), s = Math.sin(this.angle), t = this.turretBox;
+    const m = [[t ? t.px : 0, 0], [0, 0], [f, 0], [-b, 0], [0, hw], [0, -hw], [f, hw], [f, -hw], [-b, hw], [-b, -hw]];
+    return m.map(([lx, ly], i) => { const k = i > 1 ? 0.86 : 1; return [this.x + (lx * c - ly * s) * k, this.y + (lx * s + ly * c) * k]; });
+  }
+
   /** Oriented hull box against everything solid nearby (separating-axis test). */
   _collides() {
     const w = this.world, pts = this.corners();

@@ -3,66 +3,61 @@ import { P, FONT } from './palette.js';
 import { TAU, clamp } from '../core/rng.js';
 
 import { Ground } from './ground.js';
-import { drawPad, drawPadSign, drawCount, roundRect } from './sprites.js';
+import { drawPad, drawPadSign, drawCount, drawTrail, roundRect } from './sprites.js';
 import { drawModel } from './models.js';
+
+const MARK = 640, MARK_RES = 0.25, MARK_TILES = 40;       // px of world per tile of marks, its sharpness, how many to keep
 
 export class Renderer {
   constructor(world) {
     this.world = world;
     this.ground = new Ground(world);
-    this.decalScale = 0.25;
-    this.decals = null;
-    this.dg = null;
-    // Tread marks are a nicety. A device that refuses the extra canvas
-    // (low memory, mostly iOS) should still get the game.
-    try {
-      const c = document.createElement('canvas');
-      c.width = Math.ceil(world.pxW * this.decalScale);
-      c.height = Math.ceil(world.pxH * this.decalScale);
-      const dg = c.getContext('2d');
-      if (dg) {
-        dg.fillStyle = 'rgba(40,44,30,0.5)';
-        this.decals = c;
-        this.dg = dg;
-      } else {
-        console.warn('[garrison] no 2D context for the decal layer; skipping tread marks');
-      }
-    } catch (e) {
-      console.warn('[garrison] decal layer unavailable', e);
+    this.marks = new Map();                  // tread marks and scorches, in tiles made where they are needed
+    this.noMarks = false;
+  }
+
+  /** The tile of the marks layer at a place; made if `make`. A device short of memory simply goes without. */
+  _markTile(tx, ty, make) {
+    const key = ty * 1000 + tx;
+    let t = this.marks.get(key);
+    if (!t && make && !this.noMarks) {
+      try {
+        const c = document.createElement('canvas'); c.width = c.height = MARK * MARK_RES;
+        t = { c, g: c.getContext('2d') };
+        if (!t.g) { throw new Error('no 2D context'); }
+        t.g.scale(MARK_RES, MARK_RES); t.g.translate(-tx * MARK, -ty * MARK);
+        this.marks.set(key, t);
+        if (this.marks.size > MARK_TILES) { this.marks.delete(this.marks.keys().next().value); }     // the oldest ground forgets
+      } catch (e) { console.warn('[garrison] marks layer unavailable', e); this.noMarks = true; return null; }
     }
+    return t;
   }
 
   /** Tread mark / scorch stamped into the ground layer. */
   stamp(x, y, r, alpha = 0.16, color = '40,44,30') {
-    if (!this.dg) { return; }
-    const s = this.decalScale;
-    this.dg.globalAlpha = alpha;
-    this.dg.fillStyle = `rgba(${color},1)`;
-    this.dg.beginPath();
-    this.dg.arc(x * s, y * s, r * s, 0, TAU);
-    this.dg.fill();
-    this.dg.globalAlpha = 1;
+    for (let ty = Math.floor((y - r) / MARK); ty <= Math.floor((y + r) / MARK); ty++) {
+      for (let tx = Math.floor((x - r) / MARK); tx <= Math.floor((x + r) / MARK); tx++) {
+        const t = this._markTile(tx, ty, true);
+        if (!t) { return; }
+        t.g.globalAlpha = alpha;
+        t.g.fillStyle = `rgb(${color})`;
+        t.g.beginPath(); t.g.arc(x, y, r, 0, TAU); t.g.fill();
+      }
+    }
   }
 
   /** The city, then the tread marks and scorches on top of it. */
   drawGround(g, view, res) {
-    const w = this.world;
     this.ground.draw(g, view, res);
-
-    // ground decals (tread marks, scorches) - blit only the visible slice
-    const s = this.decalScale;
-    if (!this.decals) { return; }
-    const dx0 = Math.max(0, Math.floor(view.x0)), dy0 = Math.max(0, Math.floor(view.y0));
-    const dx1 = Math.min(w.pxW, Math.ceil(view.x1)), dy1 = Math.min(w.pxH, Math.ceil(view.y1));
-    if (dx1 > dx0 && dy1 > dy0) {
-      g.save();
-      g.globalAlpha = 0.85;
-      g.drawImage(
-        this.decals,
-        dx0 * s, dy0 * s, (dx1 - dx0) * s, (dy1 - dy0) * s,
-        dx0, dy0, dx1 - dx0, dy1 - dy0);
-      g.restore();
+    g.save();
+    g.globalAlpha = 0.85;
+    for (let ty = Math.floor(view.y0 / MARK); ty <= Math.floor(view.y1 / MARK); ty++) {
+      for (let tx = Math.floor(view.x0 / MARK); tx <= Math.floor(view.x1 / MARK); tx++) {
+        const t = this._markTile(tx, ty, false);
+        if (t) { g.drawImage(t.c, tx * MARK, ty * MARK, MARK, MARK); }
+      }
     }
+    g.restore();
   }
 
   /** Motor Pool: a painted pad and name under every bay. */
@@ -93,8 +88,8 @@ export class Renderer {
       g.fillStyle = 'rgba(38,42,29,0.5)';
       g.fillText(`${b.spec.nation} · ${b.spec.kind}`, b.x, ny + 13);
       const sp = b.spec;
-      g.fillText(`hull ${sp.hull.join('/')} mm`, b.x, ny + 26);
-      g.fillText(sp.turret ? `turret ${sp.turret.join('/')} mm` : 'no turret', b.x, ny + 38);
+      g.fillText(`${sp.hp.toLocaleString('en-US')} HP`, b.x, ny + 26);
+      g.fillText(`${sp.damage.toLocaleString('en-US')} damage`, b.x, ny + 38);
       g.fillText(`pierces ${sp.pen} mm${sp.hesh ? ' at any angle' : ''}`, b.x, ny + 50);
     }
     // one painted instruction on the floor
@@ -129,6 +124,7 @@ export class Renderer {
     for (const s of sortable) { s.draw(g); }
     for (const t of pads) { drawPadSign(g, t); if (t.wait > 0) { drawCount(g, t); } }
 
+    for (const q of bullets.trails) { drawTrail(g, q, bullets.t, view); }
     // shells: yours ink, theirs signal orange; one thrown up off a plate has its shadow below
     for (const b of bullets.list) {
       if (b.tumble) {
@@ -148,10 +144,6 @@ export class Renderer {
       g.save();
       g.translate(b.x, b.y);
       g.rotate(b.angle);
-      g.globalAlpha = 0.25;
-      g.fillStyle = c;
-      g.fillRect(-46, -1, 46, 2);
-      g.globalAlpha = 1;
       if (b.spin) { g.rotate(b.twirl || 0); blur(g, b.spin); }
       g.fillStyle = c; roundRect(g, -6, -3, 12, 6, 3); g.fill();
       g.restore();
@@ -198,8 +190,7 @@ function enemyTag(g, e) {
   g.textAlign = 'center'; g.textBaseline = 'middle';
   g.fillText(name, e.x, y);
   if (e.hp < e.maxHp) {
-    // a bar rather than pips: a Tiger II has sixteen
-    const bw = clamp(e.maxHp * 4, 26, 74);
+    const bw = clamp(e.maxHp / 30, 26, 74);
     g.fillStyle = 'rgba(38,42,29,0.75)';
     g.fillRect(e.x - bw / 2 - 1, y + 9, bw + 2, 6);
     g.fillStyle = P.red;

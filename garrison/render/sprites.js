@@ -1,3 +1,4 @@
+import { TRAIL } from '../entities/bullet.js';
 import { P, FONT } from './palette.js';
 import { TAU } from '../core/rng.js';
 import { PAD_R, PAD_WAIT } from '../entities/target.js';
@@ -118,3 +119,36 @@ export function drawSign(g, x, y, text, accent) {
 }
 
 export { rr as roundRect };
+
+/**
+ * A shell's trail (entities/bullet.js): every straight leg of its path is one tapered strip,
+ * bright and thin at the shell, wider and fainter the longer ago it passed, so there is
+ * nothing in it to break up at speed.
+ */
+export function drawTrail(g, q, now, view) {
+  const pts = [...q.pts, q.head], w0 = 0.9 + q.gun / 95, rgb = q.team === 'enemy' ? '214,88,46' : '250,246,234';
+  for (let i = 1; i < pts.length; i++) {
+    let a = pts[i - 1];
+    const b = pts[i];
+    if (now - b.t >= TRAIL) { continue; }
+    if (now - a.t > TRAIL) {                                  // its far end has faded: start where it hasn't
+      const k = (now - TRAIL - a.t) / (b.t - a.t || 1);
+      a = { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, t: now - TRAIL };
+    }
+    const dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy);
+    if (l < 0.5 || Math.max(a.x, b.x) < view.x0 - 20 || Math.min(a.x, b.x) > view.x1 + 20 || Math.max(a.y, b.y) < view.y0 - 20 || Math.min(a.y, b.y) > view.y1 + 20) { continue; }
+    const nx = -dy / l, ny = dx / l;
+    const age = (k) => (now - a.t - (b.t - a.t) * k) / TRAIL;         // 0 fresh, 1 gone
+    // a faint dark edge first, or it would be lost against the snow
+    for (const [c, strong, more] of [['44,40,32', 0.34, 1.5], [rgb, 0.85, 0]]) {
+      const fill = g.createLinearGradient(a.x, a.y, b.x, b.y);
+      for (const k of [0, 0.25, 0.5, 0.75, 1]) { fill.addColorStop(k, `rgba(${c},${(strong * Math.pow(Math.max(0, 1 - age(k)), 1.7)).toFixed(3)})`); }
+      const wa = w0 * (0.8 + age(0) * 1.9) + more, wb = w0 * (0.8 + age(1) * 1.9) + more;
+      g.fillStyle = fill;
+      g.beginPath();
+      g.moveTo(a.x + nx * wa, a.y + ny * wa); g.lineTo(b.x + nx * wb, b.y + ny * wb);
+      g.lineTo(b.x - nx * wb, b.y - ny * wb); g.lineTo(a.x - nx * wa, a.y - ny * wa);
+      g.closePath(); g.fill();
+    }
+  }
+}

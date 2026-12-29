@@ -11,6 +11,23 @@ import { load, save } from './storage.js';
  */
 const VOLUME = 0.72;
 const SOUND = 2700;                   // px/s: a shot across the map is seen before it is heard
+const TAU = Math.PI * 2;
+
+/*
+ * The guns. Each part is [seconds, level, pitch...] (see _shot). The seconds are to silence:
+ * a part is down to a tenth after a quarter of them.
+ * The 183 is the measure of the rest: they are up to twice as sharp, never half as big.
+ */
+const VOICES = {
+  75: { crack: [0.06, 0.6, 3300, 1500], bark: [0.62, 1.15, 690], blast: [0.7, 0.9, 2700, 95, 0.24], thump: [0.66, 0.95, 148, 46, 0.16], roll: [1.5, 0.75, 330] },
+  105: { crack: [0.07, 0.5, 2700, 1200], bark: [0.7, 1.05, 480], blast: [0.8, 0.96, 2300, 72, 0.36], thump: [0.84, 1, 120, 36, 0.22], roll: [2.4, 0.95, 290] },
+  120: { crack: [0.08, 0.5, 2300, 1050], bark: [0.7, 1.05, 390], blast: [0.8, 1, 2100, 62, 0.42], thump: [0.8, 0.95, 112, 33, 0.25], roll: [2.5, 0.95, 280] },
+  130: { crack: [0.09, 0.5, 2000, 950], bark: [0.8, 0.95, 290], blast: [0.86, 1, 2000, 56, 0.48], thump: [0.95, 1, 98, 27, 0.28], roll: [3, 1, 270] },
+  183: { crack: [0.1, 0.5, 1700, 900], blast: [0.8, 1, 1900, 50, 0.52], thump: [0.97, 1, 90, 24, 0.3], roll: [3.2, 0.95, 260], breech: [0.26, 0.09] },
+  // the Strv 103's long barrel: a whip-crack that comes back off the houses
+  long105: { crack: [0.09, 0.8, 3500, 1700], slap: [0.085, 0.55, 2100], bark: [0.6, 1.1, 590], blast: [0.72, 0.95, 2800, 80, 0.42], thump: [0.72, 0.95, 134, 40, 0.2], roll: [2.2, 0.85, 300] },
+};
+const voice = (spec) => VOICES[spec.voice] || VOICES[Object.keys(VOICES).map(Number).filter((k) => k).reduce((a, b) => (Math.abs(b - spec.gun) < Math.abs(a - spec.gun) ? b : a))];
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 
 export class Audio {
@@ -148,44 +165,107 @@ export class Audio {
 
   /* --------------------------------------------------------------- engine, air */
 
-  _buildEngine() {
-    const c = this.ctx;
-    const osc = (type, freq) => { const o = c.createOscillator(); o.type = type; o.frequency.value = freq; o.start(); return o; };
-    const amp = (v, to) => { const g = c.createGain(); g.gain.value = v; g.connect(to); return g; };
-    const gain = amp(0, this.mix);
-    // two rough low notes a hair apart, and a sine an octave down for the weight
-    const filt = c.createBiquadFilter(); filt.type = 'lowpass'; filt.frequency.value = 160; filt.Q.value = 2;
-    const chug = amp(0.75, gain); filt.connect(chug);
-    const a = osc('sawtooth', 30), b = osc('sawtooth', 30.4), sub = osc('sine', 15);
-    a.connect(amp(0.5, filt)); b.connect(amp(0.5, filt)); sub.connect(amp(0.9, chug));
-    // the cylinders: the whole thing throbs
-    const beat = osc('triangle', 9); beat.connect(amp(0.3, chug.gain));
-    // tracks
-    const clatter = c.createBufferSource(); clatter.buffer = this.white; clatter.loop = true;
-    const cf = c.createBiquadFilter(); cf.type = 'bandpass'; cf.frequency.value = 900; cf.Q.value = 0.8;
-    const tracks = amp(0, this.mix), links = amp(0.5, tracks);
-    clatter.connect(cf); cf.connect(links); clatter.start();
-    const link = osc('square', 8); link.connect(amp(0.5, links.gain));
-    // a gas turbine's whistle, for the tank that has one
-    const whine = osc('triangle', 900), jet = amp(0, this.mix); whine.connect(jet);
-    this.engine = { a, b, sub, beat, link, filt, gain, tracks, whine, jet };
+  /**
+   * A piston engine heard at its exhaust: a loop of `turns` turns of the crank, one thud for
+   * every cylinder that fires, `hz` of them a second. No two cylinders are quite as strong and
+   * none is quite on time, the same way each turn; that lope, not the note, is what makes it a
+   * big engine and not a hum.
+   */
+  _cylinders(cyl, hz, rough = 1) {
+    const sr = this.ctx.sampleRate, turns = Math.max(4, Math.round((hz * 1.8) / cyl)), count = cyl * turns;
+    const n = Math.round((count / hz) * sr), buf = this.ctx.createBuffer(1, n, sr), d = buf.getChannelData(0);
+    const force = Array.from({ length: cyl }, () => 1 + (Math.random() - 0.5) * 1.05 * rough), late = Array.from({ length: cyl }, () => (Math.random() - 0.5) * 0.26 * rough);
+    const len = Math.floor(sr * Math.min(0.05, 2.6 / hz));
+    for (let i = 0; i < count; i++) {
+      const c = i % cyl, at = Math.round(((i + late[c] + (Math.random() - 0.5) * 0.05) / hz) * sr);
+      const a = force[c] * (0.88 + Math.random() * 0.24), f = 74 + 26 * force[c];
+      let lp = 0;
+      for (let k = 0; k < len; k++) {
+        const t = k / sr;
+        lp += (Math.random() * 2 - 1 - lp) * 0.42;                                         // the gas behind the thud
+        const v = a * ((1 - Math.exp(-t * 2400)) * Math.exp(-t * 88) * Math.sin(TAU * f * t * (1 - t * 3)) + lp * 1.5 * Math.exp(-t * 105));
+        d[(((at + k) % n) + n) % n] += v;
+      }
+    }
+    let top = 0; for (let i = 0; i < n; i++) { top = Math.max(top, Math.abs(d[i])); }
+    for (let i = 0; i < n; i++) { d[i] /= top; }
+    return buf;
   }
 
-  /** speed01, throttle, boost: 0..1. The slower the tank, the lower its engine; boost sends any of them up. */
+  /** Track links coming down on the road wheels, ten to the second: steel on steel, dull. */
+  _links() {
+    const sr = this.ctx.sampleRate, n = sr * 2, buf = this.ctx.createBuffer(1, n, sr), d = buf.getChannelData(0);
+    for (let i = 0; i < 20; i++) {
+      const at = Math.floor(((i + Math.random() * 0.24) / 10) * sr), a = 0.5 + Math.random() * 0.5, f = 260 + Math.random() * 190;
+      let lp = 0;
+      for (let k = 0; k < sr * 0.07; k++) {
+        const t = k / sr;
+        lp += (Math.random() * 2 - 1 - lp) * 0.4;
+        d[(at + k) % n] += a * (lp * Math.exp(-t * 95) + 0.4 * Math.exp(-t * 60) * Math.sin(TAU * f * t) + 0.14 * Math.exp(-t * 80) * Math.sin(TAU * f * 2.7 * t));
+      }
+    }
+    return buf;
+  }
+
+  _buildEngine() {
+    const c = this.ctx;
+    const amp = (v, to) => { const g = c.createGain(); g.gain.value = v; g.connect(to); return g; };
+    const filter = (type, f, q, to, db = 0) => { const b = c.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; b.gain.value = db; b.connect(to); return b; };
+    const loop = (buf, to) => { const s = c.createBufferSource(); s.buffer = buf; s.loop = true; s.connect(to); s.start(0, Math.random() * buf.duration); return s; };
+    // exhaust: the pipe and the hull give it its hollow places, whatever the revs
+    const gain = amp(0, filter('highpass', 30, 0.6, this.mix));
+    const soft = c.createWaveShaper(), curve = new Float32Array(513);
+    for (let i = 0; i < 513; i++) { curve[i] = Math.tanh((i / 256 - 1) * 1.8); }
+    soft.curve = curve;
+    const tone = filter('lowpass', 500, 0.5, gain);
+    soft.connect(filter('peaking', 64, 1.1, filter('peaking', 150, 1.2, filter('peaking', 430, 0.8, tone, 12), 1), 6));
+    const low = amp(1, soft), high = amp(0, soft);
+    // gears, fan, intake
+    const works = amp(0, this.mix), hiss = filter('bandpass', 900, 0.7, works); loop(this.white, hiss);
+    const tracks = amp(0, this.mix), links = loop(this._links(), filter('lowpass', 2200, 0.5, tracks));
+    // a gas turbine has no beat at all: a roar, and two whistles that take their time to wind up
+    const jet = amp(0, this.mix), roar = filter('bandpass', 420, 0.55, amp(1, jet)); loop(this.brown, amp(2.4, roar)); loop(this.white, amp(0.35, roar));
+    const whine = [1, 1.51].map((k) => { const o = c.createOscillator(); o.type = 'sine'; o.connect(amp(k === 1 ? 0.13 : 0.05, jet)); o.start(); return [o, k]; });
+    this.engine = { gain, tone, low, high, works, hiss, tracks, links, jet, roar, whine, kind: '', runs: [] };
+  }
+
+  /** Put this tank's own engine in: its cylinders, turning over slowly and fast. */
+  _fitEngine(e, spec) {
+    const m = spec.engine || {}, kind = `${m.cyl || 12}/${m.rough || 1}`;
+    if (e.kind === kind) { return; }
+    e.kind = kind;
+    for (const r of e.runs) { r.src.stop(); r.src.disconnect(); }
+    e.runs = [[36, e.low], [92, e.high]].map(([hz, to]) => {
+      const src = this.ctx.createBufferSource();
+      src.buffer = (this.blocks ||= {})[`${kind}/${hz}`] ||= this._cylinders(m.cyl || 12, hz, m.rough || 1);
+      src.loop = true; src.connect(to); src.start();
+      return { src, hz };
+    });
+  }
+
+  /** speed01, throttle, boost: 0..1. `spec.engine` has its cylinders and revs; boost sends any of them over the top. */
   engineState(speed01, throttle, spec = {}, boost = 0) {
     const e = this.engine;
     if (!e) { return; }
-    const t = this.ctx.currentTime, set = (p, v, k = 0.15) => p.setTargetAtTime(v, t, k);
-    const rev = 0.82 + clamp01(((spec.speed || 200) - 130) / 240) * 0.5;
+    const t = this.ctx.currentTime, set = (p, v, k = 0.12) => p.setTargetAtTime(v, t, k);
+    const m = { cyl: 12, idle: 650, max: 2100, ...(spec.engine || {}) };
+    if (!spec.turbine) { this._fitEngine(e, spec); }
     const push = boost * (0.35 + 0.65 * throttle);                    // off the throttle it only blips
-    const f = (27 + speed01 * 27 + throttle * 9) * rev * (1 + push * 0.55);
-    set(e.a.frequency, f); set(e.b.frequency, f * 1.012); set(e.sub.frequency, f);
-    set(e.beat.frequency, f / 3.2); set(e.link.frequency, 5 + speed01 * 17 + push * 7);
-    set(e.filt.frequency, 130 + speed01 * 230 + throttle * 110 + push * 330);
-    set(e.gain.gain, 0.055 + speed01 * 0.035 + throttle * 0.02 + push * 0.022, 0.2);
-    set(e.tracks.gain, speed01 * speed01 * (0.024 + push * 0.012));
-    set(e.whine.frequency, 900 + speed01 * 1300 + throttle * 300 + push * 900, 0.5 - push * 0.25);
-    set(e.jet.gain, spec.turbine ? 0.004 + speed01 * 0.007 + push * 0.004 : 0, 0.3);
+    const load = clamp01(throttle * 0.75 + push * 0.35), revs = clamp01(speed01 * 0.72 + throttle * 0.28);
+    const rpm = (m.idle + (m.max - m.idle) * revs) * (1 + push * 0.4);
+    // A four-stroke fires each cylinder every other turn, and each bank of the V has a pipe of
+    // its own, so the beat you hear is half the engine's: a V12 at 1850 turns gives 92 a second.
+    const hz = (rpm / 240) * m.cyl, mix = clamp01((hz - 48) / 44);
+    const piston = spec.turbine ? 0 : 1, jet = 1 - piston;
+    for (const r of e.runs) { set(r.src.playbackRate, hz / r.hz, 0.14); }
+    set(e.low.gain, Math.cos((mix * Math.PI) / 2)); set(e.high.gain, Math.sin((mix * Math.PI) / 2));
+    set(e.tone.frequency, 480 + revs * 700 + load * 900 + push * 700);
+    set(e.gain.gain, piston * (0.075 + revs * 0.03 + load * 0.035 + push * 0.02), 0.18);
+    set(e.hiss.frequency, 600 + revs * 700); set(e.works.gain, piston * (0.004 + revs * revs * 0.018 + load * 0.008));
+    set(e.links.playbackRate, 0.4 + speed01 * 1.9 + push * 0.4); set(e.tracks.gain, speed01 * (0.03 + speed01 * 0.05 + push * 0.015));
+    const spool = 0.3 + revs * 0.6 + push * 0.45;
+    for (const [o, k] of e.whine) { set(o.frequency, (700 + spool * 1900) * k, 0.55); }
+    set(e.roar.frequency, 260 + spool * 560, 0.4); set(e.jet.gain, jet * (0.08 + spool * 0.21), 0.35);
     if (t > this.nextRumble) {
       if (this.nextRumble) { this._farGuns(t); }
       this.nextRumble = t + 5 + Math.random() * 11;
@@ -220,26 +300,37 @@ export class Audio {
 
   /* -------------------------------------------------------------------- guns */
 
-  /** Your gun, by caliber in mm: from the 75's hard bark to the 183, which is mostly thunder. */
-  fire(mm = 100) {
+  /**
+   * One shot. A gun this size is never small: what tells a 75 from a 183 is how sharp it is and
+   * how high it barks, not how soon it is over. So every voice keeps its body for a third of a
+   * second at least and its thunder after that, and only the pitches, the edge and the length of
+   * the roll go by the gun (VOICES).
+   */
+  _shot(t, v, vol, { out = this.blast, air = 1 } = {}) {
+    const part = (p, f) => { if (p) { f(...p); } };
+    part(v.crack, (dur, a, f0, f1) => this._noise(t, dur, a * vol * air, { type: 'highpass', f0, f1, attack: 0.001, send: 0.15 }));
+    part(v.slap, (at, a, f) => this._noise(t + at, 0.09, a * vol * air, { type: 'bandpass', f0: f, f1: f * 0.6, q: 0.8, attack: 0.001, send: 0.5 }));   // the crack coming back off the houses
+    part(v.bark, (dur, a, f) => this._noise(t, dur, a * vol, { type: 'bandpass', f0: f * 1.5, f1: f * 0.55, q: 0.75, attack: 0.002, send: 0.25, out }));
+    part(v.blast, (dur, a, f0, f1, send) => this._noise(t, dur, a * vol, { f0, f1, attack: 0.002, send, out }));
+    part(v.thump, (dur, a, f0, f1, send) => this._tone(t, dur, a * vol, { f0, f1, slide: 0.6, send, out }));
+    part(v.roll, (dur, a, f) => this._noise(t + 0.05, dur, a * vol, { buf: this.brown, f0: f, f1: 45, attack: 0.08, send: 0.4 }));
+    part(v.breech, (at, a) => this._tone(t + at, 0.12, a * vol * air, { type: 'triangle', f0: 210, f1: 120, send: 0.3 }));
+  }
+
+  /** Your gun: `spec.voice` if the tank has one of its own, or the voice for its caliber. */
+  fire(spec) {
     if (!this.ctx) { return; }
-    const t = this.ctx.currentTime, k = clamp01((mm - 75) / 108), out = this.blast;
-    this._noise(t, 0.05 + k * 0.05, 0.5, { type: 'highpass', f0: 2600 - k * 900, f1: 900, attack: 0.001, send: 0.15 });      // crack
-    this._noise(t, 0.2 + k * 0.6, 0.55 + k * 0.45, { f0: 2600 - k * 700, f1: 90 - k * 40, attack: 0.002, send: 0.12 + k * 0.4, out });   // blast
-    this._tone(t, 0.22 + k * 0.75, 0.6 + k * 0.4, { f0: 125 - k * 35, f1: 38 - k * 14, slide: 0.6, send: 0.1 + k * 0.2, out });           // thump
-    if (k > 0.1) {
-      this._noise(t + 0.05, 1 + k * 2.2, 0.35 + k * 0.6, { buf: this.brown, f0: 260, f1: 45, attack: 0.08, send: 0.4 });       // thunder
-      this._tone(t + 0.16 + k * 0.1, 0.12, 0.09, { type: 'triangle', f0: 210, f1: 120, send: 0.3 });                             // breech
-    }
+    this._shot(this.ctx.currentTime, voice(spec), 1);
   }
 
   /** Someone else's gun, `d` px away: later, duller and more echo the farther off it is. */
-  enemyFire(mm = 88, d = 0) {
+  enemyFire(spec, d = 0) {
     if (!this.ctx) { return; }
-    const near = Math.max(0.16, 1 - d / 950), t = this.ctx.currentTime + d / SOUND, k = clamp01((mm - 75) / 108), out = this.blast;
-    this._noise(t, 0.3 + k * 0.5, 0.5 * near, { f0: 300 + 1500 * near * near, f1: 60, send: 0.65 - near * 0.3, out });
-    this._tone(t, 0.35 + k * 0.4, 0.42 * near, { f0: 95 - k * 25, f1: 30, slide: 0.7, out });
-    this._noise(t + 0.06, 1 + k * 1.2, 0.3 * near, { buf: this.brown, f0: 200, f1: 45, attack: 0.1, send: 0.5 });
+    const near = Math.max(0.2, 1 - d / 1300), t = this.ctx.currentTime + d / SOUND;
+    const dull = this.ctx.createBiquadFilter(); dull.type = 'lowpass'; dull.frequency.value = 240 + 3200 * near * near;
+    dull.connect(this.blast);
+    const s = this.ctx.createGain(); s.gain.value = 0.5 - near * 0.35; dull.connect(s); s.connect(this.echo);
+    this._shot(t, voice(spec), 0.66 * near, { out: dull, air: near * near });
   }
 
   /** A tank going up: two blasts, a long roll, bits raining after. */
@@ -272,16 +363,17 @@ export class Audio {
     const t = this.ctx.currentTime;
     this._tone(t, 0.28, 0.6 * near, { f0: 150, f1: 42, slide: 0.6, out: this.blast });
     this._noise(t, 0.22, 0.5 * near, { type: 'bandpass', f0: 1900, f1: 300, q: 0.9, attack: 0.001, send: 0.25, out: this.blast });
-    this._ring(t + 0.01, 150, 0.35, 0.09 * near);
+    this._noise(t, 0.5, 0.45 * near, { f0: 900, f1: 80, send: 0.3, out: this.blast });
+    this._ring(t + 0.01, 128, 0.3, 0.06 * near);
   }
 
   /** A shell stops dead on the plate: the whole tank rings like a bell. */
   clang(near = 1) {
     if (!this.ctx) { return; }
     const t = this.ctx.currentTime;
-    this._tone(t, 0.18, 0.5 * near, { f0: 110, f1: 50, out: this.blast });
-    this._noise(t, 0.04, 0.4 * near, { type: 'highpass', f0: 2400, f1: 1500, attack: 0.001, send: 0.3 });
-    this._ring(t, 196, 1.1, 0.2 * near, 0.45);
+    this._tone(t, 0.4, 0.62 * near, { f0: 118, f1: 46, out: this.blast });
+    this._noise(t, 0.3, 0.4 * near, { type: 'bandpass', f0: 900, f1: 260, q: 0.8, attack: 0.001, send: 0.3, out: this.blast });
+    this._ring(t, 146, 0.9, 0.17 * near, 0.45);
   }
 
   /**

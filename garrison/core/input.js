@@ -17,7 +17,7 @@ export class Input {
     this.finger = false;          // aiming by touch: a tap fires once the gun has come round to it
     this.tapT = 0;                // s a tap still waits for the gun
     this.wheel = 0;               // px scrolled since the game last looked
-    this.enabled = true;
+    this.menu = false;            // a menu is open: leave it the keys
     this._bind();
   }
 
@@ -27,7 +27,7 @@ export class Input {
     ]);
     addEventListener('keydown', (e) => {
       if (e.repeat) { return; }
-      if (blocked.has(e.code)) { e.preventDefault(); }
+      if (blocked.has(e.code) && !this.menu) { e.preventDefault(); }
       this.keys.add(e.code);
       this.pressed.add(e.code);
       if (e.code === 'ArrowLeft' || e.code === 'ArrowRight' ||

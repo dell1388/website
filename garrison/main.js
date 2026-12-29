@@ -19,11 +19,13 @@ import MODULES from './modules/index.js';
 import { HUD } from './ui/hud.js';
 import { Minimap } from './ui/minimap.js';
 import { Overlays } from './ui/overlays.js';
+import { Bestiary } from './ui/bestiary.js';
 import { clamp, angleDelta } from './core/rng.js';
 import { P, FONT } from './render/palette.js';
 import { requireCanvas, el, showFallback, warnStale } from './core/dom.js';
 
 const ZOOM = { min: 0.55, max: 2.2 };       // how far the wheel goes either way from the usual view
+const FAR = 2000;                           // px: farther than this from you, crews are run at a lower rate
 const EXPOSED = 8;                          // s after hitting an enemy that they will fire into the rear at you
 
 class Game {
@@ -58,6 +60,7 @@ class Game {
     const mapCanvas = el('minimap');
     this.minimap = mapCanvas && mapCanvas.getContext ? new Minimap(mapCanvas, this.world) : null;
     this.overlays = new Overlays(this);
+    this.bestiary = new Bestiary(this);
     // Back button: the browser may restore this page from its cache, frozen on
     // the way out. Clear that and any keys that were held when we left.
     addEventListener('pageshow', (e) => {
@@ -72,6 +75,7 @@ class Game {
 
     this.time = 0;
     this.paused = false;
+    this.still = 0;                // frames drawn since the pause
     this.treadT = 0;
     this.stats = null;
 
@@ -134,6 +138,7 @@ class Game {
   _resize() {
     const dpr = Math.min(2, devicePixelRatio || 1);
     const w = innerWidth, h = innerHeight;
+    this.still = 0;
     this.canvas.width = Math.floor(w * dpr);
     this.canvas.height = Math.floor(h * dpr);
     this.canvas.style.width = w + 'px';
@@ -165,12 +170,14 @@ class Game {
   _tick(dt) {
 
     // pause + mute stay live while paused, so Esc toggles both ways
-    if (this.input.hit('Escape') || this.input.hit('KeyP')) { this.overlays.setPaused(!this.paused); }
+    if (this.input.hit('KeyB')) { this.bestiary.toggle(!this.bestiary.open); }
+    if (this.input.hit('Escape') || this.input.hit('KeyP')) { if (this.bestiary.open) { this.bestiary.toggle(false); } else { this.overlays.setPaused(!this.paused); } }
+    this.input.menu = this.paused;                        // Tab, Space and the arrows work the menus then
     if (this.input.hit('KeyM')) { this._toggleMute(); }
     if (this.input.hit('KeyH') && this.hud.toggleLog) { this.hud.toggleLog(); }
-    if (!this.paused) { this._update(dt); }
-
-    this._draw(dt);
+    if (!this.paused) { this._update(dt); this.still = 0; } else { this.still++; }
+    // behind a menu nothing moves: a few frames to settle, then the picture can stand
+    if (this.still < 30) { this._draw(dt); }
   }
 
   /** A handful of bad frames is survivable; a broken game is not. */
@@ -220,7 +227,12 @@ class Game {
     if (tank.exposedT > 0) { tank.exposedT -= dt; }
 
     for (const e of this.enemies) {
-      const shot = e.think(dt, { player: tank, world: this.world, enemies: this.enemies });
+      // a crew far off that knows nothing of you thinks a few times a second, not every frame
+      const idle = e.alert <= 0 && Math.max(Math.abs(e.x - tank.x), Math.abs(e.y - tank.y)) > FAR;
+      e.owed = (e.owed || 0) + dt;
+      if (idle && e.owed < 0.08) { continue; }
+      const shot = e.think(Math.min(0.1, e.owed), { player: tank, world: this.world, enemies: this.enemies });
+      e.owed = 0;
       if (shot) { this._enemyFire(e, shot); }
     }
     this._separateTanks();
@@ -241,12 +253,6 @@ class Game {
         this.renderer.stamp(x, y, 7, 0.12);
         this.audio.thud(Math.max(0.12, 1 - Math.hypot(x - tank.x, y - tank.y) / 900));
         this.registry.emit('wall:hit', { x, y });
-      },
-      onTrail: (b) => {
-        this.particles.spawn({
-          x: b.x, y: b.y - (b.h || 0) * 0.6, vx: 0, vy: 0, life: 0.35, max: 0.35, size: 3,
-          color: b.team === 'enemy' ? 'rgba(200,83,45,0.45)' : '#ddd6c0', shape: 'smoke', drag: 0.9, fade: 0.6,
-        });
       },
     });
 
@@ -367,10 +373,10 @@ class Game {
       const x = t.x + Math.cos(m.angle) * d, y = t.y + Math.sin(m.angle) * d;
       if (this.world.isWallPx(x, y)) { m.x = x - Math.cos(m.angle) * 5; m.y = y - Math.sin(m.angle) * 5; break; }
     }
-    this.bullets.spawn(m.x, m.y, m.angle, { damage: t.damage, pen: t.pen, hesh: t.spec.hesh, speed: t.spec.shell });
+    this.bullets.spawn(m.x, m.y, m.angle, { damage: t.damage, pen: t.pen, hesh: t.spec.hesh, speed: t.spec.shell, gun: t.spec.gun });
     // a big gun kicks, an autocannon taps
-    this.camera.kick(t.damage >= 20 ? 18 : t.damage >= 4 ? 8 : 2);
-    this.audio.fire(t.spec.gun);
+    this.camera.kick(t.spec.gun > 150 ? 18 : t.spec.gun > 90 ? 8 : 2);
+    this.audio.fire(t.spec);
     const ca = Math.cos(m.angle), sa = Math.sin(m.angle);
     this.particles.burst(m.x + ca * 6, m.y + sa * 6, 14, {
       color: ['#fff3c4', '#ffd47a', '#ff9d4d'], speed: 260, life: 0.32, size: 5,
@@ -384,14 +390,14 @@ class Game {
   }
 
   _enemyFire(e, shot) {
-    this.bullets.spawn(shot.x, shot.y, shot.angle, { team: 'enemy', speed: shot.speed, damage: shot.damage, pen: shot.pen, from: e.spec.name });
+    this.bullets.spawn(shot.x, shot.y, shot.angle, { team: 'enemy', speed: shot.speed, damage: shot.damage, pen: shot.pen, gun: e.spec.gun, from: e.spec.name });
     const ca = Math.cos(shot.angle), sa = Math.sin(shot.angle);
     this.particles.burst(shot.x + ca * 4, shot.y + sa * 4, 8, {
       color: ['#fff3c4', '#ffd47a', '#ff9d4d'], speed: 200, life: 0.25, size: 4,
       vx: ca * 100, vy: sa * 100, drag: 0.82, shape: 'spark',
     });
     const d = Math.hypot(e.x - this.tank.x, e.y - this.tank.y);
-    this.audio.enemyFire(e.spec.gun, d);
+    this.audio.enemyFire(e.spec, d);
     this.registry.emit('enemy:fire', e);
   }
 
@@ -415,6 +421,7 @@ class Game {
   _hitEnemy(e, b) {
     const hit = strike(e, b);
     if (!hit) { return null; }
+    if (hit.result === 'over') { e.note = verdict(hit); e.noteT = 1.1; return hit; }
     const x = hit.x, y = hit.y, hurt = hit.damage > 0;
     this._plate(e, hit, x, y, b);
     this.camera.kick(hurt ? 5 : 3);
@@ -455,14 +462,15 @@ class Game {
 
   _hurtPlayer(b) {
     const tank = this.tank;
-    if (tank.shield > 0) { this.audio.clang(0.6); return null; }
+    if (tank.shield > 0) { this.audio.clang(0.6); return { result: 'stopped', damage: 0 }; }
     const hit = strike(tank, b);
     if (!hit) { return null; }
+    if (hit.result === 'over') { tank.note = 'SHELL PASSED OVER YOUR COVER'; tank.noteT = 1.1; return hit; }
     const x = hit.x, y = hit.y;
     this._plate(tank, hit, x, y, b);
     tank.calm = 0;
     this.registry.emit('player:hit', tank);
-    this.hud.logHit('taken', logLine(hit, b.from, tank.hp - hit.damage < 0.01));
+    this.hud.logHit('taken', logLine(hit, b.from, tank.hp - hit.damage < 1));
     if (!hit.damage) { this.camera.kick(6); return hit; }
     this.particles.burst(x, y, 12, {
       color: ['#fff3c4', '#c8532d', '#5f6b3c'], speed: 200, life: 0.45, size: 4, drag: 0.86,
@@ -471,7 +479,7 @@ class Game {
     this.hurtT = 0.35;
     this.camera.kick(10);
     this.audio.hurt();
-    if (tank.hp < 0.01) {
+    if (tank.hp < 1) {
       tank.hp = 0;
       tank.dead = true;
       tank.respawnT = 2.2;
@@ -591,7 +599,7 @@ class Game {
  * fonts arrive late they simply appear - nothing needs to wait for them,
  * and a font CDN that never answers can no longer hold the game hostage.
  */
-export const VERSION = '2026.12.29-5';
+export const VERSION = '2026.12.29-6';
 
 const boot = () => {
   try {

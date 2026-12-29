@@ -91,7 +91,8 @@ export class HUD {
   update(dt, state) {
     const { tank, world } = state;
     const room = world.roomAtPx(tank.x, tank.y);
-    const place = room || (world.isEast(tank) ? 'east' : tank.y > world.safeY ? 'rear' : tank.y > world.frontY + 80 ? 'outskirts' : 'front');
+    const land = world.countryAt(tank.x, tank.y);
+    const place = room || (land && !(land.id === 'meadows' && tank.y < world.safeY) && land) || (world.isEast(tank) ? 'east' : tank.y > world.safeY ? 'rear' : tank.y > world.frontY + 80 ? 'outskirts' : 'front');
     if (place !== this.currentRoom) {
       this.currentRoom = place;
       if (room) {
@@ -100,7 +101,7 @@ export class HUD {
         this.showToast(room.name, room.blurb);
         state.registry.emit('room:enter', room);
       } else {
-        const [name, blurb] = PLACES[place];
+        const [name, blurb] = PLACES[place] || [place.name, place.blurb];
         text(this.roomName, name);
         text(this.roomBlurb, blurb);
       }
@@ -121,7 +122,7 @@ export class HUD {
       this.armorFill.classList.toggle('low', armor <= 0.4);
     }
     const nm = tank.spec ? tank.spec.name.toUpperCase() + ' · ' : '';
-    text(this.armorLabel, nm + (tank.dead ? 'KNOCKED OUT' : tank.noteT > 0 ? tank.note : armor <= 0.4 ? 'ARMOR LOW' : 'ARMOR'));
+    text(this.armorLabel, nm + (tank.dead ? 'KNOCKED OUT' : tank.noteT > 0 ? tank.note : `${Math.ceil(tank.hp).toLocaleString('en-US')} / ${tank.maxHp.toLocaleString('en-US')} HP`));
     if (this.speedFill) { this.speedFill.style.transform = `scaleX(${Math.min(1, tank.speed01)})`; }
 
     if (this.toastT > 0) {
