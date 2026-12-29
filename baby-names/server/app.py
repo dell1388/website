@@ -102,6 +102,22 @@ def covers(gender, list_gender):
     return gender == list_gender or gender == 'unisex'
 
 
+def low_spot(n, block=1):
+    """Where to insert `block` names into a list of `n` so that they sit in
+    the middle of the bottom quartile (87.5% of the way down)."""
+    return max(0, min(n, math.floor(0.875 * (n + block) - block / 2 + 0.5)))
+
+
+def fold_bottom(lst):
+    """Lists used to keep a separate, unsorted bottom bin. Move its names, in
+    order, to the middle of the bottom quartile."""
+    low = lst.pop('bottom', None) or []
+    if low:
+        at = low_spot(len(lst['sorted']), len(low))
+        lst['sorted'][at:at] = low
+    return len(low)
+
+
 # ---------------------------------------------------------------------- store
 
 class Store:
@@ -130,10 +146,15 @@ class Store:
             self.names = self.read_json('names.json', [])
             self.rankings = self.read_json('rankings.json', {})
             self.public = self.read_json('public.json', {})
-            migrated = self.migrate()
-            self.normalize()
-            if migrated:
+            old_ranks = self.migrate()
+            split = self.split_ratings()
+            folded = self.normalize()
+            if old_ranks:
                 self.save('migrate names.json ranks into rankings.json')
+            if split:
+                self.save('separate public scores for each list')
+            if folded:
+                self.save('moved %d bottom-bin names into the sorted lists' % folded)
 
     def migrate(self):
         """Old format kept ranks inline: {"ranks": {"benGirl": 3, ...}}."""
@@ -153,8 +174,27 @@ class Store:
         log('migrated', len(self.names), 'names,', sum(len(v) for v in lists.values()), 'ranks')
         return True
 
+    def split_ratings(self):
+        """Public scores used to be one per name, {"Quinn": {"r": ..}}; now each
+        list has its own, {"girl": {"Quinn": {"r": ..}}, "boy": {..}}. A unisex
+        name starts both lists from the score it had."""
+        old = self.public.get('ratings') or {}
+        flat = {nm: r for nm, r in old.items() if isinstance(r, dict) and 'r' in r}
+        if not flat:
+            return False
+        gender = {n['name']: n.get('gender') for n in self.names if n.get('name')}
+        new = {g: dict(old.get(g) or {}) for g in GENDERS}
+        for nm, r in flat.items():
+            for g in GENDERS:
+                if covers(gender.get(nm), g):
+                    new[g].setdefault(nm, dict(r))
+        self.public['ratings'] = new
+        return True
+
     def normalize(self):
-        """Repair anything a hand edit could break; idempotent."""
+        """Repair anything a hand edit could break; idempotent. Returns how
+        many names it moved out of old bottom bins."""
+        folded = 0
         seen, clean = set(), []
         for n in self.names:
             if not isinstance(n, dict) or not n.get('name'):
@@ -184,11 +224,15 @@ class Store:
                             keep.append(nm)
                             taken.add(nm)
                     lst[part] = keep
+                folded += fold_bottom(lst)
         ratings = self.public.setdefault('ratings', {})
-        for nm in list(ratings):
-            if nm not in by:
-                del ratings[nm]
+        for g in GENDERS:
+            lst = ratings.setdefault(g, {})
+            for nm in list(lst):
+                if nm not in by:
+                    del lst[nm]
         self.public.setdefault('votes', 0)
+        return folded
 
     def save(self, msg=None):
         with self.lock:
@@ -216,11 +260,14 @@ class Store:
         return '[\n' + ',\n'.join(rows) + '\n]\n'
 
     def dump_public(self):
-        r = self.public['ratings']
-        rows = ['    %s: %s' % (json.dumps(k, ensure_ascii=False), json.dumps(r[k]))
-                for k in sorted(r, key=str.lower)]
+        lists = []
+        for g in GENDERS:
+            r = self.public['ratings'][g]
+            rows = ['      %s: %s' % (json.dumps(k, ensure_ascii=False), json.dumps(r[k]))
+                    for k in sorted(r, key=str.lower)]
+            lists.append('    "%s": {\n%s\n    }' % (g, ',\n'.join(rows)))
         return ('{\n  "votes": %d,\n  "ratings": {\n%s\n  }\n}\n'
-                % (self.public['votes'], ',\n'.join(rows)))
+                % (self.public['votes'], ',\n'.join(lists)))
 
     # -- lookups
     def find(self, name):
@@ -230,29 +277,51 @@ class Store:
                 return n
         return None
 
-    def rating(self, name):
-        return self.public['ratings'].setdefault(name, {'r': ELO_START, 'w': 0, 'l': 0})
+    def rating(self, name, g):
+        """A name's public score in one list. When a name joins a second list
+        (girl -> unisex), it starts there from the score it already has."""
+        lists = self.public['ratings']
+        if name not in lists[g]:
+            other = lists[GENDERS[1 - GENDERS.index(g)]].get(name)
+            return dict(other) if other else {'r': ELO_START, 'w': 0, 'l': 0}
+        return lists[g][name]
+
+    def list_view(self, lst):
+        # `bottom` is always empty; pages loaded before the bin was removed read it.
+        return {'sorted': lst['sorted'], 'bottom': []}
 
     # -- public actions
     def public_view(self):
         with self.lock:
             out = []
             for n in self.names:
-                r = self.public['ratings'].get(n['name'], {})
+                scores = {}
+                for g in GENDERS:
+                    if covers(n['gender'], g):
+                        r = self.rating(n['name'], g)
+                        scores[g] = {'r': round(r.get('r', ELO_START), 1), 'w': r.get('w', 0), 'l': r.get('l', 0)}
                 out.append({
                     'name': n['name'], 'gender': n['gender'],
                     'origin': n.get('origin'), 'meaning': n.get('meaning'),
                     'new': n['status'] == 'pending',
-                    'r': round(r.get('r', ELO_START), 1), 'w': r.get('w', 0), 'l': r.get('l', 0),
+                    'scores': scores,
+                    # For pages loaded before each list had its own score.
+                    **next(iter(scores.values())),
                 })
             return {'names': out, 'votes': self.public['votes']}
 
-    def vote(self, winner, loser):
+    def vote(self, winner, loser, g=None):
         with self.lock:
             a, b = self.find(winner), self.find(loser)
             if not a or not b or a is b:
                 raise ApiError(400, 'unknown names')
-            ra, rb = self.rating(a['name']), self.rating(b['name'])
+            shared = [x for x in GENDERS if covers(a['gender'], x) and covers(b['gender'], x)]
+            if g is None and len(shared) == 1:   # an older page; only one list it can be
+                g = shared[0]
+            if g not in shared:
+                raise ApiError(400, 'Please reload the page to keep voting.')
+            ra, rb = self.rating(a['name'], g), self.rating(b['name'], g)
+            self.public['ratings'][g].update({a['name']: ra, b['name']: rb})
             exp = 1.0 / (1.0 + 10 ** ((rb['r'] - ra['r']) / 400.0))
             delta = ELO_K * (1.0 - exp)
             ra['r'] = round(ra['r'] + delta, 2)
@@ -297,7 +366,8 @@ class Store:
             return {
                 'me': user,
                 'names': self.names,
-                'rankings': {u: self.rankings[u] for u in USERS},
+                'rankings': {u: dict(self.rankings[u], **{g: self.list_view(self.rankings[u][g]) for g in GENDERS})
+                             for u in USERS},
                 'public': self.public_view(),
             }
 
@@ -315,10 +385,10 @@ class Store:
             n = self.find(name)
             if not n or n['status'] != 'family' or not covers(n['gender'], gender):
                 raise ApiError(400, 'That name is not in this list.')
-            if n['name'] in lst['sorted'] or n['name'] in lst['bottom']:
-                return {'ok': True, 'already': True, 'list': lst}
-            if position == 'bottom':
-                lst['bottom'].append(n['name'])
+            if n['name'] in lst['sorted']:
+                return {'ok': True, 'already': True, 'list': self.list_view(lst)}
+            if position == 'bottom':   # an older page, from when there was a bin
+                lst['sorted'].insert(low_spot(len(lst['sorted'])), n['name'])
             else:
                 if after is not None and after in lst['sorted']:
                     pos = lst['sorted'].index(after) + 1
@@ -337,17 +407,23 @@ class Store:
                 comparisons = 0
             self.rankings[user]['stats']['comparisons'] += comparisons
             self.save()
-            return {'ok': True, 'list': lst}
+            return {'ok': True, 'list': self.list_view(lst)}
 
-    def rerank(self, user, gender, name):
+    def rerank(self, user, gender, name, comparisons=0):
+        """Take a name out of a list. Undo also takes back its `comparisons`."""
         if gender not in GENDERS:
             raise ApiError(400, 'bad list')
         with self.lock:
             lst = self.rankings[user][gender]
-            for part in ('sorted', 'bottom'):
-                if name in lst[part]:
-                    lst[part].remove(name)
-            self.save()
+            if name in lst['sorted']:
+                lst['sorted'].remove(name)
+                try:
+                    back = max(0, min(int(comparisons or 0), 50))
+                except (TypeError, ValueError):
+                    back = 0
+                stats = self.rankings[user]['stats']
+                stats['comparisons'] = max(0, stats['comparisons'] - back)
+                self.save()
             return {'ok': True}
 
     def update_name(self, user, name, fields):
@@ -616,7 +692,7 @@ def make_handler(store, git, cfg):
                 if not VOTES.hit(ip) or not VOTES_DAY.hit(ip):
                     raise ApiError(429, 'Slow down a little!')
                 b = self.body()
-                return self.send(200, store.vote(b.get('winner'), b.get('loser')))
+                return self.send(200, store.vote(b.get('winner'), b.get('loser'), b.get('list')))
             if method == 'POST' and path == '/add':
                 if not ADDS.hit(ip):
                     raise ApiError(429, 'That is a lot of names - try again later.')
@@ -663,7 +739,7 @@ def make_handler(store, git, cfg):
                 return self.send(200, store.place(u, b.get('gender'), b.get('name'), b.get('position'),
                                                   b.get('after'), b.get('comparisons')))
             if path == '/private/rerank':
-                return self.send(200, store.rerank(u, b.get('gender'), b.get('name')))
+                return self.send(200, store.rerank(u, b.get('gender'), b.get('name'), b.get('comparisons')))
             if path == '/private/add':
                 return self.send(200, store.add_name(b.get('name'), b.get('gender'), u, 'family',
                                                      b.get('origin'), b.get('meaning')))
