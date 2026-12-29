@@ -115,6 +115,18 @@ Two more pages, behind the same password, say which IP did what:
   never written. Entries marked `"from": "page"` are reported by the browser
   and could be faked; the rest is what the server itself did.
 
+**Nicknames and mutes** are set on Name Nursery's Admin tab,
+**https://benpewitt.com/baby-names/#admin** (Ben's Name Nursery login, checked
+by the server on every request; Sarah's doesn't open it). It shows the Name
+Nursery log live, and works without the /visitors/ password. A muted IP's votes
+are answered as usual and logged as muted, but change no score or count; votes
+from before the mute stay, and unmuting only affects later votes. IPv6 addresses
+go by their /64. All of it is in `/var/lib/baby-names/admin/ips.json` (service
+and root only, in neither git repo); the /visitors/ pages show it within 2
+minutes. The visitors job writes `/var/lib/visitors/places.json` so that the tab
+can say where an IP is. Names added before the log started were filled in once
+from the data repo's history, marked `"from": "history"`, with no IP.
+
 Change how long they are kept with `keep_request_days` and `keep_nursery_days`
 in `/etc/visitors/config.json`.
 

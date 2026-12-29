@@ -16,12 +16,19 @@ Every action is logged with the IP it came from, one JSON object per line, to
 /var/lib/baby-names/logs/actions.log (config: "log_dir"): never inside a git
 checkout or the web root, never with a password or cookie in it. The visitors
 job reads it and shows it on the private /visitors/ pages.
+
+The Admin tab (ben's login only) shows the same log live, and keeps nicknames
+and mutes for IPs in /var/lib/baby-names/admin/ips.json (config: "admin_dir"),
+readable by this service and root only and outside both git checkouts.
 """
 
 import base64
+import collections
 import getpass
+import glob
 import hashlib
 import hmac
+import ipaddress
 import json
 import math
 import os
@@ -34,11 +41,12 @@ import threading
 import time
 from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 CONFIG_PATH = os.environ.get('BABY_NAMES_CONFIG', '/etc/baby-names/config.json')
 API = '/baby-names/api'
 USERS = ('ben', 'sarah')
+ADMIN = 'ben'            # the only login that can open the Admin tab
 GENDERS = ('girl', 'boy')
 ALL_GENDERS = ('girl', 'boy', 'unisex')
 STATUSES = ('family', 'pending', 'public')
@@ -54,7 +62,146 @@ def log(*a):
     print(time.strftime('%Y-%m-%d %H:%M:%S'), *a, flush=True)
 
 
+# ------------------------------------------------------------- who is this IP
+
+def ip_key(ip):
+    """What a nickname or a mute sticks to. An IPv4 address is itself; for IPv6
+    it is the /64, since one phone keeps changing the rest of its address."""
+    try:
+        a = ipaddress.ip_address(str(ip or '').strip())
+    except ValueError:
+        return ''
+    if a.version == 6 and a.ipv4_mapped:
+        a = a.ipv4_mapped
+    return str(a) if a.version == 4 else str(ipaddress.IPv6Network((int(a), 64), strict=False))
+
+
+class IpBook:
+    """Nicknames and mutes, by ip_key: {"ips": {"1.2.3.4": {"nick": .., "muted": time}}}."""
+    MAX = 5000
+
+    def __init__(self, folder):
+        self.lock = threading.Lock()
+        self.path = os.path.join(folder, 'ips.json')
+        self.data = {'ips': {}}
+        try:
+            os.makedirs(folder, mode=0o700, exist_ok=True)
+            with open(self.path) as f:
+                data = json.load(f)
+            if not isinstance(data, dict) or not isinstance(data.get('ips'), dict):
+                raise ValueError('not the expected shape')
+            self.data = data
+        except FileNotFoundError:
+            pass
+        except ValueError:      # never write over something a person may want back
+            os.replace(self.path, '%s.broken-%d' % (self.path, time.time()))
+            log('admin: ips.json was unreadable, set aside')
+        except OSError as e:
+            log('admin: cannot use the admin folder:', e)
+
+    def save(self, data):
+        """Written first, used after: what the page shows is what is on disk."""
+        tmp = self.path + '.tmp'
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, 'w') as f:
+            json.dump(data, f, indent=1)
+        os.replace(tmp, self.path)
+        self.data = data
+
+    def get(self, key):
+        return self.data['ips'].get(key) or {}
+
+    def muted(self, ip):
+        return bool(self.get(ip_key(ip)).get('muted'))
+
+    def change(self, key, nick=None, muted=None):
+        with self.lock:
+            ips = dict(self.data['ips'])
+            rec = dict(ips.get(key) or {})
+            if nick is not None:
+                rec['nick'] = nick
+            if muted is not None and muted != bool(rec.get('muted')):
+                rec['muted'] = int(time.time()) if muted else None
+            rec = {k: v for k, v in rec.items() if v}
+            ips.pop(key, None)
+            if rec:
+                if len(ips) >= self.MAX:
+                    raise ApiError(400, 'That is too many IPs with a nickname or a mute.')
+                ips[key] = rec
+            self.save(dict(self.data, ips=ips))
+            return rec
+
+    def flag(self, name):
+        with self.lock:
+            self.save(dict(self.data, **{name: True}))
+
+
 # ----------------------------------------------------------------- action log
+
+# The parts of the log the Admin tab can show on their own.
+KINDS = {
+    'votes': ('vote', 'vote_skip'),
+    'names': ('suggest_name', 'add_name', 'edit_name', 'delete_name'),
+    'ranker': ('place', 'take_out', 'rank_pick', 'rank_skip', 'rank_undo', 'rank_restart'),
+    'logins': ('login', 'logout'),
+    'admin': ('nickname', 'mute', 'unmute', 'admin_change'),
+    'pages': ('open', 'switch_list', 'flood'),
+}
+KIND_OF = {act: kind for kind, acts in KINDS.items() for act in acts}
+
+
+class Recent:
+    """The newest log lines of each kind, in memory, for the Admin tab. Kept per
+    kind so that a run of votes can't push the added names out."""
+    KEEP = {'votes': 20000, 'names': 5000}
+    KEEP_OTHER = 5000
+    MAX_PEOPLE = 5000
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.kinds = {k: collections.deque(maxlen=self.KEEP.get(k, self.KEEP_OTHER)) for k in KINDS}
+        self.people = {}
+
+    def add(self, entry, line):
+        kind = KIND_OF.get(entry.get('act'))
+        if not kind:
+            return
+        try:
+            t, key = float(entry.get('t')), ip_key(entry.get('ip'))
+        except (TypeError, ValueError):
+            return
+        with self.lock:
+            self.kinds[kind].append((t, key, line))
+            if not key:
+                return
+            p = self.people.get(key)
+            if p is None:
+                if len(self.people) >= self.MAX_PEOPLE:
+                    del self.people[min(self.people, key=lambda k: self.people[k]['last'])]
+                p = self.people[key] = {'first': t, 'last': t, 'votes': 0, 'muted_votes': 0, 'names': 0, 'users': []}
+            p['first'], p['last'] = min(p['first'], t), max(p['last'], t)
+            p['ip'], p['ua'] = entry.get('ip'), entry.get('ua') or p.get('ua')
+            if entry.get('user') and entry['user'] not in p['users']:
+                p['users'].append(entry['user'])
+            info = entry.get('info') or {}
+            if entry.get('status') == 200:
+                if entry['act'] == 'vote':
+                    p['muted_votes' if info.get('muted') else 'votes'] += 1
+                elif entry['act'] in ('suggest_name', 'add_name') and not info.get('already_there'):
+                    p['names'] += 1
+
+    def find(self, kind=None, key=None, before=None, limit=200):
+        """Newest first; and whether there are more."""
+        with self.lock:
+            rows = [r for k in ([kind] if kind in self.kinds else self.kinds) for r in self.kinds[k]
+                    if (not key or r[1] == key) and (before is None or r[0] < before)]
+        rows.sort(key=lambda r: -r[0])
+        return [dict(json.loads(line), key=k) for _, k, line in rows[:limit]], len(rows) > limit
+
+    def everyone(self):
+        with self.lock:
+            return {k: dict(p, users=list(p['users'])) for k, p in self.people.items()}
+
 
 class ActionLog:
     """One JSON line per action, readable only by this service and root.
@@ -71,16 +218,39 @@ class ActionLog:
         self.lock = threading.Lock()
         self.path = os.path.join(folder, 'actions.log')
         self.minute, self.counts, self.failed = 0, {}, False
+        self.recent = Recent()
+        self.first = None           # when the log on disk starts
         try:
             os.makedirs(folder, mode=0o700, exist_ok=True)
             os.close(self.open())
-            log('action log: writing to', self.path)
+            lines = self.read_back()
+            log('action log: writing to %s, %d lines read back' % (self.path, lines))
         except OSError as e:
             self.failed = True
             log('action log: cannot write:', e)
 
     def open(self):
         return os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+
+    def read_back(self):
+        """Fill `recent` from what is on disk, oldest first."""
+        rows = []
+        for path in glob.glob(self.path + '*'):
+            with open(path, encoding='utf-8', errors='replace') as f:
+                for line in f:
+                    try:
+                        entry = json.loads(line)
+                        t = float(entry['t'])
+                    except (ValueError, KeyError, TypeError):
+                        continue
+                    if (entry.get('info') or {}).get('from') != 'history':
+                        self.first = min(t, self.first or t)
+                    if entry.get('act') in KIND_OF:
+                        rows.append((t, line))
+        rows.sort(key=lambda r: r[0])
+        for _, line in rows:
+            self.recent.add(json.loads(line), line)
+        return len(rows)
 
     def rotate(self):
         for i in range(self.KEEP - 1, 0, -1):
@@ -99,9 +269,13 @@ class ActionLog:
             if n == self.PER_MINUTE:
                 entry = {'t': entry.get('t'), 'ip': ip, 'act': 'flood', 'ua': entry.get('ua'),
                          'info': {'note': 'over %d a minute, the rest of this minute is not logged' % n}}
+            # ASCII-only JSON: whatever a visitor sends stays on its one line.
+            line = json.dumps(entry, separators=(',', ':'))
+            self.recent.add(entry, line)
+            if self.first is None:
+                self.first = entry.get('t')
             try:
-                # ASCII-only JSON: whatever a visitor sends stays on its one line.
-                data = (json.dumps(entry, separators=(',', ':')) + '\n').encode()
+                data = (line + '\n').encode()
                 fd = self.open()
                 try:
                     os.write(fd, data)
@@ -378,7 +552,8 @@ class Store:
                 })
             return {'names': out, 'votes': self.public['votes']}
 
-    def vote(self, winner, loser, g=None):
+    def vote(self, winner, loser, g=None, count=True):
+        """count=False (a muted visitor) checks and answers the same, and changes nothing."""
         with self.lock:
             a, b = self.find(winner), self.find(loser)
             if not a or not b or a is b:
@@ -389,9 +564,11 @@ class Store:
             if g not in shared:
                 raise ApiError(400, 'Please reload the page to keep voting.')
             ra, rb = self.rating(a['name'], g), self.rating(b['name'], g)
-            self.public['ratings'][g].update({a['name']: ra, b['name']: rb})
             exp = 1.0 / (1.0 + 10 ** ((rb['r'] - ra['r']) / 400.0))
             delta = ELO_K * (1.0 - exp)
+            if not count:
+                return {'delta': round(delta, 1)}
+            self.public['ratings'][g].update({a['name']: ra, b['name']: rb})
             ra['r'] = round(ra['r'] + delta, 2)
             rb['r'] = round(rb['r'] - delta, 2)
             ra['w'] += 1
@@ -589,6 +766,20 @@ class Git:
                 self.last_error = str(e)
                 log('sync failed:', e)
 
+    def added_names(self):
+        """[(commit time, who, name)] for every name this app says it added in its
+        commit messages. A commit covers the 5 minutes before it."""
+        out = []
+        for row in self.run('log', '--no-merges', '--format=%at%x09%s').stdout.splitlines():
+            t, _, msg = row.partition('\t')
+            if not msg.startswith('app: '):
+                continue
+            for part in re.sub(r' \(\+\d+ more\)$', '', msg[5:]).split('; '):
+                m = re.match(r'(public|ben|sarah) added (.+)$', part)
+                if m and valid_name(m.group(2)):
+                    out.append((int(t), m.group(1), m.group(2)))
+        return out
+
     def loop(self, seconds):
         while True:
             time.sleep(seconds)
@@ -660,7 +851,7 @@ EVENTS = Limiter(240, 60)      # reports from the page, see EVENT_KINDS
 # reports them for the action log; they change nothing. Anyone could send a made-up
 # one, so the log marks them "from": "page".
 EVENT_KINDS = ('open', 'switch_list', 'vote_skip', 'rank_pick', 'rank_skip', 'rank_undo', 'rank_restart')
-PAGES = ('vote', 'top', 'add', 'login', 'rank', 'list', 'dash', 'names')
+PAGES = ('vote', 'top', 'add', 'login', 'rank', 'list', 'dash', 'names', 'admin')
 
 ACTIONS = {
     ('GET', '/names'): 'load_names', ('GET', '/me'): 'load_app',
@@ -670,7 +861,12 @@ ACTIONS = {
     ('POST', '/private/place'): 'place', ('POST', '/private/rerank'): 'take_out',
     ('POST', '/private/add'): 'add_name', ('POST', '/private/update'): 'edit_name',
     ('POST', '/private/delete'): 'delete_name', ('POST', '/private/sync'): 'sync',
+    ('GET', '/admin/state'): 'load_admin', ('GET', '/admin/log'): 'load_admin',
+    ('POST', '/admin/ip'): 'admin_change',
 }
+
+
+PLACES = '/var/lib/visitors/places.json'
 
 
 def short(v, n=60):
@@ -678,7 +874,16 @@ def short(v, n=60):
     return v if v is None or isinstance(v, (bool, int, float)) else str(v)[:n]
 
 
-def make_handler(store, git, cfg, actions):
+def places():
+    """{ip: [place, country code]}, written by the visitors job, which has the location database."""
+    try:
+        with open(PLACES) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def make_handler(store, git, cfg, actions, book):
     secret = cfg['secret'].encode()
     users = {'mtime': None, 'map': cfg['users']}
 
@@ -829,12 +1034,16 @@ def make_handler(store, git, cfg, actions):
                 b = self.body()
                 g = b.get('list')
                 self.note(winner=short(b.get('winner')), loser=short(b.get('loser')), list=short(g))
+                muted = book.muted(ip)
+                self.note(muted=muted or None)
                 with store.lock:
-                    out = store.vote(b.get('winner'), b.get('loser'), g)
+                    out = store.vote(b.get('winner'), b.get('loser'), g, count=not muted)
                     if g in GENDERS:
                         a, z = store.find(b['winner'])['name'], store.find(b['loser'])['name']
-                        self.note(winner=a, loser=z, points=out['delta'],
-                                  winner_score=round(store.rating(a, g)['r']), loser_score=round(store.rating(z, g)['r']))
+                        self.note(winner=a, loser=z)
+                        if not muted:
+                            self.note(points=out['delta'], winner_score=round(store.rating(a, g)['r']),
+                                      loser_score=round(store.rating(z, g)['r']))
                 return self.send(200, out)
             if method == 'POST' and path == '/add':
                 if not ADDS.hit(ip):
@@ -871,6 +1080,10 @@ def make_handler(store, git, cfg, actions):
             if method == 'POST' and path == '/logout':
                 return self.send(200, {'ok': True},
                                  'bn_session=; Path=/baby-names/; Max-Age=0; HttpOnly; Secure; SameSite=Strict')
+
+            # ---- admin
+            if path.startswith('/admin/'):
+                return self.admin(method, path)
 
             # ---- private
             if not path.startswith('/private/'):
@@ -932,6 +1145,57 @@ def make_handler(store, git, cfg, actions):
                 return self.send(200, {'error': git.last_error, 'at': git.last_sync})
             raise ApiError(404, 'not found')
 
+        def admin(self, method, path):
+            """Ben's login only. Another site can't press these buttons for him: the
+            cookie is SameSite=Strict, a POST must be JSON (which a form can't send,
+            and no other origin is allowed to), and the browser's own word on where
+            the request came from is checked too."""
+            if not self.who:
+                raise ApiError(401, 'Log in first.')
+            if self.who != ADMIN:
+                raise ApiError(403, 'Only Ben can open this.')
+            if (self.headers.get('Sec-Fetch-Site') or 'same-origin') not in ('same-origin', 'none'):
+                raise ApiError(403, 'That came from another site.')
+            if method == 'GET' and path == '/admin/state':
+                where = places()
+                people = actions.recent.everyone()
+                for key in book.data['ips']:
+                    people.setdefault(key, {})
+                out = []
+                for key, p in people.items():
+                    rec = book.get(key)
+                    p.update(key=key, nick=rec.get('nick', ''), muted=rec.get('muted'),
+                             place=(where.get(p.get('ip')) or ['', ''])[0])
+                    out.append(p)
+                out.sort(key=lambda p: -(p.get('last') or 0))
+                return self.send(200, {'people': out, 'you': ip_key(self.ip()), 'since': actions.first})
+            if method == 'GET' and path == '/admin/log':
+                q = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
+                try:
+                    before = float(q['before']) if 'before' in q else None
+                except ValueError:
+                    raise ApiError(400, 'bad time')
+                rows, more = actions.recent.find(q.get('kind'), q.get('ip'), before)
+                return self.send(200, {'rows': rows, 'more': more})
+            if method == 'POST' and path == '/admin/ip':
+                b = self.body()
+                key = b.get('ip') if isinstance(b.get('ip'), str) else ''
+                if not key or ip_key(key.split('/')[0]) != key:
+                    raise ApiError(400, 'That is not an IP address.')
+                nick, muted = b.get('nick'), b.get('muted')
+                if isinstance(nick, str) and muted is None:
+                    nick = re.sub(r'\s+', ' ', ''.join(c if c.isprintable() else ' ' for c in nick)).strip()[:40]
+                    self.act = 'nickname'
+                    self.note(target=key, nick=nick)
+                elif isinstance(muted, bool) and nick is None:
+                    self.act = 'mute' if muted else 'unmute'
+                    self.note(target=key)
+                else:
+                    raise ApiError(400, 'Send a nickname or a mute.')
+                rec = book.change(key, nick, muted)
+                return self.send(200, {'key': key, 'nick': rec.get('nick', ''), 'muted': rec.get('muted')})
+            raise ApiError(404, 'not found')
+
         def handle_method(self, method):
             started = time.time()
             self.act = self.status = self.error = None
@@ -974,6 +1238,28 @@ def watch_self(git):
             pass
 
 
+def backfill_names(git, book, actions):
+    """Once: put the names added before this log existed into it. They come from
+    the data repo's history, so they carry no IP and a time that is up to 5
+    minutes late, and they are marked "from": "history"."""
+    if book.data.get('backfilled'):
+        return
+    try:
+        start = actions.first or time.time()
+        old = [x for x in git.added_names() if x[0] < start][:200]
+        book.flag('backfilled')     # first, so that a failure here can never repeat them
+        for t, who, name in reversed(old):
+            n = git.store.find(name) or {}
+            info = {'name': name, 'gender': n.get('gender'), 'from': 'history'}
+            entry = {'t': t, 'ip': '', 'user': None if who == 'public' else who,
+                     'act': 'suggest_name' if who == 'public' else 'add_name',
+                     'info': {k: v for k, v in info.items() if v}}
+            actions.write({k: v for k, v in entry.items() if v is not None})
+        log('action log: %d earlier added names filled in' % len(old))
+    except Exception as e:      # next start tries again
+        log('action log: could not fill in earlier names:', repr(e))
+
+
 def serve():
     cfg = load_config()
     if not cfg.get('secret'):
@@ -986,8 +1272,11 @@ def serve():
     git.sync()
     threading.Thread(target=git.loop, args=(cfg['sync_seconds'],), daemon=True).start()
     threading.Thread(target=watch_self, args=(git,), daemon=True).start()
-    actions = ActionLog(cfg.get('log_dir') or os.path.join(os.path.dirname(os.path.abspath(cfg['repo'])), 'logs'))
-    srv = ThreadingHTTPServer(('127.0.0.1', int(cfg['port'])), make_handler(store, git, cfg, actions))
+    beside = os.path.dirname(os.path.abspath(cfg['repo']))
+    actions = ActionLog(cfg.get('log_dir') or os.path.join(beside, 'logs'))
+    book = IpBook(cfg.get('admin_dir') or os.path.join(beside, 'admin'))
+    backfill_names(git, book, actions)
+    srv = ThreadingHTTPServer(('127.0.0.1', int(cfg['port'])), make_handler(store, git, cfg, actions, book))
     log('listening on 127.0.0.1:%s, data in %s' % (cfg['port'], cfg['repo']))
     try:
         srv.serve_forever()

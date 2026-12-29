@@ -88,7 +88,14 @@ a = c.execute('SELECT COUNT(*), COUNT(DISTINCT ip), SUM(ip IN (\'127.0.0.1\', \'
 seen = c.execute('SELECT COUNT(DISTINCT ip) FROM nursery WHERE ip IN (SELECT ip FROM requests)').fetchone()[0]
 print(f'   {r[0]} requests from {r[1]} IPs; {a[0]} Name Nursery actions from {a[1]} IPs ({seen} of them also in the nginx log, {a[2] or 0} actions with a local IP)')
 " || true
-  journalctl -u baby-names --no-pager -o cat 2>/dev/null | grep 'action log' | tail -1 || true
+  journalctl -u baby-names --no-pager -o cat 2>/dev/null | grep -E 'action log|admin:' | tail -3 || true
+  # Counts only here too: nicknames and IPs must never reach the public deploy log.
+  python3 -c "
+import json
+ips = json.load(open('/var/lib/baby-names/admin/ips.json'))['ips']
+n = lambda k: sum(1 for v in ips.values() if v.get(k))
+print('   admin:', n('nick'), 'nicknames,', n('muted'), 'mutes')
+" 2>/dev/null || true
   echo "== visitors: done"
   exit 0
 fi

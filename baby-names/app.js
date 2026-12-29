@@ -11,6 +11,7 @@ const GENDERS = ['girl', 'boy'];
 const LABEL = { girl: 'Girls', boy: 'Boys', unisex: 'Unisex' };
 const CUTOFF_MIN = 8;      // below this many sorted names, always do a full binary search
 const ELO_K = 32;
+const ADMIN = 'ben';       // the server decides; this only hides the tab from everyone else
 
 let me = null;             // 'ben' | 'sarah' | null
 let pub = null;            // { names: [...], votes }
@@ -157,7 +158,9 @@ const ROUTES = {
   list: { label: 'My list', view: viewList, private: true },
   dash: { label: 'Dashboard', view: viewDash, private: true },
   names: { label: 'Names', view: viewNames, private: true },
+  admin: { label: 'Admin', view: viewAdmin, private: true, admin: true },
 };
+let wanted = null;         // the private page they asked for before logging in
 
 function route() { return (location.hash.replace(/^#\/?/, '') || 'vote').split('?')[0]; }
 
@@ -172,7 +175,7 @@ function renderNav() {
   const kids = ['vote', 'top', 'add'].map(link);
   kids.push(h('span', { class: 'gap' }));
   if (me) {
-    kids.push(...['rank', 'list', 'dash', 'names'].map(link));
+    kids.push(...['rank', 'list', 'dash', 'names', ...(me === ADMIN ? ['admin'] : [])].map(link));
     kids.push(h('a', { href: '#vote', onclick: logout }, `Log out ${cap(me)}`));
   } else {
     kids.push(link('login'));
@@ -192,7 +195,8 @@ async function logout(e) {
 async function render() {
   let key = route();
   if (!ROUTES[key]) { key = 'vote'; }
-  if (ROUTES[key].private && !me) { location.hash = '#login'; return; }
+  if (ROUTES[key].private && !me) { wanted = key; location.hash = '#login'; return; }
+  if (ROUTES[key].admin && me !== ADMIN) { location.hash = '#rank'; return; }
   if (ROUTES[key].hideWhenIn && me) { location.hash = '#rank'; return; }
   renderNav();
   report('open', { page: key, list: gender });
@@ -200,7 +204,7 @@ async function render() {
     if (ROUTES[key].private && !priv) { await loadPrivate(); }
     await ROUTES[key].view();
   } catch (e) {
-    if (e.status === 401) { me = null; priv = null; location.hash = '#login'; return; }
+    if (e.status === 401) { me = null; priv = null; wanted = key; location.hash = '#login'; return; }
     if ([404, 502, 503, 504].includes(e.status) && !me) {
       setView(panel('Opening soon', h('p', {}, 'The name picker is still being set up. Check back soon!')));
       return;
@@ -396,7 +400,8 @@ async function viewLogin() {
       me = r.user;
       store('bn.user', me);
       priv = null;
-      location.hash = '#rank';
+      location.hash = `#${wanted || 'rank'}`;
+      wanted = null;
     } catch (err) {
       msg.className = 'err';
       msg.textContent = err.message;
@@ -957,6 +962,159 @@ async function viewNames() {
   };
   setView(panel('Names', body));
   draw();
+}
+
+// ---------------------------------------------------------------- private: admin
+
+const LOG_KINDS = { '': 'Everything', votes: 'Votes', names: 'Names', ranker: 'Rankers', logins: 'Log ins', admin: 'Admin', pages: 'Pages' };
+const LIST_WORD = { girl: 'girls', boy: 'boys' };
+
+/** One line of the action log in words (visitors.py has the same for its pages). */
+function inWords(e) {
+  const i = e.info || {};
+  const v = (k) => String(i[k] ?? '?');
+  const lst = LIST_WORD[i.list || i.gender];
+  const on = lst ? ` (${lst})` : '';
+  const page = ROUTES[i.page] ? ROUTES[i.page].label : 'a page';
+  const say = {
+    vote: () => `voted ${v('winner')} over ${v('loser')}${on}${i.muted ? ' · muted, not counted' : ''}`,
+    vote_skip: () => `skipped ${v('name')} or ${v('other')}${on}`,
+    rank_skip: () => `skipped ${v('name')} or ${v('other')} in the ranker${on}`,
+    rank_pick: () => `picked ${v('winner')} over ${v('loser')} in the ranker${on}`,
+    rank_undo: () => `undid a pick: ${v('name')} or ${v('other')}${on}`,
+    rank_restart: () => `started ${v('name')} over${on}`,
+    place: () => `ranked ${v('name')}${on}${i.rank ? ` #${i.rank} of ${i.of}` : ''}`,
+    take_out: () => `took ${v('name')} out of the ranking${on}`,
+    suggest_name: () => `added ${v('name')} (${v('gender')})${i.already_there ? ', already there' : ''}`,
+    add_name: () => `added ${v('name')} (${v('gender')}) to our list${i.already_there && !i.promoted ? ', already there' : ''}`,
+    edit_name: () => `edited ${v('name')}: ${Object.entries(i.changed || {}).map(([k, c]) => `${k} ${c[0] || 'empty'} → ${c[1] || 'empty'}`).join('; ') || 'no change'}`,
+    delete_name: () => `deleted ${v('name')}`,
+    login: () => `${e.status >= 400 ? 'failed to log in' : 'logged in'} as ${v('username')}`,
+    logout: () => 'logged out',
+    nickname: () => (i.nick ? `nicknamed ${v('target')} ${i.nick}` : `removed the nickname of ${v('target')}`),
+    mute: () => `muted ${v('target')}`,
+    unmute: () => `unmuted ${v('target')}`,
+    admin_change: () => 'tried to change a nickname or a mute',
+    open: () => `opened ${page}`,
+    switch_list: () => `switched to ${lst || '?'} on ${page}`,
+    flood: () => 'sent too many requests',
+  }[e.act];
+  return `${e.status >= 400 && e.act !== 'login' ? 'refused: ' : ''}${say ? say() : e.act}`;
+}
+
+function device(ua) {
+  const find = (list) => (list.find(([k]) => (ua || '').includes(k)) || [])[1];
+  return [find([['Edg/', 'Edge'], ['OPR/', 'Opera'], ['SamsungBrowser', 'Samsung'], ['Firefox/', 'Firefox'], ['CriOS', 'Chrome'], ['Chrome/', 'Chrome'], ['Safari/', 'Safari']]),
+    find([['iPhone', 'iPhone'], ['iPad', 'iPad'], ['Android', 'Android'], ['Windows', 'Windows'], ['Mac OS X', 'Mac'], ['CrOS', 'ChromeOS'], ['Linux', 'Linux']])]
+    .filter(Boolean).join(' · ');
+}
+
+const when = (t) => new Date(t * 1000).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' });
+const count = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
+const SHOW_PEOPLE = 15;
+
+async function viewAdmin() {
+  keyHandler = null;
+  let state = await api('/admin/state');
+  let who = null;            // only this IP's log
+  let kind = '';
+  let all = false;
+  const msg = h('p', { class: 'flash note', role: 'status' }, ' ');
+  const say = (text, err) => { msg.textContent = text || ' '; msg.className = `flash ${err ? 'err' : 'note'}`; };
+  const person = (key) => state.people.find((p) => p.key === key);
+  const nameOf = (key) => (person(key) || {}).nick || key || 'IP not recorded';
+
+  const people = h('ul', { class: 'names people' });
+  const find = h('input', { type: 'text', placeholder: 'Find an IP, nickname, place or device…', 'aria-label': 'Find a person', oninput: () => drawPeople() });
+  const more = h('div', { class: 'row' });
+  const logHead = h('div', { class: 'row spread' });
+  const logList = h('ul', { class: 'names log' });
+  const logMore = h('div', { class: 'row' });
+
+  const change = async (key, body, done) => {
+    try {
+      const r = await api('/admin/ip', { ip: key, ...body });
+      Object.assign(person(key), { nick: r.nick, muted: r.muted });
+      say(done(r));
+    } catch (e) { say(e.message, true); }
+    drawPeople();
+    loadLog();
+  };
+
+  const row = (p) => {
+    const nick = h('input', { type: 'text', maxlength: '40', value: p.nick || null, placeholder: 'Nickname', autocomplete: 'off', 'aria-label': `Nickname for ${p.key}` });
+    const saveNick = h('button', { type: 'submit', class: 'btn small' }, 'Save');
+    return h('li', { class: p.muted ? 'is-muted' : null },
+      h('form', { class: 'nick', onsubmit: (e) => {
+        e.preventDefault();
+        change(p.key, { nick: nick.value }, (r) => (r.nick ? `${p.key} is now ${r.nick}.` : `${p.key} has no nickname now.`));
+      } }, nick, saveNick),
+      h('div', { class: 'who' },
+        h('span', {}, p.key, p.key === state.you ? h('span', { class: 'tag new' }, 'YOU') : null,
+          p.muted ? h('span', { class: 'tag mutedtag' }, 'MUTED') : null),
+        h('span', { class: 'note' }, [p.place, device(p.ua), (p.users || []).length ? `logged in as ${p.users.map(cap).join(', ')}` : ''].filter(Boolean).join(' · ')),
+        h('span', { class: 'note' }, p.last
+          ? [count(p.votes, 'vote'), p.muted_votes ? `${p.muted_votes} not counted` : '', p.names ? `${count(p.names, 'name')} added` : '', `last seen ${when(p.last)}`].filter(Boolean).join(' · ')
+          : 'nothing in the log')),
+      h('div', { class: 'row' },
+        h('button', { type: 'button', class: `btn small${p.muted ? ' on' : ''}`, onclick: () => {
+          if (!p.muted && p.key === state.you && !confirm('That is the connection you are on now. Mute it anyway?')) { return; }
+          change(p.key, { muted: !p.muted }, (r) => (r.muted ? `${nameOf(p.key)} is muted. New votes won't count.` : `${nameOf(p.key)} is unmuted. New votes count again.`));
+        } }, p.muted ? 'Unmute' : 'Mute'),
+        h('button', { type: 'button', class: 'btn ghost small', onclick: () => {
+          who = p.key; loadLog(); logHead.scrollIntoView({ behavior: 'smooth' });
+        } }, 'See log')));
+  };
+
+  function drawPeople() {
+    const words = find.value.toLowerCase().split(/\s+/).filter(Boolean);
+    const hits = state.people.filter((p) => {
+      const text = [p.key, p.ip, p.nick, p.place, device(p.ua), ...(p.users || []), p.muted ? 'muted' : ''].join(' ').toLowerCase();
+      return words.every((w) => text.includes(w));
+    });
+    const shownPeople = all ? hits : hits.slice(0, SHOW_PEOPLE);
+    people.replaceChildren(...shownPeople.map(row));
+    more.replaceChildren(...(hits.length > shownPeople.length
+      ? [h('button', { type: 'button', class: 'btn ghost small', onclick: () => { all = true; drawPeople(); } }, `Show all ${hits.length}`)] : []));
+    if (!hits.length) { people.replaceChildren(h('p', { class: 'note' }, 'Nobody matches.')); }
+  }
+
+  let asked = 0;
+  async function loadLog(before) {
+    const mine = ++asked;    // a slow answer to an older question is dropped
+    const q = new URLSearchParams();
+    if (kind) { q.set('kind', kind); }
+    if (who) { q.set('ip', who); }
+    if (before) { q.set('before', before); }
+    let r;
+    try { r = await api(`/admin/log?${q}`); } catch (e) { say(e.message, true); return; }
+    if (mine !== asked) { return; }
+    const pick = h('select', { 'aria-label': 'What to show', onchange: () => { kind = pick.value; loadLog(); } },
+      Object.entries(LOG_KINDS).map(([k, l]) => h('option', { value: k, selected: k === kind }, l)));
+    logHead.replaceChildren(h('h3', {}, who ? `Log: ${nameOf(who)}` : 'Log'),
+      h('div', { class: 'row' }, pick,
+        who ? h('button', { type: 'button', class: 'btn ghost small', onclick: () => { who = null; loadLog(); } }, 'Everyone') : null));
+    const rows = r.rows.map((e) => h('li', { class: (e.info || {}).muted ? 'is-muted' : null },
+      h('span', { class: 'note' }, (e.info || {}).from === 'history' ? `about ${when(e.t)}` : when(e.t)),
+      h('span', { class: 'nm' }, h('b', {}, nameOf(e.key)), e.user ? ` (${cap(e.user)})` : '', ' ', inWords(e),
+        (e.info || {}).from === 'history' ? h('span', { class: 'note' }, ' · before the log started, so no IP') : null,
+        e.error ? h('span', { class: 'err' }, ` ${e.error}`) : null)));
+    if (before) { logList.append(...rows); } else { logList.replaceChildren(...(rows.length ? rows : [h('p', { class: 'note' }, 'Nothing yet.')])); }
+    logMore.replaceChildren(...(r.more
+      ? [h('button', { type: 'button', class: 'btn ghost small', onclick: () => loadLog(r.rows[r.rows.length - 1].t) }, 'Older')] : []));
+  }
+
+  setView(panel(null,
+    h('div', { class: 'row spread' }, h('h2', { style: 'margin:0' }, 'Admin'),
+      h('button', { type: 'button', class: 'btn small', onclick: async () => {
+        try { state = await api('/admin/state'); drawPeople(); loadLog(); } catch (e) { say(e.message, true); }
+      } }, 'Refresh')),
+    h('p', { class: 'note' }, 'Everyone on one IP shares its nickname and mute, and an IP can change. Muted votes are logged but change no score or count, and the voter isn\'t told. Votes from before a mute stay.'),
+    msg, h('h3', {}, 'People, last seen first'), find, people, more, logHead, logList, logMore,
+    h('p', { class: 'note', style: 'margin-top:10px' }, state.since ? `Log starts ${when(state.since)}. ` : '',
+      h('a', { href: '/visitors/nursery.html' }, 'Full log and download'), ' (separate password)')));
+  drawPeople();
+  await loadLog();
 }
 
 // ---------------------------------------------------------------- boot

@@ -22,6 +22,9 @@ library only. Settings: /etc/visitors/config.json (all optional), e.g.
     {"logs": ["/var/log/nginx/access.log*"], "ignore_ips": ["1.2.3.4"],
      "keep_request_days": 90, "keep_nursery_days": 365}
 ignore_ips leaves an IP out of the visits and requests, not out of Name Nursery's log.
+
+Nicknames and mutes are set on Name Nursery's Admin tab (/baby-names/#admin); this
+job only reads them, and shows them beside the IP.
 """
 import csv
 import datetime as dt
@@ -52,6 +55,9 @@ SHOW_ACTIONS = 2500      # rows on the requests and nursery pages (their CSVs ha
 KEEP_REQUESTS, KEEP_NURSERY = 90, 365                 # days
 MAX_REQUESTS, MAX_NURSERY = 300_000, 200_000          # rows, whatever their age
 NURSERY_LOGS = ['/var/lib/baby-names/logs/actions.log*']
+NURSERY_IPS = '/var/lib/baby-names/admin/ips.json'
+PLACES = os.path.join(DATA, 'places.json')            # where Name Nursery's IPs are, for its Admin tab
+BOOK = {}                                             # ip_key -> {"nick": .., "muted": ..}
 
 LINE = re.compile(r'^(\S+) \S+ \S+ \[([^\]]+)\] "(\S+) (\S+)[^"]*" (\d{3}) \S+ "([^"]*)" "([^"]*)"')
 # ip, user, time, method, path, status, bytes, referrer, user agent
@@ -67,6 +73,34 @@ def config():
             return json.load(f)
     except (OSError, ValueError):
         return {}
+
+
+def read_book(path):
+    try:
+        with open(path) as f:
+            ips = json.load(f)['ips']
+        return {k: v for k, v in ips.items() if isinstance(v, dict)}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return {}
+
+
+def about(ip):
+    """Nickname and mute of an IP. The key is ip_key in baby-names/server/app.py: IPv6 goes by its /64."""
+    if not BOOK:
+        return {}
+    try:
+        a = ipaddress.ip_address(ip)
+    except ValueError:
+        return {}
+    if a.version == 6 and a.ipv4_mapped:
+        a = a.ipv4_mapped
+    return BOOK.get(str(a) if a.version == 4 else str(ipaddress.IPv6Network((int(a), 64), strict=False))) or {}
+
+
+def nick_html(ip):
+    who = about(ip)
+    return ((f'<b>{html.escape(str(who["nick"]))}</b> ' if who.get('nick') else '')
+            + ('<span class="tag">muted</span> ' if who.get('muted') else ''))
 
 
 def is_page(method, path, status):
@@ -485,7 +519,7 @@ input[type=search]{font:inherit;color:inherit;background:var(--card);border:1px 
 table{border-collapse:collapse;width:100%;min-width:760px}th,td{text-align:left;padding:6px 10px;border-bottom:1px solid var(--line);vertical-align:top}
 th{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--mute)}td.t{white-space:nowrap}td.w{overflow-wrap:anywhere}
 button.ip{font:13px ui-monospace,Menlo,Consolas,monospace;color:inherit;background:none;border:0;padding:0;text-decoration:underline;cursor:pointer;text-align:left}
-.bad{color:var(--red)}.days{line-height:2}body:not(.noise) tr.n{display:none}tr.hide{display:none}
+.tag{background:var(--line);border-radius:4px;padding:0 5px;font-size:11px}.bad{color:var(--red)}.days{line-height:2}body:not(.noise) tr.n{display:none}tr.hide{display:none}
 """
 SCRIPT = """
 const f=new Intl.DateTimeFormat(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit',second:'2-digit'});
@@ -503,7 +537,8 @@ if(location.hash.length>1)q.value=decodeURIComponent(location.hash.slice(1));go(
 
 def action_page(name, title, sub, people, header, trs, noise_label, downloads):
     now = int(dt.datetime.now().timestamp())
-    tabs = [('index.html', './', 'Visits'), ('requests.html', 'requests.html', 'Requests'), ('nursery.html', 'nursery.html', 'Name Nursery')]
+    tabs = [('index.html', './', 'Visits'), ('requests.html', 'requests.html', 'Requests'), ('nursery.html', 'nursery.html', 'Name Nursery'),
+            ('', '/baby-names/#admin', 'Admin (nicknames, mutes)')]
     nav = ''.join(f'<a href="{href}"{" aria-current=page" if f == name else ""}>{t}</a>' for f, href, t in tabs)
     ths = lambda hs: ''.join(f'<th>{x}</th>' for x in hs)
     write_atomic(os.path.join(WWW, name), f'''<!doctype html>
@@ -524,7 +559,10 @@ def action_page(name, title, sub, people, header, trs, noise_label, downloads):
 
 def ip_cell(ip, place, cc):
     e = html.escape
-    return f'<td><button type="button" class="ip">{e(ip)}</button><br><span class="more">{flag(cc)} {e(place or "—")}</span></td>'
+    if not ip:
+        return '<td><button type="button" class="ip" hidden></button><span class="more">not recorded</span></td>'
+    who = nick_html(ip)
+    return f'<td>{who}{"<br>" if who else ""}<button type="button" class="ip">{e(ip)}</button><br><span class="more">{flag(cc)} {e(place or "—")}</span></td>'
 
 
 def render_requests(con, days):
@@ -568,7 +606,7 @@ def render_requests(con, days):
 
 LIST = {'girl': 'girls', 'boy': 'boys'}
 PAGE = {'vote': 'Vote', 'top': 'Leaderboard', 'add': 'Add a name', 'login': 'Log in', 'rank': 'Rank', 'list': 'My list',
-        'dash': 'Dashboard', 'names': 'Names'}
+        'dash': 'Dashboard', 'names': 'Names', 'admin': 'Admin'}
 
 
 def describe(act, i):
@@ -577,7 +615,7 @@ def describe(act, i):
     lst = LIST.get(i.get('list') or i.get('gender'), '')
     on = f' ({lst})' if lst else ''
     if act == 'vote':
-        pts = f", +{i['points']} points: {g('winner_score')} vs {g('loser_score')}" if 'points' in i else ''
+        pts = f", +{i['points']} points: {g('winner_score')} vs {g('loser_score')}" if 'points' in i else ', muted: not counted' if i.get('muted') else ''
         return f"voted {g('winner')} over {g('loser')}{on}{pts}"
     if act == 'rank_pick':
         return f"picked {g('winner')} over {g('loser')}{on}" + (f", placing {i['name']}" if 'name' in i else '')
@@ -600,17 +638,23 @@ def describe(act, i):
         return f"took {g('name')} out of the ranking{on}" + (f", was #{i['was_rank']}" if 'was_rank' in i else '')
     if act in ('suggest_name', 'add_name'):
         return (f"{'suggested' if act == 'suggest_name' else 'added'} {g('name')} ({g('gender')})"
-                + (', moved to the family list' if i.get('promoted') else ', already there' if i.get('already_there') else ''))
+                + (', moved to the family list' if i.get('promoted') else ', already there' if i.get('already_there') else '')
+                + (' (before this log started, so no IP; time within 5 minutes)' if i.get('from') == 'history' else ''))
     if act == 'edit_name':
         ch = i.get('changed') or {}
         return f"edited {g('name')}: " + ('; '.join(f"{k} {v[0] or 'empty'} → {v[1] or 'empty'}" for k, v in ch.items()) or 'no change')
     if act == 'delete_name':
         r = i.get('had_ranks') or {}
         return f"deleted {g('name')}" + (' (was ' + ', '.join(f'{k} #{v}' for k, v in r.items()) + ')' if r else '')
+    if act == 'nickname':
+        return f"nicknamed {g('target')} {i['nick']}" if i.get('nick') else f"removed the nickname of {g('target')}"
+    if act in ('mute', 'unmute'):
+        return f"{act}d {g('target')}"
     if act == 'login':
         return f"logged in as {g('username')}"
     return {'logout': 'logged out', 'load_app': 'loaded the app', 'load_names': 'loaded the names',
-            'load_private': 'loaded the private rankings', 'sync': 'pressed Save now', 'event': 'page report',
+            'load_private': 'loaded the private rankings', 'sync': 'pressed Save now', 'load_admin': 'loaded the admin page',
+            'admin_change': 'changed a nickname or a mute', 'event': 'page report',
             'flood': 'sent too many requests, ' + str(i.get('note', ''))}.get(act, 'something else')
 
 
@@ -627,7 +671,7 @@ def render_nursery(con, fresh):
     e = html.escape
     now = int(dt.datetime.now().timestamp())
     cols = 't, ip, user, act, info, status, error, ms, method, path, ua, lang, forwarded, bot, place, cc'
-    quiet = "act IN ('load_app', 'load_names', 'load_private')"
+    quiet = "act IN ('load_app', 'load_names', 'load_private', 'load_admin')"
     pick = f'SELECT {cols}, {quiet} FROM nursery WHERE {{}} ORDER BY t DESC, id DESC LIMIT ?'
     rows = (con.execute(pick.format(f'NOT {quiet}'), (SHOW_ACTIONS,)).fetchall()
             + con.execute(pick.format(quiet), (1000,)).fetchall())
@@ -648,17 +692,22 @@ def render_nursery(con, fresh):
               for ip, place, cc, users, votes, picks, names, bad, first, last in con.execute("""
                 SELECT ip, MAX(place), MAX(cc), GROUP_CONCAT(DISTINCT NULLIF(user, '')), SUM(act = 'vote' AND status = 200), SUM(act = 'rank_pick'),
                        SUM(act IN ('suggest_name', 'add_name', 'edit_name', 'delete_name', 'place', 'take_out')), SUM(COALESCE(status, 0) >= 400),
-                       MIN(t), MAX(t) FROM nursery WHERE t >= ? GROUP BY ip ORDER BY COUNT(*) DESC LIMIT 50""", (now - 7 * 86400,))]
+                       MIN(t), MAX(t) FROM nursery WHERE t >= ? AND ip != '' GROUP BY ip ORDER BY COUNT(*) DESC LIMIT 50""", (now - 7 * 86400,))]
     if fresh or not os.path.exists(os.path.join(WWW, 'nursery.csv')):
         write_csv('nursery.csv', ['time_utc', 'ip', 'place', 'country', 'signed_in_as', 'action', 'in_words', 'details', 'status', 'error', 'ms',
-                                  'method', 'path', 'user_agent', 'language', 'forwarded_for_claimed', 'bot'],
-                  ((iso(t), ip, place, cc, user, act, in_words(act, json.loads(info), status, method, path), info, status, error, ms, method, path, ua, lang, fwd, bot)
+                                  'method', 'path', 'user_agent', 'language', 'forwarded_for_claimed', 'bot', 'nickname_now'],
+                  ((iso(t), ip, place, cc, user, act, in_words(act, json.loads(info), status, method, path), info, status, error, ms, method, path, ua, lang, fwd, bot, about(ip).get('nick', ''))
                    for t, ip, user, act, info, status, error, ms, method, path, ua, lang, fwd, bot, place, cc in
                    con.execute(f'SELECT {cols} FROM nursery ORDER BY t DESC, id DESC')))
     action_page('nursery.html', 'Name Nursery', 'Which IP did what, and who was logged in. Hover an action for every detail.',
                 (['IP', 'Logged in as', 'Votes', 'Ranker picks', 'Name and list changes', 'Refused', 'First', 'Last'], people),
                 ['When', 'IP', 'User', 'Action', 'Result', 'Device'], trs, 'show page loads',
                 '<a href="nursery.csv" download>Download everything (CSV)</a>')
+
+
+def write_places(con):
+    write_atomic(PLACES, json.dumps({ip: [place, cc] for ip, place, cc in con.execute(
+        "SELECT ip, MAX(place), MAX(cc) FROM nursery WHERE ip != '' GROUP BY ip ORDER BY MAX(t) DESC LIMIT 10000")}))
 
 
 def render(con):
@@ -685,7 +734,7 @@ def render(con):
         stay = '' if dur < 60 else f'{dur // 60} min'
         trs.append(
             f'<tr class="{"bot" if bot else ""}"><td class="t" data-t="{first}"></td>'
-            f'<td class="ip"><a href="https://ipinfo.io/{e(ip)}" target="_blank" rel="noreferrer">{e(ip)}</a>'
+            f'<td class="ip">{nick_html(ip)}<a href="https://ipinfo.io/{e(ip)}" target="_blank" rel="noreferrer">{e(ip)}</a>'
             f'<br><a class="map" href="requests.html#{e(ip)}">what it did</a></td>'
             f'<td>{flag(cc)} {e(where)}{mapl}</td>'
             f'<td title="{e(chr(10).join(pl))}">{e(pl[0])}{f" <span class=more>+{len(pl) - 1}</span>" if len(pl) > 1 else ""}'
@@ -717,7 +766,7 @@ footer{{margin-top:14px;color:var(--mute);font-size:12px}}
 </style></head><body><main>
 <h1>Visitors</h1>
 <p class="sub">One row per visit (an IP's page views until it's been quiet 30 minutes). Updated <span data-t="{now}" class="t"></span>.</p>
-<p><a href="requests.html">Every request, by IP</a> · <a href="nursery.html">Name Nursery actions, by IP</a></p>
+<p><a href="requests.html">Every request, by IP</a> · <a href="nursery.html">Name Nursery actions, by IP</a> · <a href="/baby-names/#admin">Nicknames and mutes</a></p>
 <div class="cards">{cards}</div>
 <p class="sub" style="margin-bottom:6px">Top countries, last 30 days (people, not visits)</p><ul class="top">{top}</ul>
 <div class="bar"><label><input type="checkbox" id="bots"> show bots and scripts ({bots})</label>
@@ -752,6 +801,7 @@ def main():
     if cmd == 'geodb':
         refresh_geodb(force=True)
         return
+    BOOK.update(read_book(cfg.get('nursery_ips') or NURSERY_IPS))
     con = db()
     days, acts = set(), 1
     if cmd == 'update':
@@ -782,6 +832,7 @@ def main():
     con.commit()
     render_requests(con, days)
     render_nursery(con, acts)
+    write_places(con)
     os.chmod(DB, 0o600)
 
 
