@@ -20,6 +20,29 @@ export class HUD {
     this.currentRoom = null;
     this.toastT = 0;
     this._buildObjectives();
+    this.log = { dealt: [], taken: [] };
+    this.logPanel = $('#hitLog');
+    const btn = $('#logBtn');
+    if (this.logPanel && btn) {
+      const show = (on) => { this.logPanel.classList.toggle('hidden', !on); btn.setAttribute('aria-pressed', String(on)); btn.classList.toggle('off', !on); };
+      show(!window.matchMedia('(max-width: 760px)').matches);        // on a phone it waits for a tap
+      this.toggleLog = () => show(this.logPanel.classList.contains('hidden'));
+      btn.addEventListener('click', () => { this.toggleLog(); btn.blur(); });
+    }
+  }
+
+  /** Newest first, five a side. `side`: 'dealt' or 'taken'; `line` from logLine(). */
+  logHit(side, line) {
+    const list = this.log[side], ul = $(side === 'dealt' ? '#logDealt' : '#logTaken');
+    list.unshift(line);
+    list.length = Math.min(list.length, 5);
+    if (!ul) { return; }
+    ul.replaceChildren(...list.map((h) => {
+      const li = document.createElement('li'), row = (cls, value) => { const s = document.createElement('span'); s.className = cls; s.textContent = value; li.append(s); };
+      li.className = h.tone;
+      row('who', h.name); row('what', h.outcome); row('why', h.why);
+      return li;
+    }));
   }
 
   _buildObjectives() {
@@ -71,7 +94,7 @@ export class HUD {
       } else {
         const rear = tank.y > world.frontY, east = world.isEast(tank);
         text(this.roomName, east ? 'The East Bank' : rear ? 'The Rear' : 'The Ruins');
-        text(this.roomBlurb, east ? 'snow, pines and Soviet heavies' : rear ? 'nobody shoots at you here' : 'follow the painted arrows and the signposts');
+        text(this.roomBlurb, east ? 'snow, pines and Soviet heavies' : rear ? 'nobody shoots at you here, unless you hit them first' : 'follow the painted arrows and the signposts');
       }
     }
 

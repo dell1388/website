@@ -622,6 +622,7 @@ const MODELS = {
    */
   jagdpanther: {
     L: 6.87, W: 3.42,
+    T: { px: 1, f: 2, b: 2, hw: 1.45 },
     draw(g, t) {
       const base = lit(t, '#b8a36b'), top = lit(t, '#c1ad76');
       const stripes = () => {
@@ -731,6 +732,7 @@ const MODELS = {
    */
   isu152: {
     L: 6.77, W: 3.07,
+    T: { px: 1.1, f: 1.4, b: 1.5, hw: 1.3 },
     draw(g, t) {
       const base = lit(t, '#525f3a'), top = lit(t, '#5e6c45'), dark = lit(t, '#4a5633');
       const gy = 0.28;                                              // gun line, right of centre
@@ -769,6 +771,7 @@ const MODELS = {
    */
   obj268: {
     L: 6.9, W: 3.4,
+    T: { px: 0.8, f: 1.6, b: 1.7, hw: 1.42 },
     draw(g, t) {
       const base = lit(t, '#56633f'), top = lit(t, '#62704a'), dark = lit(t, '#4d5a37');
       const rc = -(t.recoil || 0) * 0.6;

@@ -5,7 +5,7 @@ import { ENEMY_TANKS } from '../content/tanks.js';
 import { Tank } from './tank.js';
 import { clamp, angleDelta, TAU } from '../core/rng.js';
 
-const SIGHT = 560;          // px an enemy can spot you from (with a clear line)
+const SIGHT = 560;          // px an enemy can spot you from (with a clear line); destroyers have their own
 const RADIO = 820;          // px a spotting report reaches other crews
 const FORGET = 3;           // s it keeps tracking after losing sight
 const RESPAWN = 30;         // s before a destroyed enemy comes back
@@ -24,7 +24,7 @@ const PATCH = 4;            // s per armor point patched up once things are quie
  *   retreat - badly hurt: break line of sight behind cover, then come back
  *             round for another go (crews patch up when it's quiet).
  * Guards keep to a leash round their post; hunters have none. Nobody crosses
- * the front line, and none will fire into the rear (it's safe). Nor do crews
+ * the front line, and none will fire into the rear unless you hit somebody from there. Nor do crews
  * cross the river: Germans keep west of it, Soviets east.
  * A gun with no turret (spec.fixedTurret) is aimed by turning the hull.
  */
@@ -39,7 +39,7 @@ export class Enemy extends Tank {
     this.home = { ...this.route[0], angle: def.facing ?? 0 };
     const id = ENEMY_TANKS[def.model] ? def.model : 'panther';
     this.applySpec(id, ENEMY_TANKS[id]);
-    this.ai = { range: 300, retreat: 0.34, spread: 0.06, strafe: false, ...(this.spec.ai || {}) };
+    this.ai = { sight: SIGHT, range: 300, retreat: 0.34, spread: 0.06, strafe: false, ...(this.spec.ai || {}) };
     this.east = ENEMY_TANKS[id].nation === 'USSR';     // which side of the border it keeps to
     this.leash = def.leash ?? (this.mode === 'guard' ? 280 : this.mode === 'hunter' ? Infinity : 900);
     this.shellSpeed = this.spec.shell || 540;   // slower than yours, so they can be dodged
@@ -106,8 +106,8 @@ export class Enemy extends Tank {
     // --- what does it know?
     const dx = player.x - this.x, dy = player.y - this.y;
     const dist = Math.hypot(dx, dy) || 1;
-    const safe = player.y > world.frontY - 6 || player.dead;
-    const sees = !safe && dist < SIGHT && clearLine(world, this.x, this.y, player.x, player.y);
+    const safe = player.dead || (player.y > world.frontY - 6 && !(player.exposedT > 0));   // shoot from the rear and it's fair game
+    const sees = !safe && dist < this.ai.sight && clearLine(world, this.x, this.y, player.x, player.y);
     if (sees || (this.hurtPing && !safe)) {
       this.lkp = { x: player.x, y: player.y, vx: player.vx || 0, vy: player.vy || 0 };
       this.alert = FORGET;

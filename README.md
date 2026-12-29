@@ -66,8 +66,8 @@ objective row. The ruins make way by themselves.
 
 The map is a ruined city on the west bank of a river (`RIVER`), which is also the
 border of Россия: two streets marked `border` get a bridge. The railway
-(`RAILWAY`) runs along the front line, with a level crossing for every street
-marked `gate`; south of `FRONT_LINE` is the safe rear. `SQUARES` stay open ground,
+(`RAILWAY`) runs along the front line and stops nothing; streets marked `gate` cross it on
+boards. South of `FRONT_LINE` is the safe rear, until you hit someone from there. `SQUARES` stay open ground,
 `LANDMARKS` and `SIGNPOSTS` are what they say. Everything between the streets is
 filled by `world/city.js` from a fixed seed (`SEED`): gutted shells, houses you
 can drive through, rubble, wrecks. Same seed, same city.
@@ -87,10 +87,9 @@ park in `MOTOR_POOL` bays in the hub; shoot one to take it. Every tank is one
 role taken to an extreme, and `look` lets the Strv 103's camera lean toward the
 mouse. Reloads are balanced against the FV4005's ten seconds.
 `hull` and `turret` are [front, sides, rear] plate in mm and `pen` what the gun goes
-through, World of Tanks figures or War Thunder's where a tank isn't in it (sources in
-that file). `entities/armor.js` has the rules, the same for both sides: a shell whose
+through, War Thunder's figures (sources in that file). `entities/armor.js` has the rules, the same for both sides: a shell whose
 path crosses hull and turret hits either at random; angle, turned or sloped, makes
-plate count for more, and past 70° the shell skips off; penetration varies by 25%
+plate count for more, and past 70° the shell skips off (up and over, off a nose that leans back); penetration varies by 25%
 either way; through is full damage, stopped is none. Howitzer shells burst on the
 roof, or do half at most from beside. The turret's box is `T` in `render/models.js`.
 Each hull's collision box is its real footprint (`hullBox()` in `render/models.js`).

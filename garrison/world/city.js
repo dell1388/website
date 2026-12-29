@@ -89,7 +89,7 @@ export function buildCity(world) {
   lay(river.line, river.hw, from, river.line.total, (poly) => world.addSolid(poly, true));
   world.crossings = crossings;
 
-  // the embankment, open wherever a street crosses it
+  // the railway: hulls and shells cross it anywhere, streets on boards
   const gates = roads.filter((r) => r.gate).map((r) => {
     let best = { d: Infinity };
     for (const p of r.line) { const n = nearLine(rail.line, p.x, p.y); if (n.d < best.d) { best = { ...n, x: p.x, y: p.y }; } }
@@ -97,14 +97,13 @@ export function buildCity(world) {
   }).sort((a, b) => a.s0 - b.s0);
   world.gates = gates;
   put('rails', 7, rail.line.map((p) => [p.x, p.y]), { line: rail.line, hw: rail.hw, gates }, 40);
+  // (a dead train stood here once; its dice are still rolled, or every ruin after this would move)
   from = 0;
   for (const g of [...gates, { s0: rail.line.total - 6 }]) {
-    lay(rail.line, rail.hw, from, g.s0, (poly) => world.addSolid(poly));
-    // a dead train along this stretch
     for (let s = from + 70 + rng() * 60; s < g.s0 - 80; s += 124) {
       if (rng() < 0.28) { continue; }
-      const p = pointAt(rail.line, s), off = rng() < 0.2 ? rng.range(-0.16, 0.16) : 0;
-      put('wagon', 10, rectPoly(p.x, p.y, 108, 27, p.a + off), { x: p.x, y: p.y, a: p.a + off, w: 108, h: 27, type: rng.int(0, 3), seed: rng() });
+      if (rng() < 0.2) { rng.range(-0.16, 0.16); }
+      rng.int(0, 3); rng();
     }
     from = g.s1;
   }

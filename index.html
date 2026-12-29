@@ -15,42 +15,42 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Saira+Stencil+One&family=Oswald:wght@400;600&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="garrison/style.css?v=9" />
+  <link rel="stylesheet" href="garrison/style.css?v=10" />
   <!-- Every module the game loads, with a version: browsers keep old copies otherwise,
        and a mix of old and new files will not start. Bump all of them together. -->
   <script type="importmap">
   { "imports": {
-    "/garrison/content/site.js": "/garrison/content/site.js?v=22",
-    "/garrison/content/tanks.js": "/garrison/content/tanks.js?v=22",
-    "/garrison/core/audio.js": "/garrison/core/audio.js?v=22",
-    "/garrison/core/camera.js": "/garrison/core/camera.js?v=22",
-    "/garrison/core/dom.js": "/garrison/core/dom.js?v=22",
-    "/garrison/core/input.js": "/garrison/core/input.js?v=22",
-    "/garrison/core/particles.js": "/garrison/core/particles.js?v=22",
-    "/garrison/core/rng.js": "/garrison/core/rng.js?v=22",
-    "/garrison/core/storage.js": "/garrison/core/storage.js?v=22",
-    "/garrison/entities/armor.js": "/garrison/entities/armor.js?v=22",
-    "/garrison/entities/bullet.js": "/garrison/entities/bullet.js?v=22",
-    "/garrison/entities/enemy.js": "/garrison/entities/enemy.js?v=22",
-    "/garrison/entities/tank.js": "/garrison/entities/tank.js?v=22",
-    "/garrison/entities/target.js": "/garrison/entities/target.js?v=22",
-    "/garrison/modules/ambience.js": "/garrison/modules/ambience.js?v=22",
-    "/garrison/modules/hints.js": "/garrison/modules/hints.js?v=22",
-    "/garrison/modules/index.js": "/garrison/modules/index.js?v=22",
-    "/garrison/modules/registry.js": "/garrison/modules/registry.js?v=22",
-    "/garrison/modules/stats.js": "/garrison/modules/stats.js?v=22",
-    "/garrison/render/ground.js": "/garrison/render/ground.js?v=22",
-    "/garrison/render/models.js": "/garrison/render/models.js?v=22",
-    "/garrison/render/palette.js": "/garrison/render/palette.js?v=22",
-    "/garrison/render/renderer.js": "/garrison/render/renderer.js?v=22",
-    "/garrison/render/sprites.js": "/garrison/render/sprites.js?v=22",
-    "/garrison/ui/hud.js": "/garrison/ui/hud.js?v=22",
-    "/garrison/ui/minimap.js": "/garrison/ui/minimap.js?v=22",
-    "/garrison/ui/overlays.js": "/garrison/ui/overlays.js?v=22",
-    "/garrison/world/city.js": "/garrison/world/city.js?v=22",
-    "/garrison/world/geom.js": "/garrison/world/geom.js?v=22",
-    "/garrison/world/nav.js": "/garrison/world/nav.js?v=22",
-    "/garrison/world/world.js": "/garrison/world/world.js?v=22"
+    "/garrison/content/site.js": "/garrison/content/site.js?v=23",
+    "/garrison/content/tanks.js": "/garrison/content/tanks.js?v=23",
+    "/garrison/core/audio.js": "/garrison/core/audio.js?v=23",
+    "/garrison/core/camera.js": "/garrison/core/camera.js?v=23",
+    "/garrison/core/dom.js": "/garrison/core/dom.js?v=23",
+    "/garrison/core/input.js": "/garrison/core/input.js?v=23",
+    "/garrison/core/particles.js": "/garrison/core/particles.js?v=23",
+    "/garrison/core/rng.js": "/garrison/core/rng.js?v=23",
+    "/garrison/core/storage.js": "/garrison/core/storage.js?v=23",
+    "/garrison/entities/armor.js": "/garrison/entities/armor.js?v=23",
+    "/garrison/entities/bullet.js": "/garrison/entities/bullet.js?v=23",
+    "/garrison/entities/enemy.js": "/garrison/entities/enemy.js?v=23",
+    "/garrison/entities/tank.js": "/garrison/entities/tank.js?v=23",
+    "/garrison/entities/target.js": "/garrison/entities/target.js?v=23",
+    "/garrison/modules/ambience.js": "/garrison/modules/ambience.js?v=23",
+    "/garrison/modules/hints.js": "/garrison/modules/hints.js?v=23",
+    "/garrison/modules/index.js": "/garrison/modules/index.js?v=23",
+    "/garrison/modules/registry.js": "/garrison/modules/registry.js?v=23",
+    "/garrison/modules/stats.js": "/garrison/modules/stats.js?v=23",
+    "/garrison/render/ground.js": "/garrison/render/ground.js?v=23",
+    "/garrison/render/models.js": "/garrison/render/models.js?v=23",
+    "/garrison/render/palette.js": "/garrison/render/palette.js?v=23",
+    "/garrison/render/renderer.js": "/garrison/render/renderer.js?v=23",
+    "/garrison/render/sprites.js": "/garrison/render/sprites.js?v=23",
+    "/garrison/ui/hud.js": "/garrison/ui/hud.js?v=23",
+    "/garrison/ui/minimap.js": "/garrison/ui/minimap.js?v=23",
+    "/garrison/ui/overlays.js": "/garrison/ui/overlays.js?v=23",
+    "/garrison/world/city.js": "/garrison/world/city.js?v=23",
+    "/garrison/world/geom.js": "/garrison/world/geom.js?v=23",
+    "/garrison/world/nav.js": "/garrison/world/nav.js?v=23",
+    "/garrison/world/world.js": "/garrison/world/world.js?v=23"
   } }
   </script>
   <link rel="icon" href="/favicon.ico" sizes="48x48" />
@@ -74,9 +74,19 @@
       <button id="muteBtn" class="chip" aria-pressed="true" title="Mute (M)">
         <span class="ico">♪</span><span class="lbl">sound</span>
       </button>
+      <button id="logBtn" class="chip" aria-pressed="true" title="Hit log (H)">
+        <span class="ico">◎</span><span class="lbl">hits</span>
+      </button>
       <button id="menuBtn" class="chip" title="Menu (Esc)">
         <span class="ico">☰</span><span class="lbl">menu</span>
       </button>
+    </div>
+
+    <div id="hitLog" class="panel log-panel">
+      <span class="eyebrow">last hits dealt</span>
+      <ul id="logDealt"><li class="none">none yet</li></ul>
+      <span class="eyebrow">last hits received</span>
+      <ul id="logTaken"><li class="none">none yet</li></ul>
     </div>
 
     <div class="corner bl">
@@ -149,6 +159,7 @@
             <li><kbd>SPACE</kbd><span>fire</span></li>
             <li><kbd>SHIFT</kbd><span>boost</span></li>
             <li><kbd>M</kbd><span>mute</span></li>
+            <li><kbd>H</kbd><span>hit log</span></li>
             <li><span style="margin-left:0">In the Motor Pool, shoot a parked tank to take it</span></li>
             <li><span style="margin-left:0">Shells skip off steep plate: hit square, and hit heavies from the side or behind</span></li>
             <li><kbd>ESC</kbd><span>this menu</span></li>
@@ -268,6 +279,6 @@
     </div>
   </noscript>
 
-  <script type="module" src="garrison/main.js?v=22"></script>
+  <script type="module" src="garrison/main.js?v=23"></script>
 </body>
 </html>

@@ -95,7 +95,7 @@ export class Renderer {
       const sp = b.spec;
       g.fillText(`hull ${sp.hull.join('/')} mm`, b.x, ny + 26);
       g.fillText(sp.turret ? `turret ${sp.turret.join('/')} mm` : 'no turret', b.x, ny + 38);
-      g.fillText(`pierces ${sp.pen} mm`, b.x, ny + 50);
+      g.fillText(`pierces ${sp.pen} mm${sp.hesh ? ' at any angle' : ''}`, b.x, ny + 50);
     }
     // one painted instruction on the floor
     const hub = this.world.hub;
@@ -144,14 +144,15 @@ export class Renderer {
 
     // shells: yours ink, theirs signal orange; howitzer shells fly high, shadow below
     for (const b of bullets.list) {
-      if (b.arc) {
+      if (b.arc || b.tumble) {
         g.save();
         g.globalAlpha = 0.25; g.fillStyle = P.ink;
         g.beginPath(); g.ellipse(b.x, b.y, 5, 3, 0, 0, TAU); g.fill();
         g.globalAlpha = 1;
-        const s = 1 + b.h / 160;
+        const s = 1 + b.h / (b.tumble ? 110 : 160);
         g.translate(b.x, b.y - b.h * 0.6); g.rotate(b.angle); g.scale(s, s);
         g.fillStyle = P.ink; roundRect(g, -7, -3.5, 14, 7, 3.5); g.fill();
+        if (b.tumble) { g.fillStyle = '#e0a84f'; roundRect(g, -5.5, -2.2, 11, 4.4, 2); g.fill(); g.fillStyle = P.ink; g.fillRect(1.5, -2.4, 1.2, 4.8); }
         g.restore();
         continue;
       }
@@ -161,7 +162,7 @@ export class Renderer {
       g.rotate(b.angle);
       g.globalAlpha = 0.25;
       g.fillStyle = c;
-      g.fillRect(-20, -1, 20, 2);
+      g.fillRect(-46, -1, 46, 2);
       g.globalAlpha = 1;
       g.fillStyle = c; roundRect(g, -6, -3, 12, 6, 3); g.fill();
       g.restore();

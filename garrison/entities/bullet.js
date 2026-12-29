@@ -1,8 +1,8 @@
 import { insideConvex } from '../world/geom.js';
 import { PAD } from './armor.js';
 
-const SPEED = 880;
-const LIFE = 2.2;
+const SPEED = 1800;
+const LIFE = 1.3;
 
 /**
  * Shells. Each belongs to a team: yours ('player') hit targets and enemy
@@ -11,11 +11,11 @@ const LIFE = 2.2;
 export class Bullets {
   constructor(world) { this.world = world; this.list = []; }
 
-  spawn(x, y, angle, { team = 'player', speed = SPEED, damage = 1, pen = 100 } = {}) {
+  spawn(x, y, angle, { team = 'player', speed = SPEED, damage = 1, pen = 100, hesh = false, from = '' } = {}) {
     this.list.push({
       x, y, px: x, py: y,
       vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
-      angle, life: LIFE, trail: 0, team, damage, pen,
+      angle, life: LIFE, trail: 0, team, damage, pen, hesh, from,
     });
   }
 
@@ -31,7 +31,7 @@ export class Bullets {
   }
 
   /** onTank returns the strike (entities/armor.js), so a ricochet can fly on. Others: onWall(x,y) / onTank(tank,b) / onTarget(target,b) / onParked(p, b) / onTrail(b) */
-  update(dt, { tanks = [], parked = [], onWall, onTank, onTarget, onTrail, onSplash, onParked }) {
+  update(dt, { tanks = [], parked = [], onWall, onTank, onTarget, onTrail, onSplash, onParked, onLand }) {
     const w = this.world;
     for (let i = this.list.length - 1; i >= 0; i--) {
       const b = this.list[i];
@@ -43,6 +43,15 @@ export class Bullets {
         if (b.k >= 1) { this.list.splice(i, 1); onSplash && onSplash(b); continue; }
         b.trail -= dt;
         if (b.trail <= 0) { b.trail = 0.03; onTrail && onTrail(b); }
+        continue;
+      }
+      if (b.tumble) {
+        // thrown up off a sloped nose: end over end above everything, then down behind
+        b.k = Math.min(1, b.k + dt / b.flight);
+        b.x += b.vx * dt; b.y += b.vy * dt;
+        b.h = 4 * b.k * (1 - b.k) * 105;
+        b.angle += b.spin * dt;
+        if (b.k >= 1) { this.list.splice(i, 1); onLand && onLand(b); }
         continue;
       }
       b.life -= dt;
@@ -86,14 +95,23 @@ export class Bullets {
   }
 }
 
-/** Glance off a plate: mirrored, slower, weaker, and harmless to signs and parked tanks. */
+/**
+ * A shell the plate turned away. Off a turned side it glances on, mirrored, slower and
+ * weaker, and harmless to signs and parked tanks. Off a nose that leans back it goes up
+ * and over instead, slowly, and can't hit anything on the way (it lands spent).
+ */
 function skip(b, tank, hit) {
-  const dot = b.vx * hit.nx + b.vy * hit.ny;
-  b.vx = (b.vx - 2 * dot * hit.nx) * 0.75; b.vy = (b.vy - 2 * dot * hit.ny) * 0.75;
-  b.angle = Math.atan2(b.vy, b.vx);
   b.x = hit.x + hit.nx * 4; b.y = hit.y + hit.ny * 4;
+  if (hit.over) {
+    const v = Math.hypot(b.vx, b.vy) || 1;
+    Object.assign(b, { tumble: true, k: 0, h: 0, flight: 1.5, vx: (b.vx / v) * 165, vy: (b.vy / v) * 165, spin: Math.random() < 0.5 ? -7 : 7 });
+    return;
+  }
+  const dot = b.vx * hit.nx + b.vy * hit.ny;
+  b.vx = (b.vx - 2 * dot * hit.nx) * 0.6; b.vy = (b.vy - 2 * dot * hit.ny) * 0.6;
+  b.angle = Math.atan2(b.vy, b.vx);
   b.off = tank; b.spent = true;
-  b.pen *= 0.75; b.life = Math.min(b.life, 0.5);
+  b.pen *= 0.75; b.life = Math.min(b.life, 0.35);
 }
 
 export { SPEED as BULLET_SPEED };

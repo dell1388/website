@@ -299,12 +299,10 @@ const DRAW = {
   },
 
   rails(g, a) {
-    // ballast bank with the line along its top; flat boards where the streets cross
+    // a flat bed of ballast, and boards where the streets cross
     const line = (list) => { g.beginPath(); for (const p of list) { g.lineTo(p.x, p.y); } };
-    g.strokeStyle = 'rgba(34,32,28,0.18)'; g.lineWidth = a.hw * 2 + 10; g.save(); g.translate(4, 7); line(a.line); g.stroke(); g.restore();
-    g.strokeStyle = P.ink; g.lineWidth = a.hw * 2 + 3; line(a.line); g.stroke();
-    g.strokeStyle = '#8f8676'; g.lineWidth = a.hw * 2; line(a.line); g.stroke();
-    g.strokeStyle = '#a39a89'; g.lineWidth = a.hw * 2 - 12; line(a.line); g.stroke();
+    g.strokeStyle = 'rgba(120,112,96,0.35)'; g.lineWidth = a.hw * 2 + 12; line(a.line); g.stroke();
+    g.strokeStyle = '#a39a89'; g.lineWidth = a.hw * 2 - 2; line(a.line); g.stroke();
     for (const q of a.gates) {
       const near = a.line.filter((p) => p.s > q.s0 - 50 && p.s < q.s1 + 50);
       g.save();

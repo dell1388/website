@@ -6,7 +6,7 @@ import { PLAYER_TANKS, DEFAULT_TANK, REPLACED, breachHits } from './content/tank
 import { MOTOR_POOL } from './content/site.js';
 import { load, save } from './core/storage.js';
 import { Bullets } from './entities/bullet.js';
-import { strike, blast, verdict } from './entities/armor.js';
+import { strike, blast, verdict, logLine } from './entities/armor.js';
 import { Input } from './core/input.js';
 import { Camera } from './core/camera.js';
 import { Particles } from './core/particles.js';
@@ -167,6 +167,7 @@ class Game {
     // pause + mute stay live while paused, so Esc toggles both ways
     if (this.input.hit('Escape') || this.input.hit('KeyP')) { this.overlays.setPaused(!this.paused); }
     if (this.input.hit('KeyM')) { this._toggleMute(); }
+    if (this.input.hit('KeyH') && this.hud.toggleLog) { this.hud.toggleLog(); }
     if (!this.paused) { this._update(dt); }
 
     this._draw(dt);
@@ -217,6 +218,7 @@ class Game {
     }
     if (this.hurtT > 0) { this.hurtT -= dt; }
     if (tank.noteT > 0) { tank.noteT -= dt; }
+    if (tank.exposedT > 0) { tank.exposedT -= dt; }
 
     for (const e of this.enemies) {
       const shot = e.think(dt, { player: tank, world: this.world, enemies: this.enemies });
@@ -230,6 +232,10 @@ class Game {
       parked: tank.dead ? [] : this.world.parked,
       onParked: (p, b) => this._take(p.bay, b),
       onSplash: (b) => this._splash(b),
+      onLand: (b) => {
+        this.particles.burst(b.x, b.y, 6, { color: ['#a9a284', '#6f6d54'], speed: 70, life: 0.4, size: 3, drag: 0.85 });
+        this.audio.thud(Math.max(0.1, 0.5 - Math.hypot(b.x - tank.x, b.y - tank.y) / 1200));
+      },
       onWall: (x, y) => {
         this.particles.burst(x, y, 7, {
           color: ['#cfc6a6', '#a9a284', '#6f6d54'], speed: 150, life: 0.4, size: 3.4, drag: 0.85,
@@ -383,7 +389,7 @@ class Game {
       this.bullets.spawnArc(m.x, m.y, this.aimPoint.x, this.aimPoint.y,
         { flight: a.flight, splash: a.splash, damage: t.damage, pen: t.pen });
     } else {
-      this.bullets.spawn(m.x, m.y, m.angle, { damage: t.damage, pen: t.pen, speed: t.spec.shell });
+      this.bullets.spawn(m.x, m.y, m.angle, { damage: t.damage, pen: t.pen, hesh: t.spec.hesh, speed: t.spec.shell });
     }
     // a big gun kicks, an autocannon taps
     this.camera.kick(t.damage >= 20 ? 18 : t.damage >= 4 ? 8 : 2);
@@ -401,7 +407,7 @@ class Game {
   }
 
   _enemyFire(e, shot) {
-    this.bullets.spawn(shot.x, shot.y, shot.angle, { team: 'enemy', speed: shot.speed, damage: shot.damage, pen: shot.pen });
+    this.bullets.spawn(shot.x, shot.y, shot.angle, { team: 'enemy', speed: shot.speed, damage: shot.damage, pen: shot.pen, from: e.spec.name });
     const ca = Math.cos(shot.angle), sa = Math.sin(shot.angle);
     this.particles.burst(shot.x + ca * 4, shot.y + sa * 4, 8, {
       color: ['#fff3c4', '#ffd47a', '#ff9d4d'], speed: 200, life: 0.25, size: 4,
@@ -440,7 +446,10 @@ class Game {
       });
     }
     this.registry.emit('enemy:hit', e);
-    if (e.hurt(hit.damage)) {
+    if (this.tank.y > this.world.frontY - 6) { this.tank.exposedT = 5; }
+    const dead = e.hurt(hit.damage);
+    this.hud.logHit('dealt', logLine(hit, e.spec.name, dead));
+    if (dead) {
       this._explode(e.x, e.y);
       this.hud.showToast(`${e.spec.name} destroyed`, 'it will be back in a while');
       this.registry.emit('enemy:destroyed', e);
@@ -451,7 +460,7 @@ class Game {
   /** The sound, sparks and note of a shell on plate, whoever's plate it is. */
   _plate(tk, hit, x, y, b) {
     const d = Math.hypot(x - this.tank.x, y - this.tank.y), near = Math.max(0.25, 1 - d / 1100);
-    if (hit.result === 'ricochet') { this.audio.ricochet(near); } else if (hit.damage > 0) { this.audio.hit(near); } else { this.audio.clang(near); }
+    if (hit.result === 'ricochet') { this.audio.ricochet(near, hit.over); } else if (hit.damage > 0) { this.audio.hit(near); } else { this.audio.clang(near); }
     const note = verdict(hit);
     if (note) { tk.note = note; tk.noteT = 1.1; this._sparks(x, y, hit, b); }
   }
@@ -475,6 +484,7 @@ class Game {
     this._plate(tank, hit, x, y, b);
     tank.calm = 0;
     this.registry.emit('player:hit', tank);
+    this.hud.logHit('taken', logLine(hit, b.from, tank.hp - hit.damage < 0.01));
     if (!hit.damage) { this.camera.kick(6); return hit; }
     this.particles.burst(x, y, 12, {
       color: ['#fff3c4', '#c8532d', '#5f6b3c'], speed: 200, life: 0.45, size: 4, drag: 0.86,
@@ -633,7 +643,7 @@ class Game {
  * fonts arrive late they simply appear - nothing needs to wait for them,
  * and a font CDN that never answers can no longer hold the game hostage.
  */
-export const VERSION = '2026.12.29-3';
+export const VERSION = '2026.12.29-4';
 
 const boot = () => {
   try {

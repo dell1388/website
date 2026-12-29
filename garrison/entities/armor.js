@@ -11,6 +11,7 @@ import { TAU } from '../core/rng.js';
  *      and how far a front plate leans back (`slope`). Past RICOCHET the shell skips off,
  *      however thin the plate: from dead ahead the noses of the Strv 103 and HSTV-L do this;
  *   2. otherwise the plate counts as thickness / cos(angle);
+ *      a HESH shell doesn't care, plate counts as its bare thickness;
  *   3. the gun's penetration varies by SPREAD either way, as in World of Tanks. More than
  *      the plate: full damage. Less: none.
  */
@@ -64,8 +65,10 @@ export function plate(spec, part, face, off = 0) {
   const mm = spec[part][FACES.indexOf(face)];
   const lean = face === 'front' && spec.slope ? ((spec.slope[part] || 0) * Math.PI) / 180 : 0;
   const square = Math.cos(lean) * Math.cos(off);
-  return { mm, slant: Math.acos(square), worth: mm / Math.max(0.05, square) };
+  return { mm, lean, slant: Math.acos(square), worth: mm / Math.max(0.05, square) };
 }
+
+const placeName = (tk, part) => (part === 'turret' && tk.spec.fixedTurret ? 'casemate' : part);
 
 /**
  * What becomes of shell `b` ({x, y, angle, pen, damage}) on tank `tk`.
@@ -75,11 +78,13 @@ export function strike(tk, b, rnd = Math.random) {
   const met = boxes(tk).map((q) => entry(q, b.x, b.y, b.angle, PAD)).filter(Boolean);
   if (!met.length) { return null; }
   const hit = met[met.length > 1 && rnd() < 0.5 ? 1 : 0];
-  const { mm, slant, worth } = plate(tk.spec, hit.part, hit.face, hit.off);
-  if (slant > RICOCHET) { return { ...hit, mm, worth, result: 'ricochet', damage: 0 }; }
+  const p = plate(tk.spec, hit.part, hit.face, hit.off), { mm, slant, lean } = p;
+  const worth = b.hesh ? mm : p.worth, where = placeName(tk, hit.part);
+  // a shell off a plate that leans back more than it is turned goes up and over the tank
+  if (slant > RICOCHET) { return { ...hit, where, mm, slant, worth, result: 'ricochet', over: lean > hit.off, damage: 0 }; }
   const roll = (b.pen || 0) * (1 - SPREAD + rnd() * SPREAD * 2);
   const through = roll >= worth;
-  return { ...hit, mm, worth, result: through ? 'through' : 'stopped', damage: through ? b.damage || 1 : 0 };
+  return { ...hit, where, mm, slant, worth, roll, result: through ? 'through' : 'stopped', damage: through ? b.damage || 1 : 0 };
 }
 
 /**
@@ -88,18 +93,29 @@ export function strike(tk, b, rnd = Math.random) {
  * facing it is thicker than the shell can break (`pen`).
  */
 export function blast(tk, b) {
-  if (boxes(tk).some((q) => inBox(q, b.x, b.y, PAD))) { return { part: 'roof', result: 'through', damage: b.damage }; }
+  if (boxes(tk).some((q) => inBox(q, b.x, b.y, PAD))) { return { part: 'roof', where: 'roof', result: 'through', damage: b.damage }; }
   const d = tk.distTo(b.x, b.y), toward = (Math.atan2(b.y - tk.y, b.x - tk.x) - tk.angle + TAU * 2) % TAU;
   const corner = Math.atan2(tk.box.hw, tk.box.f);
   const face = toward < corner || toward > TAU - corner ? 'front' : Math.abs(toward - Math.PI) < corner ? 'rear' : 'side';
   const { mm } = plate(tk.spec, 'hull', face);
   const share = 0.5 * (1 - (0.5 * d) / b.splash) * Math.min(1, (b.pen || 1) / Math.max(1, mm));
-  return { part: 'hull', face, mm, result: 'blast', damage: b.damage * share };
+  return { part: 'hull', where: 'hull', face, mm, result: 'blast', damage: b.damage * share };
 }
 
 /** What to tell the player about a shell that did nothing. */
 export function verdict(h) {
   if (h.result === 'ricochet') { return 'RICOCHET'; }
-  if (h.result === 'stopped') { return `BLOCKED · ${h.part.toUpperCase()} ${h.face.toUpperCase()} ${Math.round(h.mm)} MM`; }
+  if (h.result === 'stopped') { return `BLOCKED · ${h.where.toUpperCase()} ${h.face.toUpperCase()} ${Math.round(h.mm)} MM`; }
   return '';
+}
+
+/** One hit as a line of the hit log: what became of it, and why. */
+export function logLine(h, name, dead) {
+  const mm = Math.round, spot = h.face ? `${h.where} ${h.face}` : h.where;
+  const lost = h.damage >= 0.05 ? ` −${+h.damage.toFixed(1)}` : '';
+  const outcome = dead ? 'destroyed' : h.result === 'ricochet' ? 'ricochet' : h.result === 'stopped' ? 'blocked' : h.result === 'blast' ? `near miss${lost}` : `through${lost}`;
+  let why = `${spot}, howitzer`;
+  if (h.result === 'ricochet') { why = `${spot}, ${mm(h.mm)} mm at ${mm((h.slant * 180) / Math.PI)}°`; }
+  else if (h.roll) { why = `${spot}, ${mm(h.mm)}${mm(h.worth) > mm(h.mm) ? `→${mm(h.worth)}` : ''} mm, shell ${mm(h.roll)}`; }
+  return { name, outcome, why, tone: dead || h.damage > 0 ? 'in' : 'out' };
 }

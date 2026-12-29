@@ -31,7 +31,7 @@ export const FRONT_LINE = 41;
  */
 export const RIVER = { pts: [[80, -3], [79.6, 4], [81, 11], [81.6, 17], [80.4, 25], [81.6, 31], [86, 37], [95, 42.2], [106, 45.2], [123, 47]], w: 5.4 };
 
-/** The railway along the front line: an embankment that stops hulls and shells, open at the crossings. */
+/** The railway along the front line. Nothing stops you driving or shooting across it, anywhere. */
 export const RAILWAY = { pts: [[-2, 43.6], [14, 42.8], [30, 43.4], [46, 42.8], [62, 43.5], [76, 42.7], [87.2, 42.9]], w: 1.1 };
 
 /**

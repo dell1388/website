@@ -35,6 +35,7 @@ export class Tank {
     this.shield = 0;       // s of invulnerability after a respawn
     this.turnMul = 1;
     this.turretBox = null; // turret footprint, see turretBox()
+    this.exposedT = 0;     // s the rear is no shelter, after hitting someone from it
     this.pen = 0;          // mm of plate the gun goes through
     this.note = '';        // what your plate did to the last shell, shown for noteT s
     this.noteT = 0;
