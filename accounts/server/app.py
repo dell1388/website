@@ -52,6 +52,7 @@ SESSION_DAYS = 60
 STATE_TTL = 600          # seconds a sign-in may take
 APP_CODE_TTL = 120       # seconds the app has to swap its one-time code
 COOKIE = 'bp_session'
+LOGIN_COOKIE = 'bp_login'  # ties a sign-in to the browser that started it
 SKI_FILES = ('gps.csv', 'baro.csv', 'jumps.csv', 'pistes.json', 'raw.bin.gz')
 DAY_RE = re.compile(r'^\d{10,16}$')
 CHALLENGE_RE = re.compile(r'^[A-Za-z0-9_-]{43}$')
@@ -74,6 +75,7 @@ def load_config():
     cfg.setdefault('data', '/var/lib/accounts')
     cfg.setdefault('app_redirects', ['dev.skitracker://auth'])
     cfg.setdefault('max_ski_file_mb', 200)
+    cfg.setdefault('max_ski_user_mb', 5000)
     cfg.setdefault('client_id', '')
     cfg.setdefault('client_secret', '')
     return cfg
@@ -331,6 +333,7 @@ def make_handler(cfg, provider, store):
     app_codes = {}    # one-time code -> {uid, challenge, exp}
     lock = threading.Lock()
     max_file = int(cfg['max_ski_file_mb']) * 1024 * 1024
+    max_user = int(cfg['max_ski_user_mb']) * 1024 * 1024
 
     def sign(uid, exp):
         mac = hmac.new(secret, ('%d|%d' % (uid, exp)).encode(), hashlib.sha256).hexdigest()
@@ -359,6 +362,8 @@ def make_handler(cfg, provider, store):
 
     class Handler(BaseHTTPRequestHandler):
         server_version = 'accounts'
+        sys_version = ''
+        timeout = 60            # a connection that stalls doesn't hold a thread
         protocol_version = 'HTTP/1.1'
 
         def log_message(self, fmt, *a):
@@ -378,12 +383,14 @@ def make_handler(cfg, provider, store):
             tok = self.bearer()
             if tok:
                 return store.token_user(tok)
-            if allow_cookie:
-                for part in (self.headers.get('Cookie') or '').split(';'):
-                    k, _, v = part.strip().partition('=')
-                    if k == COOKIE:
-                        return verify(v)
-            return None
+            return verify(self.cookie(COOKIE)) if allow_cookie else None
+
+        def cookie(self, name):
+            for part in (self.headers.get('Cookie') or '').split(';'):
+                k, _, v = part.strip().partition('=')
+                if k == name:
+                    return v
+            return ''
 
         # ---- responses
         def send_json(self, status, obj, extra=None):
@@ -461,7 +468,9 @@ def make_handler(cfg, provider, store):
             with lock:
                 pending[state] = {'nonce': nonce, 'verifier': verifier, 'next': nxt,
                                   'app': app, 'exp': time.time() + STATE_TTL}
-            self.redirect(provider.authorize_url(state, nonce, s256(verifier)))
+            secure = '' if TESTING else '; Secure'
+            self.redirect(provider.authorize_url(state, nonce, s256(verifier)), {
+                'Set-Cookie': '%s=%s; Path=/auth/; Max-Age=%d; HttpOnly; SameSite=Lax%s' % (LOGIN_COOKIE, sha(state), STATE_TTL, secure)})
 
         def auth(self, method, path, q):
             if method == 'GET' and path == '/login':
@@ -480,6 +489,10 @@ def make_handler(cfg, provider, store):
                                               'state': q.get('state', '')[:200]})
 
             if method == 'GET' and path == '/callback':
+                # Only the browser that started this sign-in may finish it. Otherwise a link
+                # could sign somebody in to an account that isn't theirs.
+                if not hmac.compare_digest(self.cookie(LOGIN_COOKIE).encode(), sha(q.get('state', '')).encode()):
+                    raise ApiError(400, 'that sign-in was started in another browser, start again')
                 with lock:
                     p = pending.pop(q.get('state', ''), None)
                 if not p or p['exp'] < time.time():
@@ -563,6 +576,9 @@ def make_handler(cfg, provider, store):
                         raise ApiError(411, 'length required')
                     if n > max_file:
                         raise ApiError(413, 'file too big')
+                    used = sum(sum(d['files'].values()) for d in store.ski_days(uid))
+                    if used + n > max_user:
+                        raise ApiError(413, 'your backup space is full')
                     os.makedirs(os.path.dirname(p), exist_ok=True)
                     tmp = p + '.part'
                     left = n

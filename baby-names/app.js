@@ -10,7 +10,6 @@ const API = '/baby-names/api';
 const GENDERS = ['girl', 'boy'];
 const LABEL = { girl: 'Girls', boy: 'Boys', unisex: 'Unisex' };
 const CUTOFF_MIN = 8;      // below this many sorted names, always do a full binary search
-const ELO_K = 32;
 const ADMIN = 'ben';       // the server decides; this only hides the tab from everyone else
 
 let me = null;             // 'ben' | 'sarah' | null
@@ -219,26 +218,15 @@ async function render() {
 
 // ---------------------------------------------------------------- public: vote
 
-function pickWeighted(items, weight) {
-  const ws = items.map(weight);
-  let t = Math.random() * ws.reduce((a, b) => a + b, 0);
-  for (let i = 0; i < items.length; i++) { t -= ws[i]; if (t <= 0) { return items[i]; } }
-  return items[items.length - 1];
-}
+// The server draws the matchups and takes each answer once, by its id: this page only
+// says "a" or "b". Nothing changed here can pick the names or make a vote count twice.
+const queue = { girl: [], boy: [] };   // open questions, the one on screen first
+const EMPTY = 'Not enough names yet.';
+const done = new Set();                // ids answered or skipped here
 
-// Names from the last few pairs sit out, so nobody sees the same one again soon.
-const VOTE_REST = 12;      // pairs
-let recentVotes = [];
-
-function nextPair(pool, g) {
-  const w = (n) => 1 / Math.sqrt(1 + games(pts(n, g)));   // favour names with few votes
-  const rest = Math.min(VOTE_REST * 2, Math.floor((pool.length - 2) / 2));
-  recentVotes = rest > 0 ? recentVotes.slice(-rest) : [];
-  const ready = pool.filter((n) => !recentVotes.includes(n.name));
-  const a = pickWeighted(ready, w);
-  const b = pickWeighted(ready.filter((n) => n !== a), (n) => w(n) * Math.exp(-Math.abs(pts(n, g).r - pts(a, g).r) / 250));
-  recentVotes.push(a.name, b.name);
-  return shuffle2(a, b);
+function take(r) {
+  queue[r.list] = r.pairs.filter((q) => !done.has(q.id));
+  return r;
 }
 
 function cardFace(n, key) {
@@ -254,45 +242,57 @@ function card(n, onPick, key) {
 }
 
 async function viewVote() {
-  if (!pub) { await loadPublic(); }
   const g = gender;
-  const flash = h('p', { class: 'flash note' }, ' ');
+  const flash = h('p', { class: 'flash note' }, ' ');
   const stage = h('div');
-  const draw = () => {
-    const pool = pub.names.filter((n) => covers(n.gender, g));
-    if (pool.length < 2) {
-      stage.replaceChildren(h('p', {}, 'Not enough names yet - ', h('a', { href: '#add' }, 'add one'), '.'));
+  let on = null;             // the question on screen
+  const say = (msg, bad) => { flash.textContent = msg; flash.className = bad ? 'flash err' : 'flash note'; };
+
+  // Send an answer or a skip. The next pair is usually here already, so it shows at once.
+  const answer = async (path, body) => {
+    done.add(body.id);
+    queue[g] = queue[g].filter((q) => !done.has(q.id));
+    draw();
+    try {
+      const r = take(await api(path, body));
+      if (!on) { draw(r.why || EMPTY); }
+    } catch (e) {
+      done.delete(body.id);    // whether it still stands is for the server to say
+      say(e.message, true);
+      if (!on) { load().catch((err) => draw(err.message)); }
+    }
+  };
+  const load = async () => { const r = take(await api('/pairs', { list: g })); draw(r.why || EMPTY); };
+  const draw = (none) => {
+    if (!stage.isConnected) { return; }    // they have moved on to another page or list
+    on = queue[g][0] || null;
+    keyHandler = null;
+    if (!on) {
+      stage.replaceChildren(h('p', { class: none ? '' : 'muted' }, none || 'Next pair…'),
+        none ? h('p', {}, h('a', { href: '#add' }, 'Add a name'), ' or ', h('a', { href: '#top' }, 'see the leaderboard'), '.') : '');
       return;
     }
-    const [a, b] = nextPair(pool, g);
-    const vote = async (win, lose) => {
-      if (!settled()) { return; }
-      // Optimistic: same Elo as the server, so the next pair is drawn from fresh ratings.
-      const up = pts(win, g), down = pts(lose, g);
-      const d = ELO_K * (1 - 1 / (1 + 10 ** ((down.r - up.r) / 400)));
-      up.r += d; down.r -= d; up.w += 1; down.l += 1;
+    const { id, a, b } = on;
+    const vote = (pick) => {
+      if (!settled() || !on || on.id !== id) { return; }
+      const [win, lose] = pick === 'a' ? [a, b] : [b, a];
       sessionVotes += 1;
-      flash.textContent = `${win.name} over ${lose.name} · ${sessionVotes} vote${sessionVotes === 1 ? '' : 's'} this visit`;
-      flash.className = 'flash note';
-      draw();
-      try { await api('/vote', { winner: win.name, loser: lose.name, list: g }); }
-      catch (e) { flash.textContent = e.message; flash.className = 'flash err'; }
+      say(`${win.name} over ${lose.name} · ${sessionVotes} vote${sessionVotes === 1 ? '' : 's'} this visit`);
+      answer('/vote', { id, pick });
     };
     stage.replaceChildren(
       h('div', { class: 'versus' },
-        card(a, () => vote(a, b), '← or 1'),
+        card(a, () => vote('a'), '← or 1'),
         h('span', { class: 'vs' }, 'OR'),
-        card(b, () => vote(b, a), '→ or 2')),
+        card(b, () => vote('b'), '→ or 2')),
       h('div', { class: 'row spread' },
-        h('button', { type: 'button', class: 'btn ghost small', onclick: () => {
-          report('vote_skip', { name: a.name, other: b.name, list: g });
-          draw();
-        } }, 'Skip pair'),
+        h('button', { type: 'button', class: 'btn ghost small',
+          onclick: () => { if (on && on.id === id) { answer('/skip', { id }); } } }, 'Skip pair'),
         h('a', { href: '#add', class: 'note' }, 'Missing a name? Add it')));
     keyHandler = (e) => {
       if (e.target.closest('input, select, textarea')) { return; }
-      if (e.key === 'ArrowLeft' || e.key === '1') { vote(a, b); }
-      if (e.key === 'ArrowRight' || e.key === '2') { vote(b, a); }
+      if (e.key === 'ArrowLeft' || e.key === '1') { vote('a'); }
+      if (e.key === 'ArrowRight' || e.key === '2') { vote('b'); }
     };
     shown();
   };
@@ -303,6 +303,7 @@ async function viewVote() {
     h('p', { class: 'note' }, 'Tap one. Every pick feeds the public leaderboard.'),
     stage, flash));
   draw();
+  if (!on) { await load(); }
 }
 
 let keyHandler = null;

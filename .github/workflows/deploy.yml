@@ -5,6 +5,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# This job only needs the secrets below, nothing on GitHub.
+permissions: {}
+
 concurrency:
   group: deploy
   cancel-in-progress: false
@@ -64,11 +67,23 @@ jobs:
             "bash /var/www/html/visitors/setup.sh --password-stdin 2>&1" \
             || echo "::warning::visitors log setup failed (site deploy is fine)"
 
+      # Web server headers and limits, service sandboxes (security/setup.sh): idempotent,
+      # and it puts the old settings back by itself if the site stops answering.
+      - name: Hardening
+        if: steps.cfg.outputs.ok == 'true'
+        run: |
+          ssh -i ~/.ssh/id_deploy -o IdentitiesOnly=yes "$SSH_USER@$SSH_HOST" \
+            "bash /var/www/html/security/setup.sh 2>&1" \
+            || echo "::warning::hardening not installed (site deploy is fine)"
+
       - name: Smoke test
         if: steps.cfg.outputs.ok == 'true'
         run: |
-          for p in / /garrison/main.js /garrison/content/site.js; do
+          for p in / /garrison/main.js /garrison/content/site.js /robots.txt /baby-names/ /baby-names/api/names /wizardgame/; do
             code=$(curl -s -o /dev/null -w '%{http_code}' -L "http://benpewitt.com$p")
             echo "$p -> $code"
             [ "$code" = 200 ] || exit 1
           done
+          n=$(curl -sI https://benpewitt.com/ | grep -ciE '^(strict-transport|x-content-type|x-frame|content-security|referrer|permissions)')
+          echo "security headers: $n of 6"
+          [ "$n" = 6 ] || echo "::warning::security headers missing"

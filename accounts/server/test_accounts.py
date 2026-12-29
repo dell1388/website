@@ -104,7 +104,7 @@ class AccountsTest(unittest.TestCase):
         cfg = {'port': 0, 'base_url': 'http://placeholder', 'issuer': cls.idp.url,
                'client_id': cls.idp.client_id, 'client_secret': cls.idp.client_secret,
                'secret': 'x' * 64, 'data': os.path.join(TMP, 'data'),
-               'app_redirects': ['dev.skitracker://auth'], 'max_ski_file_mb': 1}
+               'app_redirects': ['dev.skitracker://auth'], 'max_ski_file_mb': 1, 'max_ski_user_mb': 3}
         with open(os.environ['ACCOUNTS_CONFIG'], 'w') as f:
             json.dump(cfg, f)
         cfg = app.load_config()
@@ -129,10 +129,11 @@ class AccountsTest(unittest.TestCase):
     def follow_to_callback(self, start_path):
         r, _ = self.req('GET', start_path)
         self.assertEqual(r.status, 302, start_path)
+        ck = r.getheader('Set-Cookie').split(';')[0]
         auth = urlparse(r.getheader('Location'))
         r2, _ = self.req('GET', auth.path + '?' + auth.query, port=auth.port)
         cb = urlparse(r2.getheader('Location'))
-        return self.req('GET', cb.path + '?' + cb.query)
+        return self.req('GET', cb.path + '?' + cb.query, headers={'Cookie': ck})
 
     def app_signin(self):
         verifier = secrets.token_urlsafe(48)
@@ -249,15 +250,36 @@ class AccountsTest(unittest.TestCase):
             finally:
                 self.idp.tamper = None
 
-    def test_state_is_single_use(self):
+    def start(self):
         r, _ = self.req('GET', '/auth/login')
         auth = urlparse(r.getheader('Location'))
         r2, _ = self.req('GET', auth.path + '?' + auth.query, port=auth.port)
         cb = urlparse(r2.getheader('Location'))
-        r, _ = self.req('GET', cb.path + '?' + cb.query)
+        return cb.path + '?' + cb.query, {'Cookie': r.getheader('Set-Cookie').split(';')[0]}
+
+    def test_state_is_single_use(self):
+        cb, ck = self.start()
+        r, _ = self.req('GET', cb, headers=ck)
         self.assertEqual(r.status, 302)
-        r, _ = self.req('GET', cb.path + '?' + cb.query)
+        r, _ = self.req('GET', cb, headers=ck)
         self.assertEqual(r.status, 400)
+
+    def test_only_the_browser_that_started_can_finish(self):
+        cb, ck = self.start()
+        _, other = self.start()
+        for h in ({}, other):
+            r, _ = self.req('GET', cb, headers=h)
+            self.assertEqual(r.status, 400)
+            self.assertIsNone(r.getheader('Set-Cookie'))
+        r, _ = self.req('GET', cb, headers=ck)      # a stranger's try doesn't use it up
+        self.assertEqual(r.status, 302)
+
+    def test_backup_space_is_limited(self):
+        code, verifier = self.app_signin()
+        H = {'Authorization': 'Bearer ' + json.loads(self.swap(code, verifier)[1])['token']}
+        part = b'x' * (900 * 1024)
+        got = [self.req('PUT', '/ski/api/days/17660000001%02d/gps.csv' % i, part, {**H, 'Content-Length': str(len(part))})[0].status for i in range(4)]
+        self.assertEqual(got, [200, 200, 200, 413])
 
 
 if __name__ == '__main__':

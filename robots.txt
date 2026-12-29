@@ -1,0 +1,6 @@
+# benpewitt.com
+User-agent: *
+Disallow: /baby-names/api/
+Crawl-delay: 5
+
+Sitemap: https://benpewitt.com/sitemap.xml

@@ -20,6 +20,10 @@ job reads it and shows it on the private /visitors/ pages.
 The Admin tab (ben's login only) shows the same log live, and keeps nicknames
 for devices and mutes for IPs in /var/lib/baby-names/admin/ips.json (config: "admin_dir"),
 readable by this service and root only and outside both git checkouts.
+
+Public voting: the server draws every matchup (class Booth) and hands it out
+under a one-time id. A vote is that id plus "a" or "b", so a page, edited or not,
+can only answer a question that it was asked, once.
 """
 
 import base64
@@ -201,6 +205,17 @@ class Recent:
                     if (not who or who in (r[1], r[2])) and (before is None or r[0] < before)]
         rows.sort(key=lambda r: -r[0])
         return [dict(json.loads(r[3]), key=r[1]) for r in rows[:limit]], len(rows) > limit
+
+    def lines(self, kind):
+        with self.lock:
+            return [json.loads(r[3]) for r in self.kinds[kind]]
+
+    def logged_in(self, user, key):
+        """Whether this IP has logged in as this user lately."""
+        for e in self.lines('logins'):
+            if e.get('act') == 'login' and e.get('status') == 200 and e.get('user') == user and ip_key(e.get('ip')) == key:
+                return True
+        return False
 
     def everyone(self):
         with self.lock:
@@ -556,17 +571,13 @@ class Store:
                 })
             return {'names': out, 'votes': self.public['votes']}
 
-    def vote(self, winner, loser, g=None, count=True):
-        """count=False (a muted visitor) checks and answers the same, and changes nothing."""
+    def vote(self, winner, loser, g, count=True):
+        """Score one answered question (see Booth: only the server decides which names
+        meet). count=False (a muted visitor) answers the same and changes nothing."""
         with self.lock:
             a, b = self.find(winner), self.find(loser)
-            if not a or not b or a is b:
+            if not a or not b or a is b or not covers(a['gender'], g) or not covers(b['gender'], g):
                 raise ApiError(400, 'unknown names')
-            shared = [x for x in GENDERS if covers(a['gender'], x) and covers(b['gender'], x)]
-            if g is None and len(shared) == 1:   # an older page; only one list it can be
-                g = shared[0]
-            if g not in shared:
-                raise ApiError(400, 'Please reload the page to keep voting.')
             ra, rb = self.rating(a['name'], g), self.rating(b['name'], g)
             exp = 1.0 / (1.0 + 10 ** ((rb['r'] - ra['r']) / 400.0))
             delta = ELO_K * (1.0 - exp)
@@ -793,9 +804,10 @@ class Git:
 # ------------------------------------------------------------------------ http
 
 class ApiError(Exception):
-    def __init__(self, status, msg):
+    def __init__(self, status, msg, **extra):
         super().__init__(msg)
         self.status = status
+        self.extra = extra
 
 
 class Limiter:
@@ -844,8 +856,178 @@ class DailyCap:
             return True
 
 
+def wide_key(ip):
+    """The /48 an IPv6 address is in: one customer can hold thousands of /64s.
+    IPv4 has no such thing, so None there."""
+    key = ip_key(ip)
+    return str(ipaddress.ip_network(key).supernet(new_prefix=48)) if ':' in key else None
+
+
+class Booth:
+    """Hands out matchups and takes back the answers.
+
+    What makes this hard to rig is that a visitor can't choose what they are
+    asked. So everything that would let them wait for one name costs something:
+    - a question stays open until it is answered, so reloading gives the same one;
+    - questions left unanswered (skipped, or from a thrown-away cookie) are
+      counted per IP, and past UNANSWERED an hour there are no new ones;
+    - one IP is asked about the same name at most PER_NAME times a day in a list,
+      and about the same two names once in MEMORY_DAYS.
+    In memory only; after a restart the page just gets new questions, and what
+    was already answered is read back from the action log.
+    """
+    OPEN = 3                # questions a visitor holds at once, so the next one shows without waiting
+    TTL = 2 * 3600
+    UNANSWERED = 40
+    PER_NAME = 12
+    MEMORY_DAYS = 30
+    REST = 12               # matchups a name sits out after being shown, where possible
+    MAX_TICKETS = 20000
+    MAX_SEEN = 200000
+
+    def __init__(self, store):
+        self.store = store
+        self.lock = threading.RLock()
+        self.random = random.SystemRandom()
+        self.tickets = collections.OrderedDict()    # id -> {who, ip, list, a, b, t}
+        self.unanswered = {}                        # ip key -> {id: time handed out}
+        self.shown = {}                             # (who, list) -> names of the last matchups
+        self.day, self.asked = None, {}             # (ip key, list, name) -> times today
+        self.seen = collections.OrderedDict()       # (ip key, list, name, name) -> time
+
+    @staticmethod
+    def pair_key(ip, g, a, b):
+        return (ip, g) + tuple(sorted((a, b)))
+
+    def remember(self, key, t):
+        self.seen[key] = t
+        self.seen.move_to_end(key)
+        while len(self.seen) > self.MAX_SEEN:
+            self.seen.popitem(last=False)
+
+    def new_day(self, now):
+        day = time.strftime('%Y-%m-%d', time.gmtime(now))
+        if day != self.day:
+            self.day, self.asked = day, {}
+            self.shown = {}
+            for k in [k for k, t in self.seen.items() if t < now - self.MEMORY_DAYS * 86400]:
+                del self.seen[k]
+
+    def read_back(self, votes):
+        """Fill `seen` and today's counts from logged votes, oldest first."""
+        now = time.time()
+        with self.lock:
+            self.new_day(now)
+            for v in votes:
+                info, ip = v.get('info') or {}, ip_key(v.get('ip'))
+                g, a, b, t = info.get('list'), info.get('winner'), info.get('loser'), v.get('t') or 0
+                if v.get('status') != 200 or not ip or g not in GENDERS or not a or not b:
+                    continue
+                if t > now - self.MEMORY_DAYS * 86400:
+                    self.remember(self.pair_key(ip, g, a, b), t)
+                if time.strftime('%Y-%m-%d', time.gmtime(t)) == self.day:
+                    for nm in (a, b):
+                        self.asked[ip, g, nm] = self.asked.get((ip, g, nm), 0) + 1
+
+    def sweep(self, now):
+        for tid in [i for i, k in self.tickets.items() if k['t'] < now - self.TTL]:
+            del self.tickets[tid]
+        while len(self.tickets) > self.MAX_TICKETS:
+            self.tickets.popitem(last=False)
+        for ip in list(self.unanswered):
+            left = {i: t for i, t in self.unanswered[ip].items() if t > now - 3600}
+            if left:
+                self.unanswered[ip] = left
+            else:
+                del self.unanswered[ip]
+
+    def draw(self, who, ip, g):
+        """Two names for this visitor, or None when there is nothing left to ask today.
+        Favours names with few votes, and two names with similar scores."""
+        pool = [n for n in self.store.names if covers(n['gender'], g)
+                and self.asked.get((ip, g, n['name']), 0) < self.PER_NAME]
+        if len(pool) < 2:
+            return None
+        rate = {n['name']: self.store.rating(n['name'], g) for n in pool}
+        weight = lambda n: 1 / math.sqrt(1 + rate[n['name']].get('w', 0) + rate[n['name']].get('l', 0))
+        rest = max(0, min(self.REST * 2, (len(pool) - 2) // 2))
+        resting = set((self.shown.get((who, g)) or [])[-rest:]) if rest else set()
+        ready = [n for n in pool if n['name'] not in resting]
+        for _ in range(12):     # a name can have met everyone already
+            a = self.random.choices(ready, [weight(n) for n in ready])[0]
+            rivals = [n for n in ready if n is not a and self.pair_key(ip, g, a['name'], n['name']) not in self.seen]
+            if rivals:
+                gap = lambda n: abs(rate[n['name']]['r'] - rate[a['name']]['r'])
+                # The tiny floor keeps a name that is far from all others from having no rival at all.
+                b = self.random.choices(rivals, [weight(n) * math.exp(-gap(n) / 250) + 1e-9 for n in rivals])[0]
+                return (a, b) if self.random.random() < 0.5 else (b, a)
+        return None
+
+    def open_for(self, who, g):
+        return [i for i, k in self.tickets.items() if k['who'] == who and k['list'] == g]
+
+    def questions(self, who, ip, g):
+        """The visitor's open questions in one list, topped up to OPEN."""
+        now = time.time()
+        with self.store.lock, self.lock:
+            self.new_day(now)
+            self.sweep(now)
+            for tid in self.open_for(who, g):       # a name deleted or moved to another list meanwhile
+                k = self.tickets[tid]
+                if not all(n and covers(n['gender'], g) for n in map(self.store.find, (k['a'], k['b']))):
+                    del self.tickets[tid]
+            mine, why = self.open_for(who, g), None
+            while len(mine) < self.OPEN:
+                waiting = self.unanswered.setdefault(ip, {})
+                if len(waiting) >= self.UNANSWERED:
+                    why = 'That is a lot of skipped pairs. Take a break and come back in an hour.'
+                    break
+                wide = wide_key(ip)
+                if wide and not DRAWS_WIDE.hit(wide):
+                    why = 'Slow down a little!'
+                    break
+                pair = self.draw(who, ip, g)
+                if not pair:
+                    why = 'That is every matchup for today. Thank you! Come back tomorrow for more.'
+                    break
+                a, b = pair[0]['name'], pair[1]['name']
+                tid = secrets.token_urlsafe(18)
+                self.tickets[tid] = {'who': who, 'ip': ip, 'list': g, 'a': a, 'b': b, 't': now}
+                waiting[tid] = now
+                self.remember(self.pair_key(ip, g, a, b), now)
+                for nm in (a, b):
+                    self.asked[ip, g, nm] = self.asked.get((ip, g, nm), 0) + 1
+                self.shown[who, g] = ((self.shown.get((who, g)) or []) + [a, b])[-2 * self.REST:]
+                mine.append(tid)
+            face = lambda nm: {k: v for k, v in (
+                (k, self.store.find(nm).get(k)) for k in ('name', 'gender', 'origin', 'meaning', 'status'))}
+            out = []
+            for tid in mine:
+                k = self.tickets[tid]
+                a, b = face(k['a']), face(k['b'])
+                for n in (a, b):
+                    n['new'] = n.pop('status') == 'pending'
+                out.append({'id': tid, 'a': a, 'b': b})
+            return {'list': g, 'pairs': out, 'why': None if out else why}
+
+    def take(self, who, tid):
+        """The question behind an id, which is used up by this. None if it isn't
+        this visitor's, was answered already, or ran out."""
+        with self.lock:
+            k = self.tickets.get(tid)
+            if not k or k['who'] != who or k['t'] < time.time() - self.TTL:
+                return None
+            return self.tickets.pop(tid)
+
+    def answered(self, tid, k):
+        with self.lock:
+            (self.unanswered.get(k['ip']) or {}).pop(tid, None)
+
+
 VOTES = Limiter(40, 60)
+DRAWS_WIDE = Limiter(600, 3600)     # matchups per IPv6 /48
 VOTES_DAY = DailyCap(1500)
+PAIRS = Limiter(60, 60)
 ADDS = Limiter(15, 3600)
 LOGINS = Limiter(10, 900)      # attempts per IP
 FAILS = Limiter(30, 3600)      # failed attempts per username, from anywhere
@@ -854,12 +1036,13 @@ EVENTS = Limiter(240, 60)      # reports from the page, see EVENT_KINDS
 # Things that happen in the page and never reach the server otherwise. The page
 # reports them for the action log; they change nothing. Anyone could send a made-up
 # one, so the log marks them "from": "page".
-EVENT_KINDS = ('open', 'switch_list', 'vote_skip', 'rank_pick', 'rank_skip', 'rank_undo', 'rank_restart')
+EVENT_KINDS = ('open', 'switch_list', 'rank_pick', 'rank_skip', 'rank_undo', 'rank_restart')
 PAGES = ('vote', 'top', 'add', 'login', 'rank', 'list', 'dash', 'names', 'admin')
 
 ACTIONS = {
     ('GET', '/names'): 'load_names', ('GET', '/me'): 'load_app',
-    ('POST', '/vote'): 'vote', ('POST', '/add'): 'suggest_name',
+    ('POST', '/vote'): 'vote', ('POST', '/skip'): 'vote_skip', ('POST', '/pairs'): 'load_pairs',
+    ('POST', '/add'): 'suggest_name',
     ('POST', '/login'): 'login', ('POST', '/logout'): 'logout', ('POST', '/event'): 'event',
     ('GET', '/private/state'): 'load_private',
     ('POST', '/private/place'): 'place', ('POST', '/private/rerank'): 'take_out',
@@ -887,7 +1070,19 @@ def places():
         return {}
 
 
+TICKET_RE = re.compile(r'[A-Za-z0-9_-]{24}')
+
+
+def exactly(b, **checks):
+    """A public request must hold these fields and nothing else, each one valid."""
+    if set(b) != set(checks) or not all(isinstance(b[k], str) and ok(b[k]) for k, ok in checks.items()):
+        raise ApiError(400, 'Please reload the page to keep voting.')
+    return [b[k] for k in checks]
+
+
 def make_handler(store, git, cfg, actions, book):
+    booth = Booth(store)
+    booth.read_back(actions.recent.lines('votes'))
     secret = cfg['secret'].encode()
     users = {'mtime': None, 'map': cfg['users']}
 
@@ -929,6 +1124,8 @@ def make_handler(store, git, cfg, actions, book):
 
     class Handler(BaseHTTPRequestHandler):
         server_version = 'baby-names'
+        sys_version = ''
+        timeout = 30            # a connection that stalls doesn't hold a thread
         protocol_version = 'HTTP/1.1'
 
         def log_message(self, fmt, *a):
@@ -976,6 +1173,14 @@ def make_handler(store, git, cfg, actions, book):
                 'forwarded': short(self.headers.get('X-Forwarded-For'), 200),
             }
             actions.write({k: v for k, v in entry.items() if v not in (None, {}, '')})
+
+        def question(self, tid, ipk):
+            """The open question this visitor is answering or skipping; it can't be used again."""
+            k = booth.take(self.device or ipk, tid)
+            names = [store.find(nm) for nm in (k['a'], k['b'])] if k else []
+            if not k or not all(n and covers(n['gender'], k['list']) for n in names):
+                raise ApiError(409, 'That pair was already answered or ran out. Here is another.')
+            return k
 
         def event(self, b):
             """A report from the page, kept only if it makes sense."""
@@ -1038,33 +1243,49 @@ def make_handler(store, git, cfg, actions, book):
                 raise ApiError(404, 'not found')
             path = path[len(API):]
             ip = self.ip()
+            ipk = ip_key(ip) or str(ip)     # what every limit goes by: an IPv6 visitor has a whole /64
+            # Browsers say where a request came from; no other site has business here.
+            if method == 'POST' and (self.headers.get('Sec-Fetch-Site') or 'same-origin') not in ('same-origin', 'none'):
+                raise ApiError(403, 'That came from another site.')
 
             # ---- public
             if method == 'GET' and path == '/names':
                 return self.send(200, store.public_view())
             if method == 'POST' and path == '/event':
-                if not EVENTS.hit(ip):
+                if not EVENTS.hit(ipk):
                     raise ApiError(429, 'slow down')
                 return self.send(200, self.event(self.body()))
-            if method == 'POST' and path == '/vote':
-                if not VOTES.hit(ip) or not VOTES_DAY.hit(ip):
+            if method == 'POST' and path == '/pairs':
+                if not PAIRS.hit(ipk):
                     raise ApiError(429, 'Slow down a little!')
-                b = self.body()
-                g = b.get('list')
-                self.note(winner=short(b.get('winner')), loser=short(b.get('loser')), list=short(g))
+                g, = exactly(self.body(), list=GENDERS.__contains__)
+                self.note(list=g)
+                return self.send(200, booth.questions(self.device or ipk, ipk, g))
+            if method == 'POST' and path == '/skip':
+                if not VOTES.hit(ipk):
+                    raise ApiError(429, 'Slow down a little!')
+                tid, = exactly(self.body(), id=TICKET_RE.fullmatch)
+                k = self.question(tid, ipk)
+                self.note(name=k['a'], other=k['b'], list=k['list'])
+                return self.send(200, booth.questions(self.device or ipk, ipk, k['list']))
+            if method == 'POST' and path == '/vote':
+                if not VOTES.hit(ipk) or not VOTES_DAY.hit(ipk):
+                    raise ApiError(429, 'Slow down a little!')
+                tid, pick = exactly(self.body(), id=TICKET_RE.fullmatch, pick=('a', 'b').__contains__)
+                k = self.question(tid, ipk)
+                g = k['list']
+                win, lose = (k['a'], k['b']) if pick == 'a' else (k['b'], k['a'])
                 muted = book.muted(ip)
-                self.note(muted=muted or None)
+                self.note(winner=win, loser=lose, list=g, muted=muted or None)
                 with store.lock:
-                    out = store.vote(b.get('winner'), b.get('loser'), g, count=not muted)
-                    if g in GENDERS:
-                        a, z = store.find(b['winner'])['name'], store.find(b['loser'])['name']
-                        self.note(winner=a, loser=z)
-                        if not muted:
-                            self.note(points=out['delta'], winner_score=round(store.rating(a, g)['r']),
-                                      loser_score=round(store.rating(z, g)['r']))
-                return self.send(200, out)
+                    out = store.vote(win, lose, g, count=not muted)
+                    if not muted:
+                        self.note(points=out['delta'], winner_score=round(store.rating(win, g)['r']),
+                                  loser_score=round(store.rating(lose, g)['r']))
+                booth.answered(tid, k)
+                return self.send(200, dict(out, **booth.questions(self.device or ipk, ipk, g)))
             if method == 'POST' and path == '/add':
-                if not ADDS.hit(ip):
+                if not ADDS.hit(ipk):
                     raise ApiError(429, 'That is a lot of names - try again later.')
                 b = self.body()
                 self.note(name=short(b.get('name')), gender=short(b.get('gender')))
@@ -1079,7 +1300,7 @@ def make_handler(store, git, cfg, actions, book):
                                  % (self.device, device_mac(self.device), DEVICE_DAYS * 86400))
             if method == 'POST' and path == '/login':
                 b = self.body()
-                if not LOGINS.hit(ip):
+                if not LOGINS.hit(ipk):
                     raise ApiError(429, 'Too many tries - wait 15 minutes.')
                 u = str(b.get('user') or '').strip().lower()[:40]
                 # People type passwords into the wrong box: only log names we know.
@@ -1088,7 +1309,8 @@ def make_handler(store, git, cfg, actions, book):
                 pw = str(b.get('password') or '')[:200]
                 # Same message, same work and same limits whether or not the
                 # username exists, so the form can't be used to find accounts.
-                if FAILS.count(u) >= FAILS.n:
+                # An IP that has logged in as them before is spared, or anybody could lock them out.
+                if FAILS.count(u) >= FAILS.n and not actions.recent.logged_in(u, ipk):
                     raise ApiError(429, 'Too many tries - try again in an hour.')
                 if not check_password({'users': current_users()}, u, pw):
                     FAILS.hit(u)
@@ -1240,7 +1462,7 @@ def make_handler(store, git, cfg, actions, book):
             try:
                 self.route(method)
             except ApiError as e:
-                self.send(e.status, {'error': str(e)})
+                self.send(e.status, dict(e.extra, error=str(e)))
             except Exception as e:
                 log('error', method, self.path, repr(e))
                 self.send(500, {'error': 'Server error.'})

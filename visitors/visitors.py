@@ -675,7 +675,7 @@ def describe(act, i):
         return f"{act}d {g('target')}"
     if act == 'login':
         return f"logged in as {g('username')}"
-    return {'logout': 'logged out', 'load_app': 'loaded the app', 'load_names': 'loaded the names',
+    return {'logout': 'logged out', 'load_app': 'loaded the app', 'load_names': 'loaded the names', 'load_pairs': 'got matchups to vote on',
             'load_private': 'loaded the private rankings', 'sync': 'pressed Save now', 'load_admin': 'loaded the admin page',
             'admin_change': 'changed a nickname or a mute', 'event': 'page report',
             'flood': 'sent too many requests, ' + str(i.get('note', ''))}.get(act, 'something else')
@@ -694,7 +694,7 @@ def render_nursery(con, fresh):
     e = html.escape
     now = int(dt.datetime.now().timestamp())
     cols = 't, ip, user, act, info, status, error, ms, method, path, ua, lang, forwarded, bot, place, cc, dev'
-    quiet = "act IN ('load_app', 'load_names', 'load_private', 'load_admin')"
+    quiet = "act IN ('load_app', 'load_names', 'load_pairs', 'load_private', 'load_admin')"
     pick = f'SELECT {cols}, {quiet} FROM nursery WHERE {{}} ORDER BY t DESC, id DESC LIMIT ?'
     rows = (con.execute(pick.format(f'NOT {quiet}'), (SHOW_ACTIONS,)).fetchall()
             + con.execute(pick.format(quiet), (1000,)).fetchall())
@@ -808,13 +808,11 @@ const s=()=>{{document.body.classList.toggle('showbots',b.checked);try{{localSto
 '''
     write_atomic(os.path.join(WWW, 'index.html'), page)
 
-    buf = io.StringIO()
-    w = csv.writer(buf)
-    w.writerow(['first_seen_utc', 'last_seen_utc', 'ip', 'city', 'region', 'country', 'lat', 'lon', 'pages', 'hits', 'referrer', 'user_agent', 'bot'])
     iso = lambda t: dt.datetime.fromtimestamp(t, dt.timezone.utc).strftime('%Y-%m-%d %H:%M:%S')
-    for (_id, ip, first, last, pages, hits, ua, ref, bot, city, region, country, cc, lat, lon) in con.execute('SELECT * FROM visits ORDER BY first DESC'):
-        w.writerow([iso(first), iso(last), ip, city, region, country, lat, lon, ' '.join(json.loads(pages)), hits, ref, ua, bot])
-    write_atomic(os.path.join(WWW, 'visits.csv'), buf.getvalue())
+    write_csv('visits.csv',
+              ['first_seen_utc', 'last_seen_utc', 'ip', 'city', 'region', 'country', 'lat', 'lon', 'pages', 'hits', 'referrer', 'user_agent', 'bot'],
+              ([iso(first), iso(last), ip, city, region, country, lat, lon, ' '.join(json.loads(pages)), hits, ref, ua, bot]
+               for (_id, ip, first, last, pages, hits, ua, ref, bot, city, region, country, cc, lat, lon) in con.execute('SELECT * FROM visits ORDER BY first DESC')))
 
 
 def main():
