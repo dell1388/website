@@ -417,7 +417,8 @@ function start() {
     wait.remove(); $('go').disabled = false; $('go').textContent = 'TAKE THE TANK';
   } catch (e) {
     console.error(e);
-    wait.textContent = 'This browser won\'t start 3D graphics. The 2D game is on the front page.';
+    const able = !!document.createElement('canvas').getContext('webgl2');
+    wait.textContent = able ? `It didn't start: ${e.message}` : 'No 3D graphics (WebGL 2) in this browser. Turning on hardware acceleration in its settings may help; the 2D game is on the front page.';
   }
 }
 // let the page paint its curtain before the city is built
