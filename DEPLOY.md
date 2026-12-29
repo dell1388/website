@@ -169,9 +169,11 @@ settings back (copies in `/root/before-hardening.*`, log in
 
 **Public votes** (`class Booth` in `baby-names/server/app.py`): the server draws
 every matchup and hands it out under a one-time id; a vote is that id plus `a` or
-`b`. Per IP (per /64 for IPv6): 40 unanswered or skipped matchups an hour, the
-same name at most 12 times a day in a list, the same matchup once in 30 days, 40
-votes a minute and 1,500 a day.
+`b`. Each visitor (the `bn_device` cookie, or the IP without one) gets a matchup at
+most once a day, skipped ones included. Per IP (per /64 for IPv6): the same
+matchup at most 3 times a day, the same name at most 12 times a day in a list, 40
+unanswered or skipped matchups an hour, 40 votes a minute and 1,500 a day. A day
+ends at midnight Central time.
 
 
 ## Accounts (sign in with rhysfuller.com) + Ski Tracker backup

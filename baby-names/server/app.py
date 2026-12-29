@@ -45,9 +45,10 @@ import subprocess
 import sys
 import threading
 import time
-from datetime import date
+from datetime import date, datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
+from zoneinfo import ZoneInfo
 
 CONFIG_PATH = os.environ.get('BABY_NAMES_CONFIG', '/etc/baby-names/config.json')
 API = '/baby-names/api'
@@ -67,6 +68,16 @@ NAME_RE = re.compile(r"^[^\W\d_]+(?:[ '\-][^\W\d_]+)*$", re.UNICODE)
 
 def log(*a):
     print(time.strftime('%Y-%m-%d %H:%M:%S'), *a, flush=True)
+
+
+try:
+    ZONE = ZoneInfo('America/Chicago')      # a day of voting ends at the family's midnight
+except Exception:                           # no time zone data on this machine
+    ZONE = timezone.utc
+
+
+def day_of(t):
+    return datetime.fromtimestamp(t, ZONE).strftime('%Y-%m-%d')
 
 
 # ------------------------------------------------------------- who is this IP
@@ -1085,14 +1096,14 @@ class Limiter:
 
 
 class DailyCap:
-    """Per-key counter that resets each UTC day; O(1) memory per key."""
+    """Per-key counter that resets each day (day_of); O(1) memory per key."""
 
     def __init__(self, n):
         self.n, self.day, self.counts = n, None, {}
         self.lock = threading.Lock()
 
     def hit(self, key):
-        today = time.strftime('%Y-%m-%d', time.gmtime())
+        today = day_of(time.time())
         with self.lock:
             if today != self.day:
                 self.day, self.counts = today, {}
@@ -1110,6 +1121,9 @@ def wide_key(ip):
     return str(ipaddress.ip_network(key).supernet(new_prefix=48)) if ':' in key else None
 
 
+DAY_DONE = 'Those were all your matchups for today. Thank you! New ones start at midnight, Central time.'
+
+
 class Booth:
     """Hands out matchups and takes back the answers.
 
@@ -1118,16 +1132,18 @@ class Booth:
     - a question stays open until it is answered, so reloading gives the same one;
     - questions left unanswered (skipped, or from a thrown-away cookie) are
       counted per IP, and past UNANSWERED an hour there are no new ones;
-    - one IP is asked about the same name at most PER_NAME times a day in a list,
-      and about the same two names once in MEMORY_DAYS.
-    In memory only; after a restart the page just gets new questions, and what
-    was already answered is read back from the action log.
+    - one IP is asked about the same name at most PER_NAME times a day in a list.
+    A visitor (a device, or an IP without a cookie) gets each matchup once a day,
+    skipped ones included. A new cookie makes a new visitor, so an IP gets the same
+    matchup at most PER_PAIR times a day, whoever asks.
+    In memory only; after a restart the page just gets new questions, and what was
+    answered or skipped today is read back from the action log.
     """
     OPEN = 3                # questions a visitor holds at once, so the next one shows without waiting
     TTL = 2 * 3600
     UNANSWERED = 40
     PER_NAME = 12
-    MEMORY_DAYS = 30
+    PER_PAIR = 3
     REST = 12               # matchups a name sits out after being shown, where possible
     MAX_TICKETS = 20000
     MAX_SEEN = 200000
@@ -1140,41 +1156,44 @@ class Booth:
         self.unanswered = {}                        # ip key -> {id: time handed out}
         self.shown = {}                             # (who, list) -> names of the last matchups
         self.day, self.asked = None, {}             # (ip key, list, name) -> times today
-        self.seen = collections.OrderedDict()       # (ip key, list, name, name) -> time
+        self.seen = collections.OrderedDict()       # pair_key by visitor and by IP -> times today
 
     @staticmethod
-    def pair_key(ip, g, a, b):
-        return (ip, g) + tuple(sorted((a, b)))
+    def pair_key(kind, key, g, a, b):
+        return (kind, key, g) + tuple(sorted((a, b)))
 
-    def remember(self, key, t):
-        self.seen[key] = t
-        self.seen.move_to_end(key)
+    def spent(self, who, ip, g, a, b):
+        return (self.pair_key('who', who, g, a, b) in self.seen
+                or self.seen.get(self.pair_key('ip', ip, g, a, b), 0) >= self.PER_PAIR)
+
+    def remember(self, who, ip, g, a, b):
+        """This matchup was put to this visitor today."""
+        for key in (self.pair_key('who', who, g, a, b), self.pair_key('ip', ip, g, a, b)):
+            self.seen[key] = self.seen.get(key, 0) + 1
+            self.seen.move_to_end(key)
         while len(self.seen) > self.MAX_SEEN:
             self.seen.popitem(last=False)
+        for nm in (a, b):
+            self.asked[ip, g, nm] = self.asked.get((ip, g, nm), 0) + 1
 
     def new_day(self, now):
-        day = time.strftime('%Y-%m-%d', time.gmtime(now))
+        day = day_of(now)
         if day != self.day:
-            self.day, self.asked = day, {}
-            self.shown = {}
-            for k in [k for k, t in self.seen.items() if t < now - self.MEMORY_DAYS * 86400]:
-                del self.seen[k]
+            self.day, self.asked, self.shown = day, {}, {}
+            self.seen.clear()
+            for k in self.tickets.values():     # still on somebody's screen, so part of today
+                self.remember(k['who'], k['ip'], k['list'], k['a'], k['b'])
 
     def read_back(self, votes):
-        """Fill `seen` and today's counts from logged votes, oldest first."""
-        now = time.time()
+        """Fill today's counts from logged votes and skips, oldest first."""
         with self.lock:
-            self.new_day(now)
+            self.new_day(time.time())
             for v in votes:
                 info, ip = v.get('info') or {}, ip_key(v.get('ip'))
-                g, a, b, t = info.get('list'), info.get('winner'), info.get('loser'), v.get('t') or 0
-                if v.get('status') != 200 or not ip or g not in GENDERS or not a or not b:
-                    continue
-                if t > now - self.MEMORY_DAYS * 86400:
-                    self.remember(self.pair_key(ip, g, a, b), t)
-                if time.strftime('%Y-%m-%d', time.gmtime(t)) == self.day:
-                    for nm in (a, b):
-                        self.asked[ip, g, nm] = self.asked.get((ip, g, nm), 0) + 1
+                a, b = info.get('winner') or info.get('name'), info.get('loser') or info.get('other')
+                g = info.get('list')
+                if v.get('status', 200) == 200 and ip and g in GENDERS and a and b and day_of(v.get('t') or 0) == self.day:
+                    self.remember(v.get('dev') or ip, ip, g, a, b)
 
     def sweep(self, now):
         for tid in [i for i, k in self.tickets.items() if k['t'] < now - self.TTL]:
@@ -1200,15 +1219,17 @@ class Booth:
         rest = max(0, min(self.REST * 2, (len(pool) - 2) // 2))
         resting = set((self.shown.get((who, g)) or [])[-rest:]) if rest else set()
         ready = [n for n in pool if n['name'] not in resting]
-        for _ in range(12):     # a name can have met everyone already
+        for _ in range(12):     # a name can have met everyone already today
             a = self.random.choices(ready, [weight(n) for n in ready])[0]
-            rivals = [n for n in ready if n is not a and self.pair_key(ip, g, a['name'], n['name']) not in self.seen]
+            rivals = [n for n in ready if n is not a and not self.spent(who, ip, g, a['name'], n['name'])]
             if rivals:
                 gap = lambda n: abs(rate[n['name']]['r'] - rate[a['name']]['r'])
                 # The tiny floor keeps a name that is far from all others from having no rival at all.
                 b = self.random.choices(rivals, [weight(n) * math.exp(-gap(n) / 250) + 1e-9 for n in rivals])[0]
                 return (a, b) if self.random.random() < 0.5 else (b, a)
-        return None
+        # Nearly through: whatever is left, resting names too.
+        left = [(a, b) for i, a in enumerate(pool) for b in pool[i + 1:] if not self.spent(who, ip, g, a['name'], b['name'])]
+        return tuple(self.random.sample(self.random.choice(left), 2)) if left else None
 
     def open_for(self, who, g):
         return [i for i, k in self.tickets.items() if k['who'] == who and k['list'] == g]
@@ -1235,15 +1256,13 @@ class Booth:
                     break
                 pair = self.draw(who, ip, g)
                 if not pair:
-                    why = 'That is every matchup for today. Thank you! Come back tomorrow for more.'
+                    why = DAY_DONE
                     break
                 a, b = pair[0]['name'], pair[1]['name']
                 tid = secrets.token_urlsafe(18)
                 self.tickets[tid] = {'who': who, 'ip': ip, 'list': g, 'a': a, 'b': b, 't': now}
                 waiting[tid] = now
-                self.remember(self.pair_key(ip, g, a, b), now)
-                for nm in (a, b):
-                    self.asked[ip, g, nm] = self.asked.get((ip, g, nm), 0) + 1
+                self.remember(who, ip, g, a, b)
                 self.shown[who, g] = ((self.shown.get((who, g)) or []) + [a, b])[-2 * self.REST:]
                 mine.append(tid)
             face = lambda nm: {k: v for k, v in (
@@ -1517,8 +1536,10 @@ def make_handler(store, git, cfg, actions, book, board):
                 self.note(name=k['a'], other=k['b'], list=k['list'])
                 return self.send(200, booth.questions(self.device or ipk, ipk, k['list']))
             if method == 'POST' and path == '/vote':
-                if not VOTES.hit(ipk) or not VOTES_DAY.hit(ipk):
+                if not VOTES.hit(ipk):
                     raise ApiError(429, 'Slow down a little!')
+                if not VOTES_DAY.hit(ipk):
+                    raise ApiError(429, DAY_DONE)
                 tid, pick = exactly(self.body(), id=TICKET_RE.fullmatch, pick=('a', 'b').__contains__)
                 k = self.question(tid, ipk)
                 g = k['list']
@@ -1808,6 +1829,7 @@ def serve():
     backfill_names(git, book, actions)
     srv = ThreadingHTTPServer(('127.0.0.1', int(cfg['port'])), make_handler(store, git, cfg, actions, book, board))
     log('listening on 127.0.0.1:%s, data in %s' % (cfg['port'], cfg['repo']))
+    log('action log: a day of voting ends at midnight, %s' % ZONE)
     try:
         srv.serve_forever()
     finally:
