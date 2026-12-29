@@ -6,14 +6,22 @@ Reads the nginx access logs, keeps one row per visit (an IP's page views
 until it has been quiet for 30 minutes) with the time, IP and where the IP
 is, and writes a private page for /visitors/ (nginx puts a password on it).
 
-    visitors.py update     read new log lines, then rebuild the page
-    visitors.py rebuild    just rebuild the page
+It also keeps an action log, on two more private pages:
+
+    /visitors/requests.html   every request to the site: which IP asked for what
+    /visitors/nursery.html    everything done in Name Nursery, in detail, from
+                              the log its server writes (baby-names/server/app.py)
+
+    visitors.py update     read new log lines, then rebuild the pages
+    visitors.py rebuild    just rebuild the pages
     visitors.py geodb      refresh the IP-location database now
 
 Locations come from the DB-IP "IP to City Lite" database, downloaded once a
 month and read locally (visitor IPs are never sent anywhere). Standard
 library only. Settings: /etc/visitors/config.json (all optional), e.g.
-    {"logs": ["/var/log/nginx/access.log*"], "ignore_ips": ["1.2.3.4"]}
+    {"logs": ["/var/log/nginx/access.log*"], "ignore_ips": ["1.2.3.4"],
+     "keep_request_days": 90, "keep_nursery_days": 365}
+ignore_ips leaves an IP out of the visits and requests, not out of Name Nursery's log.
 """
 import csv
 import datetime as dt
@@ -40,8 +48,14 @@ CONFIG = os.environ.get('VISITORS_CONFIG', '/etc/visitors/config.json')
 
 GAP = 30 * 60            # seconds of quiet that end a visit
 SHOW = 1500              # rows on the page (the CSV has everything)
+SHOW_ACTIONS = 2500      # rows on the requests and nursery pages (their CSVs have everything)
+KEEP_REQUESTS, KEEP_NURSERY = 90, 365                 # days
+MAX_REQUESTS, MAX_NURSERY = 300_000, 200_000          # rows, whatever their age
+NURSERY_LOGS = ['/var/lib/baby-names/logs/actions.log*']
 
 LINE = re.compile(r'^(\S+) \S+ \S+ \[([^\]]+)\] "(\S+) (\S+)[^"]*" (\d{3}) \S+ "([^"]*)" "([^"]*)"')
+# ip, user, time, method, path, status, bytes, referrer, user agent
+REQUEST = re.compile(r'^(\S+) \S+ (\S+) \[([^\]]+)\] "(\S+) (\S+)[^"]*" (\d{3}) (\S+) "([^"]*)" "([^"]*)"')
 BOT = re.compile(r'bot|crawl|spider|slurp|curl|wget|python|httpx|http-client|httpclient|go-http|java/|okhttp|'
                  r'libwww|axios|node-fetch|headless|facebookexternalhit|preview|monitor|scan|zgrab|nmap|'
                  r'masscan|fetcher|feed|validator|lighthouse|checker|nuclei|semrush|ahrefs|bytespider|gptbot', re.I)
@@ -229,13 +243,22 @@ def db():
       CREATE INDEX IF NOT EXISTS visits_ip ON visits(ip, last);
       CREATE INDEX IF NOT EXISTS visits_first ON visits(first);
       CREATE TABLE IF NOT EXISTS files (inode INTEGER PRIMARY KEY, offset INTEGER);
+      CREATE TABLE IF NOT EXISTS nursery_files (inode INTEGER PRIMARY KEY, offset INTEGER);
+      CREATE TABLE IF NOT EXISTS requests (
+        id INTEGER PRIMARY KEY, t INTEGER, ip TEXT, method TEXT, path TEXT, status INTEGER, bytes INTEGER,
+        user TEXT, ref TEXT, ua TEXT, kind TEXT, noise INTEGER, place TEXT, cc TEXT);
+      CREATE INDEX IF NOT EXISTS requests_t ON requests(t);
+      CREATE TABLE IF NOT EXISTS nursery (
+        id INTEGER PRIMARY KEY, t REAL, ip TEXT, user TEXT, act TEXT, info TEXT, status INTEGER, error TEXT,
+        ms REAL, method TEXT, path TEXT, ua TEXT, lang TEXT, forwarded TEXT, bot INTEGER, place TEXT, cc TEXT);
+      CREATE INDEX IF NOT EXISTS nursery_t ON nursery(t);
     ''')
     return con
 
 
-def read_lines(con, patterns):
+def read_lines(con, patterns, table='files'):
     """New lines from every log file, resuming each by inode where we left off."""
-    first_run = con.execute('SELECT COUNT(*) FROM files').fetchone()[0] == 0
+    first_run = con.execute(f'SELECT COUNT(*) FROM {table}').fetchone()[0] == 0
     seen = {}
     out = []
     paths = sorted({p for pat in patterns for p in glob.glob(pat)}, reverse=True)   # oldest first
@@ -253,7 +276,7 @@ def read_lines(con, patterns):
                 except OSError:
                     pass
             continue
-        row = con.execute('SELECT offset FROM files WHERE inode = ?', (st.st_ino,)).fetchone()
+        row = con.execute(f'SELECT offset FROM {table} WHERE inode = ?', (st.st_ino,)).fetchone()
         off = row[0] if row else 0
         if off > st.st_size:
             off = 0                                  # truncated in place
@@ -264,9 +287,9 @@ def read_lines(con, patterns):
         out.extend(chunk[:end].decode('utf-8', 'replace').splitlines())
         seen[st.st_ino] = off + end
     for ino, off in seen.items():
-        con.execute('INSERT OR REPLACE INTO files (inode, offset) VALUES (?, ?)', (ino, off))
+        con.execute(f'INSERT OR REPLACE INTO {table} (inode, offset) VALUES (?, ?)', (ino, off))
     if seen:
-        con.execute('DELETE FROM files WHERE inode NOT IN (%s)' % ','.join('?' * len(seen)), list(seen))
+        con.execute(f'DELETE FROM {table} WHERE inode NOT IN (%s)' % ','.join('?' * len(seen)), list(seen))
     return out
 
 
@@ -302,9 +325,107 @@ def ingest(con, lines, geo, ignore):
         own = ref if ref not in ('-', '') and 'benpewitt.com' not in ref else ''
         con.execute('''INSERT INTO visits (ip, first, last, pages, hits, ua, ref, bot, city, region, country, cc, lat, lon)
                        VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?)''',
-                    (ip, t, t, json.dumps([path]), ua, own, 1 if (not ua or ua == '-' or BOT.search(ua)) else 0,
+                    (ip, t, t, json.dumps([path]), ua, own, is_bot(ua),
                      g['city'], g['region'], g['country'], g['cc'], g['lat'], g['lon']))
     return len(hits)
+
+
+def all_lines(con, patterns):
+    """Every line read_lines has already returned, from the logs still on disk."""
+    for path in sorted({p for pat in patterns for p in glob.glob(pat)}, reverse=True):
+        try:
+            if path.endswith('.gz'):
+                with gzip.open(path, 'rt', errors='replace') as f:
+                    yield from (line.rstrip('\n') for line in f)
+                continue
+            row = con.execute('SELECT offset FROM files WHERE inode = ?', (os.stat(path).st_ino,)).fetchone()
+            left = row[0] if row else 0
+            with open(path, 'rb') as f:
+                for raw in f:
+                    left -= len(raw)
+                    if left < 0:
+                        break
+                    yield raw.decode('utf-8', 'replace').rstrip('\n')
+        except (OSError, EOFError):
+            continue
+
+
+def is_bot(ua):
+    return 1 if not ua or ua == '-' or BOT.search(ua) else 0
+
+
+def place_of(geo, ip, cache):
+    if ip not in cache:
+        g = locate(geo, ip)
+        cache[ip] = (', '.join(x for x in (g['city'], g['region'], g['country']) if x), g['cc'])
+    return cache[ip]
+
+
+def request_kind(method, path, status):
+    last = path.rsplit('/', 1)[-1]
+    if status >= 400:
+        return 'refused'
+    if path.startswith(('/baby-names/api/', '/auth/', '/ski/api/', '/api/')):
+        return 'action'
+    if method == 'GET' and '.' in last and not last.endswith(('.html', '.htm')):
+        return 'file'
+    return 'page' if method == 'GET' else 'action'
+
+
+def ingest_requests(con, lines, geo, ignore, since):
+    """Every request in nginx's log. Query strings are dropped: they can hold sign-in codes."""
+    cache, rows, days = {}, [], set()
+    for line in lines:
+        m = REQUEST.match(line)
+        if not m or m[1] in ignore:
+            continue
+        ip, user, when, method, path, status, size, ref, ua = m.groups()
+        try:
+            t = int(dt.datetime.strptime(when, '%d/%b/%Y:%H:%M:%S %z').timestamp())
+        except ValueError:
+            continue
+        if t < since:
+            continue
+        status = int(status)
+        path = path.split('?', 1)[0].split('#', 1)[0][:300]
+        kind = request_kind(method, path, status)
+        # Scanners fishing for files that aren't here, whatever browser they claim to be.
+        noise = 1 if is_bot(ua) or status in (400, 404, 405, 444) else 0
+        # A name typed at a failed password prompt could be the password itself.
+        user = '' if user == '-' or status == 401 else user[:60]
+        ref = '' if ref in ('-', '') else re.sub(r'[?#].*$', '', ref)[:300]
+        place, cc = place_of(geo, ip, cache)
+        days.add(utc_day(t))
+        rows.append((t, ip, method[:10], path, status, int(size) if size.isdigit() else None, user, ref,
+                     ua[:300], kind, noise, place, cc))
+    con.executemany('INSERT INTO requests (t, ip, method, path, status, bytes, user, ref, ua, kind, noise, place, cc) '
+                    'VALUES (%s)' % ','.join('?' * 13), rows)
+    return days
+
+
+def ingest_nursery(con, lines, geo):
+    """Name Nursery's own action log: one JSON object per line."""
+    cache, n = {}, 0
+    for line in lines:
+        try:
+            a = json.loads(line)
+            ip, t = str(a['ip']), float(a['t'])
+            info = a.get('info') if isinstance(a.get('info'), dict) else {}
+        except (ValueError, KeyError, TypeError):
+            continue
+        place, cc = place_of(geo, ip, cache)
+        s = lambda k: str(a.get(k) or '')
+        con.execute('INSERT INTO nursery (t, ip, user, act, info, status, error, ms, method, path, ua, lang, forwarded, '
+                    'bot, place, cc) VALUES (%s)' % ','.join('?' * 16),
+                    (t, ip, s('user'), s('act'), json.dumps(info, ensure_ascii=False), a.get('status'), s('error'),
+                     a.get('ms'), s('method'), s('path'), s('ua'), s('lang'), s('forwarded'), is_bot(s('ua')), place, cc))
+        n += 1
+    return n
+
+
+def prune(con, table, since, most):
+    con.execute(f'DELETE FROM {table} WHERE t < ?', (since,))
+    con.execute(f'DELETE FROM {table} WHERE id IN (SELECT id FROM {table} ORDER BY t DESC LIMIT -1 OFFSET ?)', (most,))
 
 
 # ------------------------------------------------------------ the page
@@ -333,6 +454,213 @@ def write_atomic(path, text):
     os.replace(tmp, path)
 
 
+def utc_day(t):
+    return dt.datetime.fromtimestamp(t, dt.timezone.utc).strftime('%Y-%m-%d')
+
+
+def write_csv(name, header, rows):
+    """A CSV for a spreadsheet: text that would run as a formula there is quoted."""
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(header)
+    for r in rows:
+        w.writerow(["'" + v if isinstance(v, str) and v[:1] in ('=', '+', '-', '@', '\t', '\r') else v for v in r])
+    write_atomic(os.path.join(WWW, name), buf.getvalue())
+
+
+def iso(t):
+    return dt.datetime.fromtimestamp(t, dt.timezone.utc).isoformat(' ', 'milliseconds' if isinstance(t, float) else 'seconds')[:23]
+
+
+STYLE = """
+:root{--bg:#ece7d7;--ink:#262a1d;--mute:#6d6f5c;--line:#d3ccb6;--card:#f6f2e6;--red:#c8532d}
+@media (prefers-color-scheme:dark){:root{--bg:#1e2018;--ink:#e8e3d1;--mute:#9a9a86;--line:#3a3d30;--card:#272a20;--red:#e07a52}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,Segoe UI,sans-serif}
+main{max-width:1280px;margin:0 auto;padding:24px 16px 48px}h1{margin:0 0 4px;font-size:22px}h2{font-size:15px;margin:18px 0 8px}
+.sub,.more{color:var(--mute)}.sub{margin:0 0 14px}.more{font-size:12px}a{color:inherit}
+nav{display:flex;gap:14px;margin:0 0 14px;flex-wrap:wrap}nav [aria-current]{font-weight:700;text-decoration:none}
+.bar{display:flex;gap:16px;align-items:center;margin:0 0 8px;flex-wrap:wrap}
+input[type=search]{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 10px;width:min(340px,100%)}
+.wrap{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:var(--card);margin-bottom:14px}
+table{border-collapse:collapse;width:100%;min-width:760px}th,td{text-align:left;padding:6px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--mute)}td.t{white-space:nowrap}td.w{overflow-wrap:anywhere}
+button.ip{font:13px ui-monospace,Menlo,Consolas,monospace;color:inherit;background:none;border:0;padding:0;text-decoration:underline;cursor:pointer;text-align:left}
+.bad{color:var(--red)}.days{line-height:2}body:not(.noise) tr.n{display:none}tr.hide{display:none}
+"""
+SCRIPT = """
+const f=new Intl.DateTimeFormat(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit',second:'2-digit'});
+for(const c of document.querySelectorAll('[data-t]'))c.textContent=f.format(new Date(c.dataset.t*1000));
+const q=document.getElementById('q'),rows=[...document.querySelectorAll('#log tbody tr')],n=document.getElementById('n'),b=document.getElementById('noise');
+const go=()=>{const words=q.value.toLowerCase().split(/\\s+/).filter(Boolean);let k=0;document.body.classList.toggle('noise',b.checked);
+for(const r of rows){r.s??=(r.textContent+' '+[...r.querySelectorAll('[title]')].map(x=>x.title).join(' ')).toLowerCase();
+const ip=r.querySelector('.ip').textContent;const ok=words.every(w=>w===ip||(!/^[\\d.]+$|:.*:/.test(w)&&r.s.includes(w))||(/^[\\d.]+$|:.*:/.test(w)&&ip.startsWith(w)));
+r.classList.toggle('hide',!ok);if(ok&&(b.checked||!r.classList.contains('n')))k++}n.textContent=k+' shown'};
+q.oninput=go;b.onchange=go;
+document.addEventListener('click',e=>{const i=e.target.closest('button.ip');if(i){q.value=q.value===i.textContent?'':i.textContent;go();document.getElementById('log').scrollIntoView()}});
+if(location.hash.length>1)q.value=decodeURIComponent(location.hash.slice(1));go();
+"""
+
+
+def action_page(name, title, sub, people, header, trs, noise_label, downloads):
+    now = int(dt.datetime.now().timestamp())
+    tabs = [('index.html', './', 'Visits'), ('requests.html', 'requests.html', 'Requests'), ('nursery.html', 'nursery.html', 'Name Nursery')]
+    nav = ''.join(f'<a href="{href}"{" aria-current=page" if f == name else ""}>{t}</a>' for f, href, t in tabs)
+    ths = lambda hs: ''.join(f'<th>{x}</th>' for x in hs)
+    write_atomic(os.path.join(WWW, name), f'''<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>{title}</title><style>{STYLE}</style></head><body><main>
+<nav>{nav}</nav><h1>{title}</h1><p class="sub">{sub} Updated <span data-t="{now}"></span>.</p>
+<h2>Busiest IPs, last 7 days</h2>
+<div class="wrap"><table><thead><tr>{ths(people[0])}</tr></thead><tbody>{"".join(people[1]) or "<tr><td>nothing yet</td></tr>"}</tbody></table></div>
+<h2>Every action, newest first</h2>
+<div class="bar"><input type="search" id="q" placeholder="Filter: an IP, a name, a page…" aria-label="Filter">
+<label><input type="checkbox" id="noise"> {noise_label}</label><span id="n" class="more"></span></div>
+<div class="wrap"><table id="log"><thead><tr>{ths(header)}</tr></thead><tbody>{"".join(trs)}</tbody></table></div>
+<p class="sub days">{downloads}</p>
+<p class="more">Times in your time zone. Click an IP to see only that one. Locations are approximate, from <a href="https://db-ip.com">DB-IP</a>.</p>
+</main><script>{SCRIPT}</script></body></html>
+''')
+
+
+def ip_cell(ip, place, cc):
+    e = html.escape
+    return f'<td><button type="button" class="ip">{e(ip)}</button><br><span class="more">{flag(cc)} {e(place or "—")}</span></td>'
+
+
+def render_requests(con, days):
+    e = html.escape
+    now = int(dt.datetime.now().timestamp())
+    cols = 't, ip, method, path, status, bytes, user, ref, ua, kind, noise, place, cc'
+    pick = f"SELECT {cols} FROM requests WHERE kind != 'file' AND noise = ? ORDER BY t DESC, id DESC LIMIT ?"
+    rows = con.execute(pick, (0, SHOW_ACTIONS)).fetchall() + con.execute(pick, (1, 1000)).fetchall()
+    rows.sort(key=lambda r: -r[0])
+    trs = []
+    for t, ip, method, path, status, size, user, ref, ua, kind, noise, place, cc in rows:
+        what = {'page': 'opened', 'refused': 'refused', 'action': 'action'}[kind]
+        trs.append(f'<tr class="{"n" if noise else ""}"><td class="t" data-t="{t}"></td>{ip_cell(ip, place, cc)}'
+                   f'<td>{what}</td><td class="w">{e(method)} {e(path)}{f" <span class=more>as {e(user)}</span>" if user else ""}</td>'
+                   f'<td class="{"bad" if status >= 400 else ""}">{status}</td>'
+                   f'<td class="w more">{e(re.sub(r"^https?://", "", ref))}</td><td title="{e(ua)}">{e(device(ua))}</td></tr>')
+    people = [f'<tr>{ip_cell(ip, place, cc)}<td>{pages}</td><td>{acts}</td><td>{files}</td><td>{bad}</td>'
+              f'<td class="t" data-t="{first}"></td><td class="t" data-t="{last}"></td></tr>'
+              for ip, place, cc, pages, acts, files, bad, first, last in con.execute("""
+                SELECT ip, MAX(place), MAX(cc), SUM(kind = 'page'), SUM(kind = 'action'), SUM(kind = 'file'), SUM(kind = 'refused'),
+                       MIN(t), MAX(t) FROM requests WHERE noise = 0 AND t >= ? GROUP BY ip ORDER BY COUNT(*) DESC LIMIT 25""", (now - 7 * 86400,))]
+    # One CSV per UTC day, rewritten only while that day still gets new lines.
+    for day in days:
+        start = int(dt.datetime.strptime(day + ' +0000', '%Y-%m-%d %z').timestamp())
+        write_csv(f'requests-{day}.csv',
+                  ['time_utc', 'ip', 'place', 'country', 'kind', 'method', 'path', 'status', 'bytes', 'signed_in_as', 'referrer', 'user_agent', 'bot_or_scan'],
+                  ((iso(t), ip, place, cc, kind, method, path, status, size, user, ref, ua, noise)
+                   for t, ip, method, path, status, size, user, ref, ua, kind, noise, place, cc in con.execute(
+                       f'SELECT {cols} FROM requests WHERE t >= ? AND t < ? ORDER BY t, id', (start, start + 86400))))
+    oldest = con.execute('SELECT MIN(t) FROM requests').fetchone()[0]
+    have = sorted(os.path.basename(p)[9:-4] for p in glob.glob(os.path.join(WWW, 'requests-*.csv')))
+    for day in have:
+        if oldest is None or day < utc_day(oldest):
+            os.remove(os.path.join(WWW, f'requests-{day}.csv'))
+    links = ' · '.join(f'<a href="requests-{d}.csv" download>{d}</a>' for d in reversed(have) if oldest is not None and d >= utc_day(oldest))
+    action_page('requests.html', 'Requests', 'Which IP asked for what, across the whole site.',
+                (['IP', 'Pages', 'Actions', 'Files', 'Refused', 'First', 'Last'], people),
+                ['When', 'IP', 'What', 'Address', 'Result', 'Came from', 'Device'], trs, 'show bots and missing pages',
+                f'Everything, images and scripts included, as one CSV per day (UTC): {links or "none yet"}')
+
+
+LIST = {'girl': 'girls', 'boy': 'boys'}
+PAGE = {'vote': 'Vote', 'top': 'Leaderboard', 'add': 'Add a name', 'login': 'Log in', 'rank': 'Rank', 'list': 'My list',
+        'dash': 'Dashboard', 'names': 'Names'}
+
+
+def describe(act, i):
+    """A nursery action in words. Everything in `i` came from a visitor or from the names list."""
+    g = lambda k: str(i.get(k, '?'))
+    lst = LIST.get(i.get('list') or i.get('gender'), '')
+    on = f' ({lst})' if lst else ''
+    if act == 'vote':
+        pts = f", +{i['points']} points: {g('winner_score')} vs {g('loser_score')}" if 'points' in i else ''
+        return f"voted {g('winner')} over {g('loser')}{on}{pts}"
+    if act == 'rank_pick':
+        return f"picked {g('winner')} over {g('loser')}{on}" + (f", placing {i['name']}" if 'name' in i else '')
+    if act in ('vote_skip', 'rank_skip'):
+        return f"skipped {g('name')} or {g('other')}{on}"
+    if act == 'rank_undo':
+        return f"undid a pick: {g('name')} or {g('other')}{on}"
+    if act == 'rank_restart':
+        return f"started {g('name')} over{on}"
+    if act == 'open':
+        return f"opened {PAGE.get(i.get('page'), 'a page')}{on}"
+    if act == 'switch_list':
+        return f"switched to {lst or '?'} on {PAGE.get(i.get('page'), 'a page')}"
+    if act == 'place':
+        b = i.get('between') or [None, None]
+        near = ' and '.join(str(x) for x in b if x)
+        return (f"ranked {g('name')}{on}" + (f" #{i['rank']} of {i['of']}" if 'rank' in i else '')
+                + (f", next to {near}" if near else '') + (f", picks needed: {i['picks']}" if 'picks' in i else ''))
+    if act == 'take_out':
+        return f"took {g('name')} out of the ranking{on}" + (f", was #{i['was_rank']}" if 'was_rank' in i else '')
+    if act in ('suggest_name', 'add_name'):
+        return (f"{'suggested' if act == 'suggest_name' else 'added'} {g('name')} ({g('gender')})"
+                + (', moved to the family list' if i.get('promoted') else ', already there' if i.get('already_there') else ''))
+    if act == 'edit_name':
+        ch = i.get('changed') or {}
+        return f"edited {g('name')}: " + ('; '.join(f"{k} {v[0] or 'empty'} → {v[1] or 'empty'}" for k, v in ch.items()) or 'no change')
+    if act == 'delete_name':
+        r = i.get('had_ranks') or {}
+        return f"deleted {g('name')}" + (' (was ' + ', '.join(f'{k} #{v}' for k, v in r.items()) + ')' if r else '')
+    if act == 'login':
+        return f"logged in as {g('username')}"
+    return {'logout': 'logged out', 'load_app': 'loaded the app', 'load_names': 'loaded the names',
+            'load_private': 'loaded the private rankings', 'sync': 'pressed Save now', 'event': 'page report',
+            'flood': 'sent too many requests, ' + str(i.get('note', ''))}.get(act, 'something else')
+
+
+def in_words(act, i, status, method, path):
+    refused = isinstance(status, int) and status >= 400
+    if act == 'other':
+        return f'{method} {path}'
+    if refused and act == 'login':
+        return f"failed to log in as {i.get('username', '?')}"
+    return ('refused: ' if refused else '') + describe(act, i)
+
+
+def render_nursery(con, fresh):
+    e = html.escape
+    now = int(dt.datetime.now().timestamp())
+    cols = 't, ip, user, act, info, status, error, ms, method, path, ua, lang, forwarded, bot, place, cc'
+    quiet = "act IN ('load_app', 'load_names', 'load_private')"
+    pick = f'SELECT {cols}, {quiet} FROM nursery WHERE {{}} ORDER BY t DESC, id DESC LIMIT ?'
+    rows = (con.execute(pick.format(f'NOT {quiet}'), (SHOW_ACTIONS,)).fetchall()
+            + con.execute(pick.format(quiet), (1000,)).fetchall())
+    rows.sort(key=lambda r: -r[0])
+    trs = []
+    for t, ip, user, act, info, status, error, ms, method, path, ua, lang, fwd, bot, place, cc, dull in rows:
+        i = json.loads(info)
+        more = '\n'.join([f'{method} {path}', f'took {ms} ms', *(f'{k}: {json.dumps(v, ensure_ascii=False)}' for k, v in i.items()),
+                          *([f'language: {lang}'] if lang else []), *([f'forwarded for (claimed): {fwd}'] if fwd else [])])
+        bad = isinstance(status, int) and status >= 400
+        words = in_words(act, i, status, method, path)
+        trs.append(f'<tr class="{"n" if dull else ""}"><td class="t" data-t="{t}"></td>{ip_cell(ip, place, cc)}<td>{e(user) or "—"}</td>'
+                   f'<td class="w" title="{e(more)}">{e(words)}{f"<br><span class=bad>{e(error)}</span>" if error else ""}</td>'
+                   f'<td class="{"bad" if bad else ""}">{e(str(status or ""))}</td>'
+                   f'<td title="{e(ua)}">{e(device(ua))}</td></tr>')
+    people = [f'<tr>{ip_cell(ip, place, cc)}<td>{e(users or "—")}</td><td>{votes}</td><td>{picks}</td><td>{names}</td><td>{bad}</td>'
+              f'<td class="t" data-t="{first}"></td><td class="t" data-t="{last}"></td></tr>'
+              for ip, place, cc, users, votes, picks, names, bad, first, last in con.execute("""
+                SELECT ip, MAX(place), MAX(cc), GROUP_CONCAT(DISTINCT NULLIF(user, '')), SUM(act = 'vote' AND status = 200), SUM(act = 'rank_pick'),
+                       SUM(act IN ('suggest_name', 'add_name', 'edit_name', 'delete_name', 'place', 'take_out')), SUM(COALESCE(status, 0) >= 400),
+                       MIN(t), MAX(t) FROM nursery WHERE t >= ? GROUP BY ip ORDER BY COUNT(*) DESC LIMIT 50""", (now - 7 * 86400,))]
+    if fresh or not os.path.exists(os.path.join(WWW, 'nursery.csv')):
+        write_csv('nursery.csv', ['time_utc', 'ip', 'place', 'country', 'signed_in_as', 'action', 'in_words', 'details', 'status', 'error', 'ms',
+                                  'method', 'path', 'user_agent', 'language', 'forwarded_for_claimed', 'bot'],
+                  ((iso(t), ip, place, cc, user, act, in_words(act, json.loads(info), status, method, path), info, status, error, ms, method, path, ua, lang, fwd, bot)
+                   for t, ip, user, act, info, status, error, ms, method, path, ua, lang, fwd, bot, place, cc in
+                   con.execute(f'SELECT {cols} FROM nursery ORDER BY t DESC, id DESC')))
+    action_page('nursery.html', 'Name Nursery', 'Which IP did what, and who was logged in. Hover an action for every detail.',
+                (['IP', 'Logged in as', 'Votes', 'Ranker picks', 'Name and list changes', 'Refused', 'First', 'Last'], people),
+                ['When', 'IP', 'User', 'Action', 'Result', 'Device'], trs, 'show page loads',
+                '<a href="nursery.csv" download>Download everything (CSV)</a>')
+
+
 def render(con):
     os.makedirs(WWW, exist_ok=True)
     os.chmod(WWW, 0o755)
@@ -357,7 +685,8 @@ def render(con):
         stay = '' if dur < 60 else f'{dur // 60} min'
         trs.append(
             f'<tr class="{"bot" if bot else ""}"><td class="t" data-t="{first}"></td>'
-            f'<td class="ip"><a href="https://ipinfo.io/{e(ip)}" target="_blank" rel="noreferrer">{e(ip)}</a></td>'
+            f'<td class="ip"><a href="https://ipinfo.io/{e(ip)}" target="_blank" rel="noreferrer">{e(ip)}</a>'
+            f'<br><a class="map" href="requests.html#{e(ip)}">what it did</a></td>'
             f'<td>{flag(cc)} {e(where)}{mapl}</td>'
             f'<td title="{e(chr(10).join(pl))}">{e(pl[0])}{f" <span class=more>+{len(pl) - 1}</span>" if len(pl) > 1 else ""}'
             f'{f" <span class=more>{stay}</span>" if stay else ""}</td>'
@@ -388,6 +717,7 @@ footer{{margin-top:14px;color:var(--mute);font-size:12px}}
 </style></head><body><main>
 <h1>Visitors</h1>
 <p class="sub">One row per visit (an IP's page views until it's been quiet 30 minutes). Updated <span data-t="{now}" class="t"></span>.</p>
+<p><a href="requests.html">Every request, by IP</a> · <a href="nursery.html">Name Nursery actions, by IP</a></p>
 <div class="cards">{cards}</div>
 <p class="sub" style="margin-bottom:6px">Top countries, last 30 days (people, not visits)</p><ul class="top">{top}</ul>
 <div class="bar"><label><input type="checkbox" id="bots"> show bots and scripts ({bots})</label>
@@ -423,6 +753,7 @@ def main():
         refresh_geodb(force=True)
         return
     con = db()
+    days, acts = set(), 1
     if cmd == 'update':
         refresh_geodb()
         geo = None
@@ -430,13 +761,27 @@ def main():
             geo = MMDB(GEODB) if os.path.exists(GEODB) else None
         except Exception as ex:
             print('geo database unreadable:', ex, file=sys.stderr)
-        lines = read_lines(con, cfg.get('logs') or ['/var/log/nginx/access.log*'])
-        n = ingest(con, lines, geo, set(cfg.get('ignore_ips') or []))
+        logs = cfg.get('logs') or ['/var/log/nginx/access.log*']
+        ignore = set(cfg.get('ignore_ips') or [])
+        lines = read_lines(con, logs)
+        n = ingest(con, lines, geo, ignore)
+        now = dt.datetime.now().timestamp()
+        keep = now - 86400 * cfg.get('keep_request_days', KEEP_REQUESTS)
+        # The first time, go back over the logs that were read before requests were kept.
+        backfill = con.execute('PRAGMA user_version').fetchone()[0] < 1
+        days = ingest_requests(con, all_lines(con, logs) if backfill else lines, geo, ignore, keep)
+        prune(con, 'requests', keep, MAX_REQUESTS)
+        con.execute('PRAGMA user_version = 1')
         con.commit()
         if n:
             print(f'{n} page views from {len(lines)} log lines')
+        acts = ingest_nursery(con, read_lines(con, cfg.get('nursery_logs') or NURSERY_LOGS, 'nursery_files'), geo)
+        prune(con, 'nursery', now - 86400 * cfg.get('keep_nursery_days', KEEP_NURSERY), MAX_NURSERY)
+        con.commit()
     render(con)
     con.commit()
+    render_requests(con, days)
+    render_nursery(con, acts)
     os.chmod(DB, 0o600)
 
 

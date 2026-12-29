@@ -70,6 +70,17 @@ async function api(path, body) {
   return data;
 }
 
+/** Tell the server's private action log about something that only happens in the page. Never matters if it fails. */
+function report(what, info) {
+  fetch(`${API}/event`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    keepalive: true,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ what, ...info }),
+  }).catch(() => {});
+}
+
 const covers = (g, list) => g === list || g === 'unisex';
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const shuffle2 = (a, b) => (Math.random() < 0.5 ? [a, b] : [b, a]);
@@ -86,7 +97,10 @@ function metaLine(n) {
 function genderSeg(onChange) {
   const btns = GENDERS.map((g) => h('button', {
     type: 'button',
-    onclick: () => { gender = g; store('bn.gender', g); mark(); onChange(); },
+    onclick: () => {
+      if (g !== gender) { report('switch_list', { list: g, page: route() }); }
+      gender = g; store('bn.gender', g); mark(); onChange();
+    },
   }, LABEL[g]));
   // Not every page rebuilds this toggle when the list changes, so it marks itself.
   const mark = () => btns.forEach((b, i) => {
@@ -181,6 +195,7 @@ async function render() {
   if (ROUTES[key].private && !me) { location.hash = '#login'; return; }
   if (ROUTES[key].hideWhenIn && me) { location.hash = '#rank'; return; }
   renderNav();
+  report('open', { page: key, list: gender });
   try {
     if (ROUTES[key].private && !priv) { await loadPrivate(); }
     await ROUTES[key].view();
@@ -265,7 +280,10 @@ async function viewVote() {
         h('span', { class: 'vs' }, 'OR'),
         card(b, () => vote(b, a), '→ or 2')),
       h('div', { class: 'row spread' },
-        h('button', { type: 'button', class: 'btn ghost small', onclick: draw }, 'Skip pair'),
+        h('button', { type: 'button', class: 'btn ghost small', onclick: () => {
+          report('vote_skip', { name: a.name, other: b.name, list: g });
+          draw();
+        } }, 'Skip pair'),
         h('a', { href: '#add', class: 'note' }, 'Missing a name? Add it')));
     keyHandler = (e) => {
       if (e.target.closest('input, select, textarea')) { return; }
@@ -581,6 +599,7 @@ async function viewRank() {
         h('div', { class: 'row' },
           h('button', { type: 'button', class: 'btn', onclick: () => next() }, 'Try again'),
           h('button', { type: 'button', class: 'btn ghost', onclick: () => {
+            report('rank_restart', { name: c.name, list: R.gender });
             swap(fresh(c.name));
             R.hist = R.hist.filter((x) => x.before.name !== c.name);
             next();
@@ -641,6 +660,7 @@ async function viewRank() {
     const q = R.question;
     const cand = R.active.find((c) => c.name === q.name);
     R.hist.push({ before: cand, question: q });
+    report('rank_pick', { winner: sides[i], loser: sides[1 - i], name: q.name, list: R.gender });
     R.question = null;
     swap(answered(cand, q, sides[i] === q.name));
     next();
@@ -661,12 +681,18 @@ async function viewRank() {
       R.note = `Took back ${name}`;
     }
     R.hist.pop();
+    report('rank_undo', { name, other: last.question.rival, list: R.gender });
     R.active = [last.before, ...R.active.filter((c) => c.name !== name)];
     keep();
     R.question = last.question;
     if (stage.isConnected) { next(); }
   };
-  const skip = () => { if (asking()) { R.question = null; next(); } };
+  const skip = () => {
+    if (!asking()) { return; }
+    report('rank_skip', { name: R.question.name, other: R.question.rival, list: R.gender });
+    R.question = null;
+    next();
+  };
   keyHandler = (e) => {
     if (e.target.closest('input, select, textarea')) { return; }
     if (e.key === 'ArrowLeft' || e.key === '1') { choose(0); }

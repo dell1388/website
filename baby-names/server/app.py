@@ -11,6 +11,11 @@ change is written to disk at once and committed + pushed on a timer.
   app.py sync                  commit + push now, then exit
 
 Config: /etc/baby-names/config.json (override with BABY_NAMES_CONFIG).
+
+Every action is logged with the IP it came from, one JSON object per line, to
+/var/lib/baby-names/logs/actions.log (config: "log_dir"): never inside a git
+checkout or the web root, never with a password or cookie in it. The visitors
+job reads it and shows it on the private /visitors/ pages.
 """
 
 import base64
@@ -47,6 +52,69 @@ NAME_RE = re.compile(r"^[^\W\d_]+(?:[ '\-][^\W\d_]+)*$", re.UNICODE)
 
 def log(*a):
     print(time.strftime('%Y-%m-%d %H:%M:%S'), *a, flush=True)
+
+
+# ----------------------------------------------------------------- action log
+
+class ActionLog:
+    """One JSON line per action, readable only by this service and root.
+
+    Rotated by size (KEEP old files of MAX_BYTES each), and one IP can only
+    add PER_MINUTE lines a minute, so nobody can fill the disk or push
+    everybody else's entries out. Logging never makes a request fail.
+    """
+    MAX_BYTES = 5_000_000
+    KEEP = 9
+    PER_MINUTE = 300
+
+    def __init__(self, folder):
+        self.lock = threading.Lock()
+        self.path = os.path.join(folder, 'actions.log')
+        self.minute, self.counts, self.failed = 0, {}, False
+        try:
+            os.makedirs(folder, mode=0o700, exist_ok=True)
+            os.close(self.open())
+            log('action log: writing to', self.path)
+        except OSError as e:
+            self.failed = True
+            log('action log: cannot write:', e)
+
+    def open(self):
+        return os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+
+    def rotate(self):
+        for i in range(self.KEEP - 1, 0, -1):
+            if os.path.exists('%s.%d' % (self.path, i)):
+                os.replace('%s.%d' % (self.path, i), '%s.%d' % (self.path, i + 1))
+        os.replace(self.path, self.path + '.1')
+
+    def write(self, entry):
+        with self.lock:
+            ip, minute = entry.get('ip'), int(time.time() // 60)
+            if minute != self.minute:
+                self.minute, self.counts = minute, {}
+            n = self.counts[ip] = self.counts.get(ip, 0) + 1
+            if n > self.PER_MINUTE:
+                return
+            if n == self.PER_MINUTE:
+                entry = {'t': entry.get('t'), 'ip': ip, 'act': 'flood', 'ua': entry.get('ua'),
+                         'info': {'note': 'over %d a minute, the rest of this minute is not logged' % n}}
+            try:
+                # ASCII-only JSON: whatever a visitor sends stays on its one line.
+                data = (json.dumps(entry, separators=(',', ':')) + '\n').encode()
+                fd = self.open()
+                try:
+                    os.write(fd, data)
+                    size = os.fstat(fd).st_size
+                finally:
+                    os.close(fd)
+                if size > self.MAX_BYTES:
+                    self.rotate()
+                self.failed = False
+            except OSError as e:
+                if not self.failed:
+                    log('action log: cannot write:', e)
+                self.failed = True
 
 
 # --------------------------------------------------------------------- config
@@ -586,9 +654,31 @@ VOTES_DAY = DailyCap(1500)
 ADDS = Limiter(15, 3600)
 LOGINS = Limiter(10, 900)      # attempts per IP
 FAILS = Limiter(30, 3600)      # failed attempts per username, from anywhere
+EVENTS = Limiter(240, 60)      # reports from the page, see EVENT_KINDS
+
+# Things that happen in the page and never reach the server otherwise. The page
+# reports them for the action log; they change nothing. Anyone could send a made-up
+# one, so the log marks them "from": "page".
+EVENT_KINDS = ('open', 'switch_list', 'vote_skip', 'rank_pick', 'rank_skip', 'rank_undo', 'rank_restart')
+PAGES = ('vote', 'top', 'add', 'login', 'rank', 'list', 'dash', 'names')
+
+ACTIONS = {
+    ('GET', '/names'): 'load_names', ('GET', '/me'): 'load_app',
+    ('POST', '/vote'): 'vote', ('POST', '/add'): 'suggest_name',
+    ('POST', '/login'): 'login', ('POST', '/logout'): 'logout', ('POST', '/event'): 'event',
+    ('GET', '/private/state'): 'load_private',
+    ('POST', '/private/place'): 'place', ('POST', '/private/rerank'): 'take_out',
+    ('POST', '/private/add'): 'add_name', ('POST', '/private/update'): 'edit_name',
+    ('POST', '/private/delete'): 'delete_name', ('POST', '/private/sync'): 'sync',
+}
 
 
-def make_handler(store, git, cfg):
+def short(v, n=60):
+    """Something a visitor sent, cut to a loggable size."""
+    return v if v is None or isinstance(v, (bool, int, float)) else str(v)[:n]
+
+
+def make_handler(store, git, cfg, actions):
     secret = cfg['secret'].encode()
     users = {'mtime': None, 'map': cfg['users']}
 
@@ -644,7 +734,48 @@ def make_handler(store, git, cfg):
                     return verify(v)
             return None
 
+        def note(self, **kv):
+            """Details for this request's line in the action log."""
+            self.info.update({k: v for k, v in kv.items() if v is not None})
+
+        def write_action(self, method, started):
+            path = self.path.split('?', 1)[0]
+            path = path[len(API):] if path.startswith(API + '/') else path
+            entry = {
+                't': round(started, 3), 'ip': str(self.ip())[:45],
+                'user': self.who, 'act': self.act or ACTIONS.get((method, path), 'other'),
+                'info': self.info, 'method': method, 'path': path[:120],
+                'status': self.status, 'error': self.error,
+                'ms': round((time.time() - started) * 1000, 1),
+                'ua': short(self.headers.get('User-Agent'), 300),
+                'lang': short(self.headers.get('Accept-Language'), 60),
+                # What the visitor's side claims; `ip` is the one nginx saw.
+                'forwarded': short(self.headers.get('X-Forwarded-For'), 200),
+            }
+            actions.write({k: v for k, v in entry.items() if v not in (None, {}, '')})
+
+        def event(self, b):
+            """A report from the page, kept only if it makes sense."""
+            kind = b.get('what')
+            if kind not in EVENT_KINDS:
+                raise ApiError(400, 'unknown event')
+            self.act = kind
+            self.note(**{'from': 'page'})
+            if b.get('page') in PAGES:
+                self.note(page=b['page'])
+            if b.get('list') in GENDERS:
+                self.note(list=b['list'])
+            with store.lock:
+                for k in ('winner', 'loser', 'name', 'other'):
+                    n = store.find(b[k]) if isinstance(b.get(k), str) else None
+                    if n:
+                        self.note(**{k: n['name']})
+            return {'ok': True}
+
         def send(self, status, obj, cookie=None):
+            self.status = status
+            if status >= 400:
+                self.error = obj.get('error')
             body = json.dumps(obj, ensure_ascii=False).encode()
             self.send_response(status)
             self.send_header('Content-Type', 'application/json; charset=utf-8')
@@ -688,23 +819,41 @@ def make_handler(store, git, cfg):
             # ---- public
             if method == 'GET' and path == '/names':
                 return self.send(200, store.public_view())
+            if method == 'POST' and path == '/event':
+                if not EVENTS.hit(ip):
+                    raise ApiError(429, 'slow down')
+                return self.send(200, self.event(self.body()))
             if method == 'POST' and path == '/vote':
                 if not VOTES.hit(ip) or not VOTES_DAY.hit(ip):
                     raise ApiError(429, 'Slow down a little!')
                 b = self.body()
-                return self.send(200, store.vote(b.get('winner'), b.get('loser'), b.get('list')))
+                g = b.get('list')
+                self.note(winner=short(b.get('winner')), loser=short(b.get('loser')), list=short(g))
+                with store.lock:
+                    out = store.vote(b.get('winner'), b.get('loser'), g)
+                    if g in GENDERS:
+                        a, z = store.find(b['winner'])['name'], store.find(b['loser'])['name']
+                        self.note(winner=a, loser=z, points=out['delta'],
+                                  winner_score=round(store.rating(a, g)['r']), loser_score=round(store.rating(z, g)['r']))
+                return self.send(200, out)
             if method == 'POST' and path == '/add':
                 if not ADDS.hit(ip):
                     raise ApiError(429, 'That is a lot of names - try again later.')
                 b = self.body()
-                return self.send(200, store.add_name(b.get('name'), b.get('gender'), 'public', 'pending'))
+                self.note(name=short(b.get('name')), gender=short(b.get('gender')))
+                out = store.add_name(b.get('name'), b.get('gender'), 'public', 'pending')
+                self.note(name=out['name'], already_there=out['existed'] or None)
+                return self.send(200, out)
             if method == 'GET' and path == '/me':
-                return self.send(200, {'user': self.user()})
+                return self.send(200, {'user': self.who})
             if method == 'POST' and path == '/login':
                 b = self.body()
                 if not LOGINS.hit(ip):
                     raise ApiError(429, 'Too many tries - wait 15 minutes.')
                 u = str(b.get('user') or '').strip().lower()[:40]
+                # People type passwords into the wrong box: only log names we know.
+                known = u if u in USERS else '(not a known username)'
+                self.note(username=known)
                 pw = str(b.get('password') or '')[:200]
                 # Same message, same work and same limits whether or not the
                 # username exists, so the form can't be used to find accounts.
@@ -712,8 +861,9 @@ def make_handler(store, git, cfg):
                     raise ApiError(429, 'Too many tries - try again in an hour.')
                 if not check_password({'users': current_users()}, u, pw):
                     FAILS.hit(u)
-                    log('failed login for %r from %s' % (u, ip))
+                    log('failed login for %s from %s' % (known, ip))
                     raise ApiError(401, 'Wrong username or password.')
+                self.who = u
                 exp = int(time.time()) + SESSION_DAYS * 86400
                 cookie = ('bn_session=%s; Path=/baby-names/; Max-Age=%d; HttpOnly; Secure; SameSite=Strict'
                           % (sign(u, exp), SESSION_DAYS * 86400))
@@ -725,7 +875,7 @@ def make_handler(store, git, cfg):
             # ---- private
             if not path.startswith('/private/'):
                 raise ApiError(404, 'not found')
-            u = self.user()
+            u = self.who
             if not u:
                 raise ApiError(401, 'Log in first.')
             if method == 'GET' and path == '/private/state':
@@ -735,25 +885,58 @@ def make_handler(store, git, cfg):
             if method != 'POST':
                 raise ApiError(404, 'not found')
             b = self.body()
+            g, name = b.get('gender'), b.get('name')
+            self.note(name=short(name), gender=short(g))
             if path == '/private/place':
-                return self.send(200, store.place(u, b.get('gender'), b.get('name'), b.get('position'),
-                                                  b.get('after'), b.get('comparisons')))
+                self.note(picks=short(b.get('comparisons')))
+                out = store.place(u, g, name, b.get('position'), b.get('after'), b.get('comparisons'))
+                lst = out['list']['sorted']
+                at = next((i for i, nm in enumerate(lst) if nm.lower() == str(name).strip().lower()), None)
+                if at is not None:
+                    self.note(rank=at + 1, of=len(lst), already_there=out.get('already'),
+                              between=[lst[at - 1] if at else None, lst[at + 1] if at + 1 < len(lst) else None])
+                return self.send(200, out)
             if path == '/private/rerank':
-                return self.send(200, store.rerank(u, b.get('gender'), b.get('name'), b.get('comparisons')))
+                with store.lock:
+                    lst = store.rankings[u][g]['sorted'] if g in GENDERS else []
+                    self.note(was_rank=lst.index(name) + 1 if name in lst else None, of=len(lst),
+                              picks_undone=short(b.get('comparisons')))
+                    out = store.rerank(u, g, name, b.get('comparisons'))
+                return self.send(200, out)
             if path == '/private/add':
-                return self.send(200, store.add_name(b.get('name'), b.get('gender'), u, 'family',
-                                                     b.get('origin'), b.get('meaning')))
+                self.note(origin=short(b.get('origin') or None), meaning=short(b.get('meaning') or None, 80))
+                out = store.add_name(name, g, u, 'family', b.get('origin'), b.get('meaning'))
+                self.note(name=out['name'], already_there=out['existed'] or None, promoted=out.get('promoted'))
+                return self.send(200, out)
             if path == '/private/update':
                 fields = {k: b[k] for k in ('gender', 'status', 'origin', 'meaning') if k in b}
-                return self.send(200, store.update_name(u, b.get('name'), fields))
+                with store.lock:
+                    old = dict(store.find(name) or {})
+                    out = store.update_name(u, name, fields)
+                    new = store.find(name)
+                    self.info.pop('gender', None)
+                    self.note(changed={k: [old.get(k), new.get(k)] for k in fields if old.get(k) != new.get(k)})
+                return self.send(200, out)
             if path == '/private/delete':
-                return self.send(200, store.delete_name(u, b.get('name')))
+                with store.lock:
+                    old = store.find(name)
+                    if old:
+                        nm = old['name']
+                        ranks = {'%s %s' % (who, x): store.rankings[who][x]['sorted'].index(nm) + 1
+                                 for who in USERS for x in GENDERS if nm in store.rankings[who][x]['sorted']}
+                        self.note(gender=old['gender'], status=old['status'], had_ranks=ranks or None)
+                    out = store.delete_name(u, name)
+                return self.send(200, out)
             if path == '/private/sync':
                 git.sync()
                 return self.send(200, {'error': git.last_error, 'at': git.last_sync})
             raise ApiError(404, 'not found')
 
         def handle_method(self, method):
+            started = time.time()
+            self.act = self.status = self.error = None
+            self.info = {}
+            self.who = self.user()
             try:
                 self.route(method)
             except ApiError as e:
@@ -761,6 +944,11 @@ def make_handler(store, git, cfg):
             except Exception as e:
                 log('error', method, self.path, repr(e))
                 self.send(500, {'error': 'Server error.'})
+            finally:
+                try:
+                    self.write_action(method, started)
+                except Exception as e:   # a log line is never worth a failed request
+                    log('action log:', repr(e))
 
         def do_GET(self):
             self.handle_method('GET')
@@ -798,7 +986,8 @@ def serve():
     git.sync()
     threading.Thread(target=git.loop, args=(cfg['sync_seconds'],), daemon=True).start()
     threading.Thread(target=watch_self, args=(git,), daemon=True).start()
-    srv = ThreadingHTTPServer(('127.0.0.1', int(cfg['port'])), make_handler(store, git, cfg))
+    actions = ActionLog(cfg.get('log_dir') or os.path.join(os.path.dirname(os.path.abspath(cfg['repo'])), 'logs'))
+    srv = ThreadingHTTPServer(('127.0.0.1', int(cfg['port'])), make_handler(store, git, cfg, actions))
     log('listening on 127.0.0.1:%s, data in %s' % (cfg['port'], cfg['repo']))
     try:
         srv.serve_forever()

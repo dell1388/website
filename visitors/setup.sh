@@ -82,7 +82,13 @@ n, b, l = c.execute('SELECT COUNT(*), SUM(bot), COUNT(DISTINCT ip) FROM visits')
 geo = c.execute(\"SELECT COUNT(*) FROM visits WHERE country != ''\").fetchone()[0]
 age = int(time.time() - os.path.getmtime('$DATA/www/index.html'))
 print(f'   {n} visits ({b or 0} bots) from {l} IPs, {geo} located; page rebuilt {age}s ago')
+# Counts only: this output ends up in a public Actions log.
+r = c.execute('SELECT COUNT(*), COUNT(DISTINCT ip) FROM requests').fetchone()
+a = c.execute('SELECT COUNT(*), COUNT(DISTINCT ip), SUM(ip IN (\'127.0.0.1\', \'::1\')) FROM nursery').fetchone()
+seen = c.execute('SELECT COUNT(DISTINCT ip) FROM nursery WHERE ip IN (SELECT ip FROM requests)').fetchone()[0]
+print(f'   {r[0]} requests from {r[1]} IPs; {a[0]} Name Nursery actions from {a[1]} IPs ({seen} of them also in the nginx log, {a[2] or 0} actions with a local IP)')
 " || true
+  journalctl -u baby-names --no-pager -o cat 2>/dev/null | grep 'action log' | tail -1 || true
   echo "== visitors: done"
   exit 0
 fi

@@ -100,6 +100,24 @@ Password: set the `VISITORS_PASSWORD` Actions secret and re-run the deploy
 (Actions -> Deploy -> Run workflow). Without it, setup makes one and leaves it
 in `/root/visitors-password.txt` on the server.
 
+Two more pages, behind the same password, say which IP did what:
+
+- **/visitors/requests.html** - every request to the site (time, IP, place,
+  address, result, referrer, device), kept 90 days. Query strings are dropped,
+  since they can hold sign-in codes. One CSV per day has images and scripts too.
+- **/visitors/nursery.html** - everything done in Name Nursery: votes, skips,
+  ranker picks, undos, placements, names added, edited or deleted, logins
+  (failed ones too), pages opened, each with IP, user, time, result and device.
+  Kept a year; CSV download. The app writes these to
+  `/var/lib/baby-names/logs/actions.log` (JSON lines, readable by the service
+  and root only, 10 files of 5 MB at most); the visitors job copies them into
+  its database every 2 minutes. Passwords, cookies and unknown usernames are
+  never written. Entries marked `"from": "page"` are reported by the browser
+  and could be faked; the rest is what the server itself did.
+
+Change how long they are kept with `keep_request_days` and `keep_nursery_days`
+in `/etc/visitors/config.json`.
+
 Data lives in `/var/lib/visitors/` (SQLite + the generated page, outside the
 web root). Locations come from DB-IP's free City Lite database, refreshed
 monthly and looked up locally. To leave your own IP out, put
