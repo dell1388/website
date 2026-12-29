@@ -1,6 +1,6 @@
 const $ = (s) => document.querySelector(s);
 
-/** Pause menu + the breach transition. There is no title screen: you start driving. */
+/** Pause menu + the screen on the way out. There is no title screen: you start driving. */
 export class Overlays {
   constructor(game) {
     this.game = game;
@@ -23,23 +23,23 @@ export class Overlays {
     this.game.registry.emit(p ? 'pause' : 'resume', null);
   }
 
-  /** Coming back with the browser's Back button restores the page as it was left: mid-breach. Undo that. */
+  /** Coming back with the browser's Back button restores the page as it was left: on its way out. Undo that. */
   reset() {
     this.leaving = false;
     if (this.transition) { this.transition.classList.remove('show'); }
   }
 
-  /** Full-screen breach animation, then navigate. */
-  breach(target, done) {
+  /** Full-screen animation, then navigate. */
+  leave(target, done) {
     if (this.leaving) { return; }
     this.leaving = true;
     if (!this.transition) { done(); return; }
     if (this.transTitle) { this.transTitle.textContent = target.label; }
-    if (this.transSub) { this.transSub.textContent = 'breaching…'; }
+    if (this.transSub) { this.transSub.textContent = 'opening…'; }
     this.transition.classList.add('show');
     setTimeout(() => {
       if (this.transSub) { this.transSub.textContent = 'entering'; }
       done();
-    }, 1150);
+    }, 800);
   }
 }

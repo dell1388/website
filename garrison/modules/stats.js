@@ -1,6 +1,6 @@
 import { loadJSON, saveJSON } from '../core/storage.js';
 
-/** Tracks shots, hits and rooms opened; feeds the HUD accuracy readout. */
+/** Tracks shots, hits and pages opened; feeds the HUD accuracy readout. */
 export default {
   id: 'stats',
   data: { shots: 0, hits: 0, opened: 0, distance: 0 },
@@ -17,8 +17,8 @@ export default {
 
   on(ev, data, ctx) {
     if (ev === 'fire') { this.data.shots++; }
-    if (ev === 'target:hit' || ev === 'enemy:hit') { this.data.hits++; }
-    if (ev === 'target:destroyed') { this.data.opened++; this._save(); }
+    if (ev === 'enemy:hit') { this.data.hits++; }
+    if (ev === 'page:open') { this.data.opened++; this._save(); }
     if (ev === 'pause') { this._save(); }
   },
 

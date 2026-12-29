@@ -5,8 +5,8 @@ const SPEED = 1800;
 const LIFE = 1.3;
 
 /**
- * Shells. Each belongs to a team: yours ('player') hit targets and enemy
- * tanks; theirs ('enemy') only hit you, so an enemy can never open a door.
+ * Shells. Each belongs to a team: yours ('player') hit enemy tanks and the ones parked
+ * in the Motor Pool; theirs ('enemy') only hit you.
  */
 export class Bullets {
   constructor(world) { this.world = world; this.list = []; }
@@ -19,37 +19,17 @@ export class Bullets {
     });
   }
 
-  /**
-   * Howitzer shell: flies over everything and bursts at (x1, y1).
-   * `h` is its height above the ground (for drawing), 0 at both ends.
-   */
-  spawnArc(x0, y0, x1, y1, { team = 'player', flight = 1, splash = 70, damage = 1, pen = 60 } = {}) {
-    this.list.push({
-      arc: true, x: x0, y: y0, x0, y0, x1, y1, k: 0, h: 0, flight, splash, damage, pen, team,
-      angle: Math.atan2(y1 - y0, x1 - x0), trail: 0,
-    });
-  }
-
-  /** onTank returns the strike (entities/armor.js), so a ricochet can fly on. Others: onWall(x,y) / onTank(tank,b) / onTarget(target,b) / onParked(p, b) / onTrail(b) */
-  update(dt, { tanks = [], parked = [], onWall, onTank, onTarget, onTrail, onSplash, onParked, onLand }) {
+  /** onTank returns the strike (entities/armor.js), so a ricochet can fly on. Others: onWall(x, y) / onParked(p, b) / onTrail(b) / onLand(b) */
+  update(dt, { tanks = [], parked = [], onWall, onTank, onTrail, onParked, onLand }) {
     const w = this.world;
     for (let i = this.list.length - 1; i >= 0; i--) {
       const b = this.list[i];
-      if (b.arc) {
-        b.k = Math.min(1, b.k + dt / b.flight);
-        b.x = b.x0 + (b.x1 - b.x0) * b.k;
-        b.y = b.y0 + (b.y1 - b.y0) * b.k;
-        b.h = Math.sin(Math.PI * b.k) * Math.min(160, 40 + Math.hypot(b.x1 - b.x0, b.y1 - b.y0) * 0.3);
-        if (b.k >= 1) { this.list.splice(i, 1); onSplash && onSplash(b); continue; }
-        b.trail -= dt;
-        if (b.trail <= 0) { b.trail = 0.03; onTrail && onTrail(b); }
-        continue;
-      }
       if (b.tumble) {
         // thrown up off a sloped nose: end over end above everything, then down behind
         b.k = Math.min(1, b.k + dt / b.flight);
         b.x += b.vx * dt; b.y += b.vy * dt;
         b.h = 4 * b.k * (1 - b.k) * 105;
+        b.spin *= 1 - 0.35 * dt;
         b.angle += b.spin * dt;
         if (b.k >= 1) { this.list.splice(i, 1); onLand && onLand(b); }
         continue;
@@ -57,6 +37,7 @@ export class Bullets {
       b.life -= dt;
       if (b.life <= 0) { this.list.splice(i, 1); continue; }
       b.px = b.x; b.py = b.y;
+      if (b.spin) { b.twirl = (b.twirl || 0) + b.spin * dt; }          // off a plate: it flies on, whirling end over end
       // sub-step so fast shells cannot tunnel through a thin ruined wall
       const steps = Math.max(1, Math.ceil((Math.hypot(b.vx, b.vy) * dt) / 6));
       let removed = false, bounced = false;
@@ -66,11 +47,7 @@ export class Bullets {
         b.y += (b.vy * dt) / steps;
 
         if (b.team === 'player' && !b.spent) {
-          for (const t of w.targets) {
-            if (t.state === 'done' || t.dead) { continue; }
-            if (Math.hypot(b.x - t.x, b.y - t.y) < t.r) { onTarget && onTarget(t, b); done(); break; }
-          }
-          for (const p of removed ? [] : parked) {
+          for (const p of parked) {
             if (insideConvex(p.poly, b.x, b.y)) { onParked && onParked(p, b); done(); break; }
           }
           if (removed) { break; }
@@ -97,14 +74,16 @@ export class Bullets {
 
 /**
  * A shell the plate turned away. Off a turned side it glances on, mirrored, slower and
- * weaker, and harmless to signs and parked tanks. Off a nose that leans back it goes up
- * and over instead, slowly, and can't hit anything on the way (it lands spent).
+ * weaker, and harmless to parked tanks. Off a nose that leans back it goes up
+ * and over instead, slowly, and can't hit anything on the way (it lands spent). Either way
+ * it leaves the plate spinning six to nine times a second.
  */
 function skip(b, tank, hit) {
+  b.spin = (Math.random() < 0.5 ? -1 : 1) * (38 + Math.random() * 18);
   b.x = hit.x + hit.nx * 4; b.y = hit.y + hit.ny * 4;
   if (hit.over) {
     const v = Math.hypot(b.vx, b.vy) || 1;
-    Object.assign(b, { tumble: true, k: 0, h: 0, flight: 1.5, vx: (b.vx / v) * 165, vy: (b.vy / v) * 165, spin: Math.random() < 0.5 ? -7 : 7 });
+    Object.assign(b, { tumble: true, k: 0, h: 0, flight: 1.5, vx: (b.vx / v) * 165, vy: (b.vy / v) * 165 });
     return;
   }
   const dot = b.vx * hit.nx + b.vy * hit.ny;

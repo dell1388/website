@@ -185,7 +185,7 @@ export function buildCity(world) {
     it.open = true;
   };
 
-  const zone = (x, y) => (world.isEast({ x, y }) ? 'east' : y > world.frontY + 60 ? 'rear' : 'front');
+  const zone = (x, y) => (world.isEast({ x, y }) ? 'east' : y > world.safeY - 40 ? 'rear' : 'front');
   const pickState = (z, w, h) => {
     const r = rng();
     if (z === 'east') { return 'roof'; }
@@ -471,9 +471,11 @@ export function buildCity(world) {
     spot('paint', 5, c.mid.x + river.hw + 74, c.mid.y - 10, 60, { text: 'РОССИЯ', c: '#c8102e' });
   }
   for (const g of gates) {
-    spot('frontline', 7, g.x, world.frontY, g.road.hw, {});
-    spot('paint', 5, g.x, world.frontY - 26, 60, { text: 'FRONT', c: '#b5401f' });
-    spot('paint', 5, g.x, world.frontY + 24, 70, { text: 'REAR · SAFE', c: '#262a1d' });
+    // the safe line, where each road to the front meets it
+    const at = g.road.line.reduce((m, p) => (Math.abs(p.y - world.safeY) < Math.abs(m.y - world.safeY) ? p : m));
+    spot('frontline', 7, at.x, world.safeY, g.road.hw, {});
+    spot('paint', 5, at.x, world.safeY - 26, 60, { text: 'FRONT', c: '#b5401f' });
+    spot('paint', 5, at.x, world.safeY + 24, 70, { text: 'REAR · SAFE', c: '#262a1d' });
   }
   for (const q of rects) {
     put('banner', 5, [[q.x, q.y], [q.x + q.w, q.y + 60]], { x: q.x + q.w / 2, y: q.y + (q.r.look === 'station' ? q.h - 48 : 40), text: q.r.name.toUpperCase() });

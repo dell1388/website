@@ -4,6 +4,14 @@ const $ = (sel) => document.querySelector(sel);
 /** The HUD is optional furniture: never die because a node went missing. */
 const text = (node, value) => { if (node) { node.textContent = value; } };
 
+/** What to call the ground between the rooms. */
+const PLACES = {
+  east: ['The East Bank', 'snow, pines and Soviet heavies'],
+  rear: ['The Rear', 'nobody shoots at you here, unless you just hit them'],
+  outskirts: ['The Outskirts', 'no shelter yet: the rear starts at the dashed line'],
+  front: ['The Ruins', 'follow the painted arrows and the signposts'],
+};
+
 export class HUD {
   constructor(world) {
     this.world = world;
@@ -54,7 +62,7 @@ export class HUD {
       li.className = 'obj' + (t.locked ? ' locked' : '') + (t.visited ? ' visited' : '');
       li.innerHTML = `<span class="pip" style="--pip:${t.accent}"></span>
         <span class="obj-name">${t.label}</span>
-        <span class="obj-state">${t.locked ? 'locked' : t.visited ? 'seen' : 'target'}</span>`;
+        <span class="obj-state">${t.locked ? 'locked' : t.visited ? 'seen' : 'new'}</span>`;
       if (t.href) {
         li.tabIndex = 0;
         li.title = 'Jump straight to ' + t.label;
@@ -83,7 +91,7 @@ export class HUD {
   update(dt, state) {
     const { tank, world } = state;
     const room = world.roomAtPx(tank.x, tank.y);
-    const place = room || (world.isEast(tank) ? 'east' : tank.y > world.frontY ? 'rear' : 'front');
+    const place = room || (world.isEast(tank) ? 'east' : tank.y > world.safeY ? 'rear' : tank.y > world.frontY + 80 ? 'outskirts' : 'front');
     if (place !== this.currentRoom) {
       this.currentRoom = place;
       if (room) {
@@ -92,9 +100,9 @@ export class HUD {
         this.showToast(room.name, room.blurb);
         state.registry.emit('room:enter', room);
       } else {
-        const rear = tank.y > world.frontY, east = world.isEast(tank);
-        text(this.roomName, east ? 'The East Bank' : rear ? 'The Rear' : 'The Ruins');
-        text(this.roomBlurb, east ? 'snow, pines and Soviet heavies' : rear ? 'nobody shoots at you here, unless you hit them first' : 'follow the painted arrows and the signposts');
+        const [name, blurb] = PLACES[place];
+        text(this.roomName, name);
+        text(this.roomBlurb, blurb);
       }
     }
 

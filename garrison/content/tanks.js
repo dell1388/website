@@ -9,7 +9,6 @@
  *   shell    shell speed, px/s       muzzle  barrel-tip distance from the hull centre, px
  *   clip     { size, gap }: autoloader, `gap` between rounds, `reload` refills the clip
  *   fixedTurret  no turret: the gun points where the hull does
- *   arty     { range, splash, flight }: shells arc over walls to the aim point
  *   traverse turret turn rate, rad/s (default 6.2)
  *   turbine  a gas turbine: it whistles
  *   look     how far, in px, the camera may lean toward the mouse
@@ -19,14 +18,12 @@
  *   round    the shell that figure is for   hesh   goes through the same plate at any angle
  *
  * Every tank is one thing taken to an extreme, and pays for it: health for speed,
- * rate of fire for punch. Reloads are set against the FV4005's ten seconds. A sign
- * takes three light hits to breach, two from a big gun, one from anything bigger
- * (breachHits).
+ * rate of fire for punch. Reloads are set against the FV4005's ten seconds.
  */
 
 /*
  * WHERE THE ARMOR AND PENETRATION COME FROM: the vehicle cards of the War Thunder wiki, looked
- * up December 2026 (game version 2.59.0.49; Tiger H1 and Leopard 2A4 2.63.0.31, K9 2.59.0.7).
+ * up December 2026 (game version 2.59.0.49; Tiger H1 and Leopard 2A4 2.63.0.31, and OF-40).
  * Plate is the card's front / side / back, penetration its figure at 100 m for `round`, each
  * tank's main armor-piercing shell. The cards used, where the name doesn't settle it:
  *
@@ -36,10 +33,10 @@
  *                                              best shell (HEAT, 250) stands in for that gun
  *
  * The cards don't give slopes. Stated elsewhere: IS-7 65 (its War Thunder article), HSTV-L 80,
- * Tiger II 50, Panther and Jagdpanther 55, FV4005 57, Leopard 1 55, AMX 50 50 (its prototypes),
+ * Tiger II 50, Panther and Jagdpanther 55, FV4005 57, Leopard 1 55 (and so the OF-40, built on its hull), AMX 50 50 (its prototypes),
  * IS-4 45. Worked back from an effective thickness: Strv 103 78, Object 268's casemate 44, the
  * AMX and IS-4 turrets. A guess: Object 268's hull. None found, so upright: Pz IV, Tiger I,
- * ISU-152, K9.
+ * ISU-152.
  *
  * The Leopard 2A4's front is composite, and the card's 80 mm is only its steel shell. Its 330
  * (hull) and 400 (turret) are the low end of what players measure in the game.
@@ -61,8 +58,8 @@ export const PLAYER_TANKS = {
   },
   amx50: {
     name: 'AMX 50 Surbaissé', nation: 'France', kind: 'Autoloader', role: 'Heavy tank · 120 mm autoloader',
-    tip: 'Four big rounds in one second, then ten seconds with nothing. Its armor stops very little.',
-    hp: 10, speed: 215, turn: 0.95, reload: 10, clip: { size: 4, gap: 0.33 }, damage: 9, r: 17, muzzle: 61, shell: 1900,
+    tip: 'Four big rounds in one second, then eight seconds with nothing. Its armor stops very little.',
+    hp: 10, speed: 215, turn: 0.95, reload: 8, clip: { size: 4, gap: 0.33 }, damage: 9, r: 17, muzzle: 61, shell: 1900,
     hull: [60, 30, 30], turret: [90, 60, 40], slope: { hull: 50, turret: 48 }, gun: 120, pen: 298, round: 'AP shell',
   },
   strv103: {
@@ -71,12 +68,11 @@ export const PLAYER_TANKS = {
     hp: 5, speed: 230, turn: 1.25, reload: 2.5, damage: 8, r: 17, muzzle: 43, shell: 2700, fixedTurret: true, look: 380,
     hull: [40, 30, 30], slope: { hull: 78 }, gun: 105, pen: 336, round: 'm/80 dart',
   },
-  k9: {
-    name: 'K9 Vidar', nation: 'Norway', kind: 'Artillery', role: 'Self-propelled howitzer · 155 mm',
-    tip: 'Land one on the roof and armor counts for nothing. A near miss only rattles the thick ones.',
-    hp: 4, speed: 190, turn: 0.85, reload: 8, damage: 18, r: 17, muzzle: 62,
-    hull: [40, 35, 35], turret: [35, 35, 35], gun: 155, pen: 61, round: 'M107 HE',
-    arty: { range: 720, splash: 105, flight: 0.65 },
+  of40: {
+    name: 'OF-40', nation: 'Italy', kind: 'Medium', role: 'Main battle tank · 105 mm',
+    tip: 'Quick, with a turret and a gun that goes through nearly anything. Keep moving: its armor is thin.',
+    hp: 6, speed: 290, turn: 1.3, reload: 3.2, damage: 8, r: 17, muzzle: 47, shell: 2300, traverse: 5,
+    hull: [70, 35, 25], turret: [68, 47, 30], slope: { hull: 55 }, gun: 105, pen: 347, round: 'M392A2 APDS',
   },
   fv4005: {
     name: 'FV4005', nation: 'UK', kind: 'Heavy hitter', role: 'Tank destroyer · 183 mm',
@@ -89,10 +85,7 @@ export const PLAYER_TANKS = {
 export const DEFAULT_TANK = 'is7';
 
 /** Saved picks that no longer exist -> what took their place. */
-export const REPLACED = { hellcat: 'hstvl' };
-
-/** Hits a sign loses to one shell: 3 breach it. */
-export const breachHits = (damage) => (damage >= 10 ? 3 : damage >= 4 ? 2 : 1);
+export const REPLACED = { hellcat: 'hstvl', k9: 'of40' };
 
 /**
  * The opposition: German tanks, and Soviet ones in Россия. `shell` is shell speed (px/s, yours is
@@ -110,7 +103,7 @@ export const ENEMY_TANKS = {
   },
   leopard1: {
     name: 'Leopard 1', nation: 'Germany',
-    hp: 3, speed: 215, reload: 1.5, damage: 2, r: 17, muzzle: 48, shell: 1450,
+    hp: 3, speed: 215, reload: 1.5, damage: 2, r: 17, muzzle: 51, shell: 1450,
     hull: [70, 35, 25], turret: [65, 45, 52], slope: { hull: 55 }, gun: 105, pen: 347, round: 'DM13',
     ai: { range: 320, retreat: 0.34, spread: 0.06, strafe: true },
   },

@@ -1,5 +1,6 @@
 import { P, FONT } from './palette.js';
 import { TAU } from '../core/rng.js';
+import { PAD_R, PAD_WAIT } from '../entities/target.js';
 
 /* Field-map look: flat fills, one ink outline weight, no gloss or glow. */
 
@@ -20,15 +21,7 @@ function shape(g, fill, line = LINE) {
   g.strokeStyle = P.ink; g.lineWidth = line; g.stroke();
 }
 
-export function shadow(g, x, y, rx, ry = rx * 0.6, alpha = 0.14) {
-  g.save();
-  g.globalAlpha = alpha;
-  g.fillStyle = P.ink;
-  g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, TAU); g.fill();
-  g.restore();
-}
-
-/* ---------------------------------------------------------------- target */
+/* ---------------------------------------------------------------- pads */
 const logos = new Map();
 
 /** Logo images load once and draw once ready; until then a dark disc stands in. */
@@ -42,73 +35,67 @@ function logoImage(src) {
   return im.complete && im.naturalWidth ? im : null;
 }
 
-function cracks(g, t, color) {
-  const hurt = 1 - t.hp / t.maxHp;
-  if (hurt <= 0) { return; }
-  g.strokeStyle = color; g.lineWidth = 2;
-  const n = Math.round(hurt * 3) + 1;
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * TAU + t.bob;
-    g.beginPath();
-    g.moveTo(Math.cos(a) * 4, Math.sin(a) * 4);
-    g.lineTo(Math.cos(a + 0.4) * 24, Math.sin(a + 0.4) * 24);
-    g.stroke();
-  }
-}
-
 function visitedTick(g) {
+  g.translate(9, -9);
   g.beginPath(); g.arc(21, -21, 8, 0, TAU); shape(g, P.green, 1.5);
   g.strokeStyle = P.cream; g.lineWidth = 2.2; g.lineCap = 'round';
   g.beginPath(); g.moveTo(17.5, -21); g.lineTo(20, -18); g.lineTo(24.5, -24.5); g.stroke();
 }
 
-export function drawTarget(g, t, time) {
-  const sx = t.shake > 0 ? (Math.random() * 2 - 1) * t.shake * 4 : 0;
-  const locked = !!t.locked;
-  if (!locked) { shadow(g, t.x, t.y + 4, 30, 30, 0.08); }
-
+/** A pad painted on the ground: stand on it and its ring fills up (t.wait). */
+export function drawPad(g, t, time) {
+  const locked = !!t.locked, R = PAD_R;
   g.save();
-  g.translate(t.x + sx, t.y);
-
-  // a slowly turning dashed ring marks something you can shoot
-  if (!locked) {
-    g.save();
-    g.rotate(time * 0.4 + t.bob);
-    g.setLineDash([6, 6]);
-    g.strokeStyle = t.accent; g.lineWidth = 2;
-    g.globalAlpha = 0.55 + Math.sin(time * 2.4 + t.bob) * 0.25;
-    g.beginPath(); g.arc(0, 0, 37, 0, TAU); g.stroke();
-    g.restore();
-  }
+  g.translate(t.x, t.y);
+  g.beginPath(); g.arc(0, 0, R, 0, TAU); g.fillStyle = 'rgba(38,42,29,0.2)'; g.fill();
+  // hazard ring in the page's colour, turning slowly when it can be used
+  g.save();
+  if (!locked) { g.rotate(time * 0.25 + t.bob); }
+  g.setLineDash([(R * TAU) / 24, (R * TAU) / 24]);
+  g.lineWidth = 6; g.strokeStyle = locked ? P.inkSoft : t.accent; g.globalAlpha = locked ? 0.5 : 0.95;
+  g.beginPath(); g.arc(0, 0, R - 3, 0, TAU); g.stroke();
+  g.restore();
+  g.strokeStyle = P.ink; g.lineWidth = 1.5;
+  g.beginPath(); g.arc(0, 0, R, 0, TAU); g.stroke();
+  g.beginPath(); g.arc(0, 0, R - 6.5, 0, TAU); g.stroke();
 
   if (locked) {
-    rr(g, -24, -18, 48, 36, 3); shape(g, '#bdb69c');
-    g.strokeStyle = P.inkSoft; g.lineWidth = 3;
-    g.beginPath(); g.moveTo(-18, -12); g.lineTo(18, 12); g.moveTo(18, -12); g.lineTo(-18, 12); g.stroke();
+    g.strokeStyle = '#8d8468'; g.lineWidth = 9;                              // boards across it
+    for (const a of [0.7, -0.75]) { g.save(); g.rotate(a); g.beginPath(); g.moveTo(-30, 0); g.lineTo(30, 0); g.stroke(); g.restore(); }
   } else if (t.logo) {
-    g.beginPath(); g.arc(0, 0, 27, 0, TAU); g.fillStyle = P.ink; g.fill();
     g.save();
+    g.beginPath(); g.arc(0, 0, 27, 0, TAU); g.fillStyle = P.ink; g.fill();
     g.beginPath(); g.arc(0, 0, 25, 0, TAU); g.clip();
     const im = logoImage(t.logo);
     if (im) { g.drawImage(im, -25, -25, 50, 50); } else { g.fillStyle = '#111'; g.fill(); }
-    cracks(g, t, 'rgba(255,255,255,0.7)');
     g.restore();
-    if (t.visited) { visitedTick(g); }
   } else {
-    // map-style target: paper disc, ink ring, signal-orange centre
-    g.beginPath(); g.arc(0, 0, 26, 0, TAU); shape(g, P.cream);
-    g.strokeStyle = P.ink; g.lineWidth = 2;
-    g.beginPath(); g.arc(0, 0, 17, 0, TAU); g.stroke();
-    g.beginPath(); g.arc(0, 0, 9, 0, TAU); g.fillStyle = P.red; g.fill();
-    g.fillStyle = P.ink;
-    g.fillRect(-26, -0.75, 7, 1.5); g.fillRect(19, -0.75, 7, 1.5);
-    g.fillRect(-0.75, -26, 1.5, 7); g.fillRect(-0.75, 19, 1.5, 7);
-    cracks(g, t, 'rgba(38,42,29,0.7)');
-    if (t.visited) { visitedTick(g); }
+    g.beginPath(); g.arc(0, 0, 27, 0, TAU); g.fillStyle = 'rgba(239,233,214,0.9)'; g.fill();
+    g.fillStyle = P.red;                                                         // drive in and stop
+    g.beginPath(); g.moveTo(0, 14); g.lineTo(-13, -1); g.lineTo(-5, -1); g.lineTo(-5, -15); g.lineTo(5, -15); g.lineTo(5, -1); g.lineTo(13, -1); g.closePath(); g.fill();
+    g.fillRect(-13, 17, 26, 3.5);
   }
+  if (t.wait > 0) {
+    g.strokeStyle = P.red; g.lineWidth = 7;
+    g.beginPath(); g.arc(0, 0, R + 5, -Math.PI / 2, -Math.PI / 2 + (TAU * Math.min(t.wait, PAD_WAIT)) / PAD_WAIT); g.stroke();
+  }
+  if (t.visited) { g.save(); visitedTick(g); g.restore(); }
   g.restore();
+}
 
-  drawSign(g, t.x + sx, t.y - 50, t.label.toUpperCase(), locked ? P.inkSoft : t.accent);
+/** Its name, over whatever stands on it. */
+export function drawPadSign(g, t) { drawSign(g, t.x, t.y - 68, t.label.toUpperCase(), t.locked ? P.inkSoft : t.accent); }
+
+/** The count, under the tank: seconds left, and how to call it off. */
+export function drawCount(g, t) {
+  const left = Math.max(1, Math.ceil(PAD_WAIT - t.wait));
+  g.save();
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillStyle = P.ink; g.fillRect(t.x - 66, t.y + 56, 132, 44);
+  g.fillStyle = P.red; g.fillRect(t.x - 66, t.y + 97, (132 * Math.min(t.wait, PAD_WAIT)) / PAD_WAIT, 3);
+  g.fillStyle = P.cream; g.font = `600 17px ${FONT.label}`; g.fillText(`OPENING IN ${left}`, t.x, t.y + 71);
+  g.font = `500 11px ${FONT.body}`; g.fillStyle = '#b9c48f'; g.fillText('drive off to stay', t.x, t.y + 88);
+  g.restore();
 }
 
 export function drawSign(g, x, y, text, accent) {
@@ -119,7 +106,7 @@ export function drawSign(g, x, y, text, accent) {
   g.textAlign = 'center'; g.textBaseline = 'middle';
   const w = Math.max(80, g.measureText(text).width + 24);
   const h = 26;
-  // tag line down to the target
+  // tag line down to the pad
   g.fillStyle = P.ink;
   g.fillRect(-1, h / 2, 2, 10);
   g.fillRect(-w / 2, -h / 2, w, h);

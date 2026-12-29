@@ -56,9 +56,9 @@ export class Minimap {
       g.strokeRect(r.x * TILE, r.y * TILE, r.w * TILE, r.h * TILE);
     }
     g.strokeStyle = '#4a4438'; g.lineWidth = 1.6 / k; trace(w.rail.line); g.stroke();
-    // the front line, as far as the river
+    // the safe line
     g.strokeStyle = '#c8532d'; g.lineWidth = 1.5 / k; g.setLineDash([4 / k, 3 / k]);
-    g.beginPath(); g.moveTo(0, w.frontY); g.lineTo(w.riverX(w.frontY), w.frontY); g.stroke();
+    g.beginPath(); g.moveTo(0, w.safeY); g.lineTo(w.pxW, w.safeY); g.stroke();
     g.restore();
   }
 

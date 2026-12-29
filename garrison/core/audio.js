@@ -171,20 +171,21 @@ export class Audio {
     this.engine = { a, b, sub, beat, link, filt, gain, tracks, whine, jet };
   }
 
-  /** speed01: 0..1, throttle: 0..1. The slower the tank, the lower its engine. */
-  engineState(speed01, throttle, spec = {}) {
+  /** speed01, throttle, boost: 0..1. The slower the tank, the lower its engine; boost sends any of them up. */
+  engineState(speed01, throttle, spec = {}, boost = 0) {
     const e = this.engine;
     if (!e) { return; }
     const t = this.ctx.currentTime, set = (p, v, k = 0.15) => p.setTargetAtTime(v, t, k);
     const rev = 0.82 + clamp01(((spec.speed || 200) - 130) / 240) * 0.5;
-    const f = (27 + speed01 * 27 + throttle * 9) * rev;
+    const push = boost * (0.35 + 0.65 * throttle);                    // off the throttle it only blips
+    const f = (27 + speed01 * 27 + throttle * 9) * rev * (1 + push * 0.55);
     set(e.a.frequency, f); set(e.b.frequency, f * 1.012); set(e.sub.frequency, f);
-    set(e.beat.frequency, f / 3.2); set(e.link.frequency, 5 + speed01 * 17);
-    set(e.filt.frequency, 130 + speed01 * 230 + throttle * 110);
-    set(e.gain.gain, 0.055 + speed01 * 0.035 + throttle * 0.02, 0.2);
-    set(e.tracks.gain, speed01 * speed01 * 0.024);
-    set(e.whine.frequency, 900 + speed01 * 1300 + throttle * 300, 0.5);
-    set(e.jet.gain, spec.turbine ? 0.004 + speed01 * 0.007 : 0, 0.3);
+    set(e.beat.frequency, f / 3.2); set(e.link.frequency, 5 + speed01 * 17 + push * 7);
+    set(e.filt.frequency, 130 + speed01 * 230 + throttle * 110 + push * 330);
+    set(e.gain.gain, 0.055 + speed01 * 0.035 + throttle * 0.02 + push * 0.022, 0.2);
+    set(e.tracks.gain, speed01 * speed01 * (0.024 + push * 0.012));
+    set(e.whine.frequency, 900 + speed01 * 1300 + throttle * 300 + push * 900, 0.5 - push * 0.25);
+    set(e.jet.gain, spec.turbine ? 0.004 + speed01 * 0.007 + push * 0.004 : 0, 0.3);
     if (t > this.nextRumble) {
       if (this.nextRumble) { this._farGuns(t); }
       this.nextRumble = t + 5 + Math.random() * 11;
@@ -241,7 +242,7 @@ export class Audio {
     this._noise(t + 0.06, 1 + k * 1.2, 0.3 * near, { buf: this.brown, f0: 200, f1: 45, attack: 0.1, send: 0.5 });
   }
 
-  /** A tank going up (or a howitzer shell coming down): two blasts, a long roll, bits raining after. */
+  /** A tank going up: two blasts, a long roll, bits raining after. */
   boom(d = 0) {
     if (!this.ctx) { return; }
     const near = Math.max(0.22, 1 - d / 1200), t = this.ctx.currentTime + d / SOUND, out = this.blast;
@@ -286,24 +287,26 @@ export class Audio {
   /**
    * A shell skips off: a hard knock, then the whirr of it tumbling away, a low buzz chopped
    * at the rate it turns over, slowing as it goes. `over`: thrown high, so longer and slower.
+   * No two are quite alike: pitch, length, rate and tone each wander by a fifth or so.
    */
   ricochet(near = 1, over = false) {
     if (!this.ctx) { return; }
-    const c = this.ctx, t = c.currentTime, dur = over ? 1.55 : 0.95, f = 150 + Math.random() * 35;
-    this._tone(t, 0.14, 0.42 * near, { f0: 130, f1: 55, out: this.blast });
-    this._noise(t, 0.035, 0.38 * near, { type: 'highpass', f0: 2600, f1: 1500, attack: 0.001, send: 0.25 });
-    this._ring(t, 230, 0.32, 0.1 * near);
+    const c = this.ctx, t = c.currentTime, vary = (v, by) => v * (1 - by + Math.random() * by * 2);
+    const dur = vary(over ? 1.55 : 0.95, 0.18), f = vary(165, 0.24), rate = vary(1, 0.2), tint = vary(1, 0.2), fall = vary(0.52, 0.18);
+    this._tone(t, 0.14, 0.42 * near, { f0: vary(130, 0.12), f1: 55, out: this.blast });
+    this._noise(t, 0.035, 0.38 * near, { type: 'highpass', f0: 2600 * tint, f1: 1500, attack: 0.001, send: 0.25 });
+    this._ring(t, vary(230, 0.2), vary(0.32, 0.25), 0.1 * near);
     // it holds its strength and then goes, where a blast would die away at once
     const away = c.createGain(); away.gain.setValueAtTime(1, t); away.gain.setValueAtTime(1, t + dur * 0.35); away.gain.linearRampToValueAtTime(0, t + dur);
     const chop = c.createGain(); chop.gain.value = 0.5; chop.connect(away); away.connect(this.mix);
     const tail = c.createGain(); tail.gain.value = 0.55; away.connect(tail); tail.connect(this.echo);
     const beat = c.createOscillator(), depth = c.createGain();
-    beat.frequency.setValueAtTime(over ? 30 : 44, t); beat.frequency.exponentialRampToValueAtTime(over ? 11 : 21, t + dur);
+    beat.frequency.setValueAtTime((over ? 30 : 44) * rate, t); beat.frequency.exponentialRampToValueAtTime((over ? 11 : 21) * rate, t + dur);
     depth.gain.value = 0.5; beat.connect(depth); depth.connect(chop.gain); beat.start(t); beat.stop(t + dur + 0.05);
     const buzz = c.createBiquadFilter(); buzz.type = 'bandpass'; buzz.Q.value = 0.9;
-    buzz.frequency.setValueAtTime(760, t); buzz.frequency.exponentialRampToValueAtTime(260, t + dur); buzz.connect(chop);
-    for (const k of [1, 1.013]) { this._tone(t + 0.01, dur * 3, 0.34 * near, { type: 'sawtooth', f0: f * k, f1: f * k * 0.52, slide: 0.33, attack: 0.05, out: buzz }); }
-    this._noise(t + 0.01, dur * 3, 0.5 * near, { type: 'bandpass', f0: 1150, f1: 40, q: 1.3, attack: 0.05, out: chop });
+    buzz.frequency.setValueAtTime(760 * tint, t); buzz.frequency.exponentialRampToValueAtTime(260 * tint, t + dur); buzz.connect(chop);
+    for (const k of [1, 1.013]) { this._tone(t + 0.01, dur * 3, 0.34 * near, { type: 'sawtooth', f0: f * k, f1: f * k * fall, slide: 0.33, attack: 0.05, out: buzz }); }
+    this._noise(t + 0.01, dur * 3, 0.5 * near, { type: 'bandpass', f0: 1150 * tint, f1: 40, q: 1.3, attack: 0.05, out: chop });
   }
 
   /** It came through yours. Heard from the inside. */
@@ -349,6 +352,14 @@ export class Audio {
     horn(t, 73.42, 0.4, 0.11); horn(t + 0.2, 110, 0.4, 0.11);
     for (const [f, v] of [[73.42, 0.11], [110, 0.08], [146.83, 0.08], [185, 0.05], [220, 0.05]]) { horn(t + 0.42, f, 1.7, v); }
     for (const at of [0, 0.42]) { this._tone(t + at, 0.9, 0.5, { f0: 88, f1: 55, slide: 0.3, send: 0.4 }); }
+  }
+
+  /** The count on a pad: a dull click, each a little higher than the last. */
+  tick(n = 0) {
+    if (!this.ctx) { return; }
+    const t = this.ctx.currentTime, f = 150 + n * 34;
+    this._noise(t, 0.03, 0.2, { type: 'bandpass', f0: 1500, f1: 900, q: 2, attack: 0.001 });
+    this._tone(t, 0.16, 0.3, { type: 'triangle', f0: f, f1: f * 0.8, send: 0.2 });
   }
 
   /** Two dull knocks: no. */

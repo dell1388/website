@@ -1,4 +1,3 @@
-import { TILE } from '../world/world.js';
 import { P, FONT } from '../render/palette.js';
 import { load, save } from '../core/storage.js';
 
@@ -30,15 +29,15 @@ export default {
       const d = Math.hypot(t.x - tank.x, t.y - tank.y);
       if (d < bestD) { bestD = d; best = t; }
     }
-    if (!best) { return; }
+    if (!best || best.wait > 0) { return; }               // the count has the floor
     const alpha = Math.max(0, Math.min(1, (260 - bestD) / 90));
     g.globalAlpha = alpha * 0.95;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    const msg = best.locked ? best.locked : (best.blurb || 'SHOOT TO ENTER');
-    const sub = best.locked ? 'sealed for now' : best.external ? 'shoot it to visit' : 'shoot the target to enter';
+    const msg = best.locked ? best.locked : (best.blurb || best.label);
+    const sub = best.locked ? 'sealed for now' : best.external ? 'park here 3 s to visit' : 'park here 3 s to enter';
 
-    const y = best.y + 46;
+    const y = best.y + 54;
     g.font = `500 13px ${FONT.body}`;
     const w = Math.max(g.measureText(msg).width, g.measureText(sub).width) + 28;
     g.fillStyle = 'rgba(38,42,29,0.88)';

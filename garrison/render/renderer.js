@@ -3,7 +3,7 @@ import { P, FONT } from './palette.js';
 import { TAU, clamp } from '../core/rng.js';
 
 import { Ground } from './ground.js';
-import { drawTarget, roundRect } from './sprites.js';
+import { drawPad, drawPadSign, drawCount, roundRect } from './sprites.js';
 import { drawModel } from './models.js';
 
 export class Renderer {
@@ -120,39 +120,27 @@ export class Renderer {
       const still = { x: b.x, y: b.y, angle: b.angle, turret: b.angle };
       sortable.push({ y: b.y, draw: (gg) => drawModel(gg, b.model, still) });
     }
-    for (const t of world.targets) {
-      if (t.state === 'done') { continue; }
-      sortable.push({ y: t.y, draw: (gg) => drawTarget(gg, t, time) });
-    }
+    const pads = world.targets.filter((t) => near(t, 140));
+    for (const t of pads) { drawPad(g, t, time); }             // on the ground, under everybody
     // after a respawn your tank blinks while it cannot be hurt
     const blink = tank.shield > 0 && Math.floor(time * 10) % 2 === 0;
     if (!tank.dead && !blink) { sortable.push({ y: tank.y, draw: (gg) => drawModel(gg, tank.model, tank) }); }
     sortable.sort((a, b) => a.y - b.y);
     for (const s of sortable) { s.draw(g); }
+    for (const t of pads) { drawPadSign(g, t); if (t.wait > 0) { drawCount(g, t); } }
 
-    // howitzer: where the next shell will land
-    if (state.aimPoint && !tank.dead) {
-      const a = state.aimPoint, sp = tank.spec.arty.splash;
-      g.save();
-      g.strokeStyle = tank.reload > 0 ? 'rgba(38,42,29,0.35)' : P.red;
-      g.lineWidth = 2; g.setLineDash([6, 5]);
-      g.beginPath(); g.arc(a.x, a.y, sp, 0, TAU); g.stroke();
-      g.setLineDash([]);
-      g.beginPath(); g.moveTo(a.x - 8, a.y); g.lineTo(a.x + 8, a.y); g.moveTo(a.x, a.y - 8); g.lineTo(a.x, a.y + 8); g.stroke();
-      g.restore();
-    }
-
-    // shells: yours ink, theirs signal orange; howitzer shells fly high, shadow below
+    // shells: yours ink, theirs signal orange; one thrown up off a plate has its shadow below
     for (const b of bullets.list) {
-      if (b.arc || b.tumble) {
+      if (b.tumble) {
         g.save();
         g.globalAlpha = 0.25; g.fillStyle = P.ink;
         g.beginPath(); g.ellipse(b.x, b.y, 5, 3, 0, 0, TAU); g.fill();
         g.globalAlpha = 1;
-        const s = 1 + b.h / (b.tumble ? 110 : 160);
+        const s = 1 + b.h / 110;
         g.translate(b.x, b.y - b.h * 0.6); g.rotate(b.angle); g.scale(s, s);
         g.fillStyle = P.ink; roundRect(g, -7, -3.5, 14, 7, 3.5); g.fill();
-        if (b.tumble) { g.fillStyle = '#e0a84f'; roundRect(g, -5.5, -2.2, 11, 4.4, 2); g.fill(); g.fillStyle = P.ink; g.fillRect(1.5, -2.4, 1.2, 4.8); }
+        g.fillStyle = '#e0a84f'; roundRect(g, -5.5, -2.2, 11, 4.4, 2); g.fill(); g.fillStyle = P.ink; g.fillRect(1.5, -2.4, 1.2, 4.8);
+        blur(g, b.spin);
         g.restore();
         continue;
       }
@@ -164,6 +152,7 @@ export class Renderer {
       g.fillStyle = c;
       g.fillRect(-46, -1, 46, 2);
       g.globalAlpha = 1;
+      if (b.spin) { g.rotate(b.twirl || 0); blur(g, b.spin); }
       g.fillStyle = c; roundRect(g, -6, -3, 12, 6, 3); g.fill();
       g.restore();
     }
@@ -182,6 +171,17 @@ export class Renderer {
     g.fillStyle = grad;
     g.fillRect(view.x0 - 2, view.y0 - 2, w + 4, h + 4);
   }
+}
+
+/** The smear a shell leaves when it whirls: an arc trailing each end. */
+function blur(g, spin) {
+  const back = spin > 0 ? -1 : 1;
+  g.save(); g.strokeStyle = P.ink; g.lineWidth = 3;
+  for (const [from, to, a] of [[0, 0.8, 0.45], [0.8, 1.7, 0.2]]) {
+    g.globalAlpha = a;
+    for (const end of [0, Math.PI]) { g.beginPath(); g.arc(0, 0, 6.5, end + back * from, end + back * to, back < 0); g.stroke(); }
+  }
+  g.restore();
 }
 
 /** Small ink tag with the enemy's name in signal orange, plus damage pips once hurt. */

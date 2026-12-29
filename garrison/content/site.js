@@ -5,24 +5,30 @@
  *
  * Add a room object below and the world builder will:
  *   - clear the ground for it and stand broken walls round it
- *   - place a shootable target that navigates to `href`
+ *   - paint a pad in it that opens `href` once a tank has stood on it for three seconds
  *   - add it to the minimap + objective list
  * then add a ROADS entry that reaches it (the walls open where a road meets them).
  *
  * Coordinates are in tiles (TILE = 40px of world space, 5 m); fractions are fine.
  * Rooms must not overlap each other or the river.
  *
- * Layout: a ruined city on the west bank of a river. South of the railway is the
- * REAR (Motor Pool, Field Notes, Friends, the Workshop), where nobody shoots at you.
- * North of it is the FRONT: streets, squares and gutted blocks with the game rooms
- * among them. Two bridges cross the river to Россия, with its own rooms and tanks.
+ * Layout: a ruined city on the west bank of a river. In the south is the REAR (Motor
+ * Pool, Field Notes, Friends, the Workshop), where nobody shoots at you. North of the
+ * railway is the FRONT: streets, squares and gutted blocks with the game rooms among
+ * them. The OUTSKIRTS lie between the two, wide enough that neither can see into the other. Two bridges cross the river to Россия, with its own rooms and tanks.
  * The blocks between the streets fill themselves with ruins (world/city.js).
  */
 
-export const MAP = { width: 120, height: 66 };
+export const MAP = { width: 120, height: 81 };
 
-/** Tile row of the front line. South of it is the rear: enemies never fire there. */
+/**
+ * Tile rows. Enemy crews live north of the railway. Chasing you, they come as far south as
+ * CHASE_LINE; south of SAFE_LINE is the rear, and they don't fire at you there (unless you
+ * hit one of them a moment ago).
+ */
 export const FRONT_LINE = 41;
+export const CHASE_LINE = 49;
+export const SAFE_LINE = 56;
 
 /**
  * The river, as a line of tile points down its middle, `w` tiles wide. It is the Russian
@@ -43,8 +49,8 @@ export const ROOMS = [
   {
     id: 'hub',
     name: 'The Motor Pool',
-    blurb: 'Pick a road. Shoot the sign.',
-    x: 30, y: 46, w: 30, h: 14, look: 'depot',
+    blurb: 'Pick a road. Park on a pad to go in.',
+    x: 30, y: 61, w: 30, h: 14, look: 'depot',
     floor: 'stone',
     accent: '#c98f4b',
     hub: true,
@@ -126,21 +132,21 @@ export const ROOMS = [
     id: 'workshop',
     name: 'The Workshop',
     blurb: 'Where the next thing gets built. Empty for now.',
-    x: 97, y: 53, w: 14, h: 9, look: 'factory',
+    x: 97, y: 68, w: 14, h: 9, look: 'factory',
     floor: 'wood',
     accent: '#d3a03c',
-    href: null,               // no href => target is a "locked" sign, cannot be shot open
+    href: null,               // no href => the pad is boarded over and opens nothing
     locked: 'UNDER CONSTRUCTION',
   },
   {
     id: 'friends',
     name: 'Friends & Allies',
     blurb: 'Sites I keep coming back to.',
-    x: 72, y: 50, w: 17, h: 12, look: 'park',
+    x: 72, y: 65, w: 17, h: 12, look: 'park',
     floor: 'grass',
     accent: '#e8b44a',
     href: '/friends/',
-    // Several targets instead of one: each shows the friend's logo and
+    // Several pads instead of one: each shows the friend's logo and
     // opens their site. dx/dy are tile offsets from the room centre.
     targets: [
       { id: 'ryan', label: 'Ryan Moffitt', blurb: 'sintfoap.xyz', href: 'https://sintfoap.xyz',
@@ -155,7 +161,7 @@ export const ROOMS = [
     id: 'archive',
     name: 'Field Notes',
     blurb: 'Notes, credits and the old plain-text front page.',
-    x: 4, y: 47, w: 14, h: 11, look: 'library',
+    x: 4, y: 62, w: 14, h: 11, look: 'library',
     floor: 'stone',
     accent: '#8d7bb0',
     href: '/classic.html',
@@ -165,29 +171,31 @@ export const ROOMS = [
 /**
  * Streets, in tile coords: a line of points (bent smoothly through them), `w` tiles wide.
  * With `to`, painted arrows in that room's colour run along it towards the room.
- * `gate`: crosses the front line. `border`: crosses the river. `tram`: has tram rails.
+ * `gate`: runs from the rear through the outskirts to the front (it bends on the way, so nobody can shoot straight down it). `border`: crosses the river. `tram`: has tram rails.
  */
 export const ROADS = [
   // --- the front
-  { pts: [[45.5, 50], [45.5, 42.9], [44.6, 36.6], [45.8, 28.2], [44.2, 20], [44, 14.7]], w: 3.2, gate: true, tram: true },
+  { pts: [[45.5, 65], [45.5, 58.6], [42.6, 53.4], [47.8, 47.8], [45.5, 42.9], [44.6, 36.6], [45.8, 28.2], [44.2, 20], [44, 14.7]], w: 3.2, gate: true, tram: true },
   { pts: [[-1, 15], [9, 15.3], [18, 14.2], [30, 13], [36, 14.5], [44, 14.7], [54, 14.2], [62, 15.8], [70, 15.4], [75, 13]], w: 2.8 },
-  { pts: [[18, 14.2], [18.8, 20], [17.6, 28], [18.4, 36.4], [16.4, 42.9], [15.4, 47.5], [14, 52.5]], w: 2.6, gate: true },
+  { pts: [[18, 14.2], [18.8, 20], [17.6, 28], [18.4, 36.4], [16.4, 42.9], [19.6, 48], [13.8, 54], [16, 59.4], [14, 67.5]], w: 2.6, gate: true },
   { pts: [[17.6, 28], [26, 26.6], [35, 28.8], [45.8, 28.2], [56, 25.6], [64, 27], [72, 26], [80.4, 25.2], [89, 24.2], [93, 22.5]], w: 2.9, border: true, to: 'russia', from: 72 },
   { pts: [[18.4, 36.4], [27, 35.2], [36, 37], [44.6, 36.6], [56, 36], [66, 34.4], [74.6, 35]], w: 2.8 },
-  { pts: [[75, 13], [74.4, 20], [73, 26.4], [74.8, 34], [73.4, 41], [70.6, 46.5], [70, 53.8]], w: 2.6, gate: true },
+  { pts: [[75, 13], [74.4, 20], [73, 26.4], [74.8, 34], [73.4, 41], [70.4, 45.6], [75.8, 51], [69.4, 57], [71, 62], [70, 68.8]], w: 2.6, gate: true },
   { pts: [[26, 26.6], [28.6, 20], [30, 13]], w: 2.3 },
   { pts: [[56, 25.6], [59.4, 20.6], [62, 15.8]], w: 2.3 },
   { pts: [[35, 28.8], [32.6, 33], [36, 37]], w: 2.2 },
   { pts: [[56, 25.6], [59.4, 31], [57, 36]], w: 2.2 },
+  // across the outskirts
+  { pts: [[18.6, 49], [30, 50.6], [46.4, 49.4], [60, 51], [74.6, 49.6]], w: 2.3 },
   // front rooms
   { pts: [[14, 15], [12.4, 10.6]], w: 2.6, to: 'armory' },
   { pts: [[44, 14.7], [44, 10.6]], w: 2.8, to: 'nursery' },
   { pts: [[67.5, 15.6], [67.5, 11]], w: 2.6, to: 'spire' },
   { pts: [[17.6, 27.4], [12.4, 28]], w: 2.6, to: 'yard' },
   // --- the rear
-  { pts: [[31, 53], [23, 54], [14, 52.6]], w: 2.6, to: 'archive' },
-  { pts: [[58.6, 53], [66, 54.4], [75, 56]], w: 2.6, to: 'friends' },
-  { pts: [[86, 57], [92, 58.6], [100, 57.6]], w: 2.6, to: 'workshop' },
+  { pts: [[31, 68], [23, 69], [14, 67.6]], w: 2.6, to: 'archive' },
+  { pts: [[58.6, 68], [66, 69.4], [75, 71]], w: 2.6, to: 'friends' },
+  { pts: [[86, 72], [92, 73.6], [100, 72.6]], w: 2.6, to: 'workshop' },
   // --- over the river
   { pts: [[75, 13], [81, 10.6], [86, 8.6], [92, 7]], w: 2.6, border: true, to: 'depot', from: 82 },
   { pts: [[98, 15], [97, 8.6]], w: 2.6, to: 'depot' },
@@ -215,17 +223,33 @@ export const SIGNPOSTS = [
   { at: [20.2, 30.4], to: ['yard', 'armory'] },
   { at: [71.2, 28.6], to: ['russia', 'spire'] },
   { at: [72.6, 15.9], to: ['depot', 'spire'] },
-  { at: [62.6, 50.6], to: ['friends', 'workshop'] },
-  { at: [27.6, 50.9], to: ['archive'] },
+  { at: [49.6, 58.4], to: ['nursery', 'spire', 'yard'] },
+  { at: [62.6, 65.6], to: ['friends', 'workshop'] },
+  { at: [27.6, 65.9], to: ['archive'] },
 ];
+
+/**
+ * Where the tank destroyers lie in wait: [x, y, facing]. Each was picked by measuring: a clear
+ * view of 700 px or more, and a wall close behind or beside it. Moved a street or a room?
+ * Drive past them and look again.
+ */
+const SNIPER_POSTS = {
+  city: [[54.4, 15.1, 0], [73.4, 23.9, 2.79], [24.9, 14.2, -0.17], [57.6, 28.8, -0.35], [17.1, 40.1, -1.57], [67.7, 33.2, 2.97], [33.4, 36.9, 0], [42.4, 12.9, 1.4]],
+  north: [[86.3, 7.2, 2.27], [106, 23.3, Math.PI], [100.8, 15, 2.44], [86.1, 25.5, Math.PI], [88.8, 14.3, 1.57]],
+  south: [[92.4, 32.3, -2.44], [101.8, 37.6, -2.97], [106, 30.3, -2.79], [100, 28.5, -1.75], [91.8, 24.8, -2.62]],
+};
 
 /**
  * AI tanks (tile coords), models from content/tanks.js ENEMY_TANKS: Germans on
  * the front, Soviets in Россия. Neither side crosses the river.
- * They stay on the front and never fire south of FRONT_LINE.
+ * They live on the front and never drive south of CHASE_LINE or fire south of SAFE_LINE.
  *   patrol: drives `route` on a loop, firing on the move; chases a sighting up to 900 px from home.
  *   guard:  holds `at`, turret sweeping; `facing` is radians (0 = east, PI/2 = south).
  *           Leaves its post only within `leash` px (default 280).
+ *   sniper: tank destroyers. `posts` are its firing positions, [x, y, facing]: at the edge of
+ *           a street or square, with a long clear view and something behind it. It waits in one,
+ *           moves to another after a couple of shots, a hit or a quiet spell, and goes to
+ *           whichever covers you when it hears where you are.
  *   hunter: drives `route` like a patrol, but chases you anywhere on the front.
  * Crews radio sightings to each other; see entities/enemy.js for the AI.
  */
@@ -235,11 +259,11 @@ export const ENEMIES = [
   { id: 'centre', model: 'pz4', mode: 'patrol', route: [[45, 32], [35, 28.5], [33, 33], [44, 36], [57, 35.5], [59, 31], [56, 25.5]] },
   { id: 'square', model: 'tiger2', mode: 'guard', at: [45, 22], facing: Math.PI / 2 },
   { id: 'west-corner', model: 'tiger1', mode: 'guard', at: [18, 23], facing: Math.PI / 2 },
-  { id: 'east-ambush', model: 'jagdpanther', mode: 'guard', at: [73, 29.5], facing: Math.PI / 2, leash: 160 },
+  { id: 'east-ambush', model: 'jagdpanther', mode: 'sniper', posts: SNIPER_POSTS.city },
   // Россия
   { id: 'ru-patrol', model: 'is4', mode: 'patrol', route: [[90.5, 16], [105, 16], [105, 28], [90.5, 28]] },
-  { id: 'ru-gate', model: 'isu152', mode: 'guard', at: [104, 24], facing: Math.PI, leash: 160 },
-  { id: 'ru-rooms', model: 'obj268', mode: 'guard', at: [100, 35.6], facing: -Math.PI / 2, leash: 280 },
+  { id: 'ru-gate', model: 'isu152', mode: 'sniper', posts: SNIPER_POSTS.north },
+  { id: 'ru-rooms', model: 'obj268', mode: 'sniper', posts: SNIPER_POSTS.south },
   { id: 'hunter', model: 'leopard2', mode: 'hunter', route: [[44, 14.5], [30, 13], [26, 26], [35, 28.5], [45, 32], [57, 35.5], [73.5, 34], [73.5, 20], [62, 15.5]] },
 ];
 
@@ -249,20 +273,20 @@ export const ENEMIES = [
  * one you leave goes back to its own bay. `angle` is the way it faces (PI/2 = south).
  */
 export const MOTOR_POOL = [
-  { model: 'is7', x: 35, y: 48.2, angle: Math.PI / 2 },
-  { model: 'hstvl', x: 38.8, y: 48.2, angle: Math.PI / 2 },
-  { model: 'amx50', x: 42.6, y: 48.2, angle: Math.PI / 2 },
-  { model: 'strv103', x: 48.8, y: 48.2, angle: Math.PI / 2 },
-  { model: 'k9', x: 52.6, y: 48.2, angle: Math.PI / 2 },
-  { model: 'fv4005', x: 56.6, y: 48.2, angle: Math.PI / 2 },
+  { model: 'is7', x: 35, y: 63.2, angle: Math.PI / 2 },
+  { model: 'hstvl', x: 38.8, y: 63.2, angle: Math.PI / 2 },
+  { model: 'amx50', x: 42.6, y: 63.2, angle: Math.PI / 2 },
+  { model: 'strv103', x: 48.8, y: 63.2, angle: Math.PI / 2 },
+  { model: 'of40', x: 52.6, y: 63.2, angle: Math.PI / 2 },
+  { model: 'fv4005', x: 56.6, y: 63.2, angle: Math.PI / 2 },
 ];
 
 /** Where the tank starts (tile coords, inside the hub). */
-export const SPAWN = { x: 45.5, y: 52, angle: -Math.PI / 2 };
+export const SPAWN = { x: 45.5, y: 67, angle: -Math.PI / 2 };
 
 export const SITE = {
   title: 'GARRISON',
-  subtitle: 'drive · aim · breach',
+  subtitle: 'drive · aim · park',
   credit: {
     text: 'Background: CV90120 by Swadim, CC BY-SA 4.0',
     href: 'https://commons.wikimedia.org/wiki/File:CV90120.jpg',

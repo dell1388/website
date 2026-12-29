@@ -10,7 +10,7 @@
  * `drawUI` runs in screen coordinates on top of everything.
  *
  * Events currently emitted by the game:
- *   'start', 'fire', 'target:hit', 'target:destroyed', 'target:locked',
+ *   'start', 'fire', 'page:open', 'page:locked',
  *   'prop:destroyed', 'room:enter', 'wall:hit', 'pause', 'resume'
  *
  * Register new modules in js/modules/index.js - nothing else to wire up.

@@ -1,4 +1,4 @@
-import { MAP, ROOMS, SPAWN, ROADS, RIVER, RAILWAY, FRONT_LINE } from '../content/site.js';
+import { MAP, ROOMS, SPAWN, ROADS, RIVER, RAILWAY, FRONT_LINE, CHASE_LINE, SAFE_LINE } from '../content/site.js';
 import { makeRng } from '../core/rng.js';
 import { smoothLine, bbox, insideConvex, nearLine } from './geom.js';
 import { buildCity } from './city.js';
@@ -26,7 +26,7 @@ export function buildWorld() {
     W, H, pxW, pxH, rooms, solids,
     hub: rooms.find((r) => r.hub) || rooms[0],
     rng: makeRng(20240916),
-    frontY: FRONT_LINE * TILE,
+    frontY: FRONT_LINE * TILE, chaseY: CHASE_LINE * TILE, safeY: SAFE_LINE * TILE,
     roads: ROADS.map((r) => ({
       ...r, line: smoothLine(px(r.pts)), hw: ((r.w || 2.6) * TILE) / 2,
       room: r.to ? rooms.find((q) => q.id === r.to) : null,

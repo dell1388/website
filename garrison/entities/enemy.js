@@ -1,6 +1,6 @@
 import { TILE } from '../world/world.js';
 import { buildNav } from '../world/nav.js';
-import { ENEMIES, FRONT_LINE } from '../content/site.js';
+import { ENEMIES, CHASE_LINE } from '../content/site.js';
 import { ENEMY_TANKS } from '../content/tanks.js';
 import { Tank } from './tank.js';
 import { clamp, angleDelta, TAU } from '../core/rng.js';
@@ -11,6 +11,8 @@ const FORGET = 3;           // s it keeps tracking after losing sight
 const RESPAWN = 30;         // s before a destroyed enemy comes back
 const REPLAN = 0.7;         // s between path refreshes
 const PATCH = 4;            // s per armor point patched up once things are quiet
+const POST_SHOTS = 2;       // a tank destroyer's shots from one position before it moves
+const POST_MIN = 420;       // px: closer than this is no place to snipe from
 
 /**
  * AI tanks from content/site.js ENEMIES.
@@ -23,9 +25,10 @@ const PATCH = 4;            // s per armor point patched up once things are quie
  *   search  - look round there for a bit, then go back to its job;
  *   retreat - badly hurt: break line of sight behind cover, then come back
  *             round for another go (crews patch up when it's quiet).
- * Guards keep to a leash round their post; hunters have none. Nobody crosses
- * the front line, and none will fire into the rear unless you hit somebody from there. Nor do crews
- * cross the river: Germans keep west of it, Soviets east.
+ * Guards keep to a leash round their post; hunters have none. Tank destroyers don't hunt:
+ * they shoot from one of their positions and shift to the next (see _shift). Nobody drives
+ * south of the chase line or fires into the rear, unless you have just hit somebody. Nor do
+ * crews cross the river: Germans keep west of it, Soviets east.
  * A gun with no turret (spec.fixedTurret) is aimed by turning the hull.
  */
 export class Enemy extends Tank {
@@ -35,8 +38,9 @@ export class Enemy extends Tank {
     this.team = 'enemy';
     this.id = def.id;
     this.mode = def.mode;
-    this.route = (def.route || [def.at]).map(([tx, ty]) => ({ x: (tx + 0.5) * TILE, y: (ty + 0.5) * TILE }));
-    this.home = { ...this.route[0], angle: def.facing ?? 0 };
+    this.posts = (def.posts || []).map(([tx, ty, a]) => ({ x: (tx + 0.5) * TILE, y: (ty + 0.5) * TILE, angle: a }));
+    this.route = (def.route || [def.at || def.posts[0]]).map(([tx, ty]) => ({ x: (tx + 0.5) * TILE, y: (ty + 0.5) * TILE }));
+    this.home = this.posts[0] || { ...this.route[0], angle: def.facing ?? 0 };
     const id = ENEMY_TANKS[def.model] ? def.model : 'panther';
     this.applySpec(id, ENEMY_TANKS[id]);
     this.ai = { sight: SIGHT, range: 300, retreat: 0.34, spread: 0.06, strafe: false, ...(this.spec.ai || {}) };
@@ -47,6 +51,8 @@ export class Enemy extends Tank {
   }
 
   reset() {
+    if (this.posts.length) { this.home = this.posts[Math.floor(Math.random() * this.posts.length)]; }
+    this.postShots = 0; this.postT = 16 + Math.random() * 18; this.shiftT = 0;
     this.x = this.home.x; this.y = this.home.y;
     this.angle = this.home.angle; this.turret = this.home.angle;
     this.speed = 0;
@@ -78,7 +84,7 @@ export class Enemy extends Tank {
     if (this.dead || this.seen || this.state === 'retreat' || !this._mySide(lkp)) { return; }
     this.lkp = { ...lkp };
     this.alert = Math.max(this.alert, FORGET);
-    if (this.state !== 'engage') { this.setState('hunt'); }
+    if (this.state !== 'engage') { this.setState(this.mode === 'sniper' ? 'route' : 'hunt'); }
   }
 
   _radio(allies) {
@@ -95,7 +101,10 @@ export class Enemy extends Tank {
     if (this.dead) {
       this.respawnT -= dt;
       // only come back while you are not looking at the spot
-      if (this.respawnT <= 0 && Math.hypot(player.x - this.home.x, player.y - this.home.y) > 700) { this.reset(); }
+      if (this.respawnT <= 0) {
+        this.reset();
+        if (Math.hypot(player.x - this.x, player.y - this.y) < 700) { this.dead = true; }        // try again next frame, elsewhere if it can
+      }
       return null;
     }
     if (this.hitFlash > 0) { this.hitFlash -= dt; }
@@ -106,7 +115,7 @@ export class Enemy extends Tank {
     // --- what does it know?
     const dx = player.x - this.x, dy = player.y - this.y;
     const dist = Math.hypot(dx, dy) || 1;
-    const safe = player.dead || (player.y > world.frontY - 6 && !(player.exposedT > 0));   // shoot from the rear and it's fair game
+    const safe = player.dead || (player.y > world.safeY && !(player.exposedT > 0));   // shoot from the rear and it's fair game
     const sees = !safe && dist < this.ai.sight && clearLine(world, this.x, this.y, player.x, player.y);
     if (sees || (this.hurtPing && !safe)) {
       this.lkp = { x: player.x, y: player.y, vx: player.vx || 0, vy: player.vy || 0 };
@@ -128,7 +137,9 @@ export class Enemy extends Tank {
     // --- decide
     const low = this.hp <= this.maxHp * this.ai.retreat;
     const s = this.state;
-    if (safe) {
+    if (this.mode === 'sniper') {
+      this._snipe(dt, world, player, sees);
+    } else if (safe) {
       if (s !== 'route' && s !== 'return') { this.setState('return'); }
       else if (s === 'return' && this._atJob()) { this.setState('route'); }
     } else if (sees && low && s !== 'retreat') {
@@ -137,7 +148,7 @@ export class Enemy extends Tank {
       this.setState('engage');
     } else if (s === 'engage') {
       this.setState(this.lkp ? 'hunt' : 'return');
-    } else if (s === 'hunt' && (!this.lkp || this._leashed(this.lkp) || Math.hypot(this.lkp.x - this.x, this.lkp.y - this.y) < 70)) {
+    } else if (s === 'hunt' && (!this.lkp || this._leashed(this.lkp) || Math.hypot(this.lkp.x - this.x, Math.min(this.lkp.y, world.chaseY - 60) - this.y) < 70)) {
       this.setState('search');
     } else if (s === 'hunt' && this.stateT > 14) {
       this.setState('search');                        // can't get there: give up
@@ -156,10 +167,48 @@ export class Enemy extends Tank {
     return this._gun(dt, world, player, dist, sees, safe, allies);
   }
 
+  /**
+   * A tank destroyer's day: wait at a post, shoot whoever comes into view, and shift to
+   * another post after a couple of shots, a hit, or a quiet spell. When it knows where you
+   * are but can't see you, it goes to a post that can.
+   */
+  _snipe(dt, world, player, sees) {
+    const there = Math.hypot(this.home.x - this.x, this.home.y - this.y) < 30;
+    this.shiftT -= dt;
+    if (this.alert <= 0) { this.lkp = null; }
+    if (this.state === 'shift') { if (there) { this.setState('route'); } return; }
+    if (sees) {
+      this.setState('engage');
+      if (this.postShots >= POST_SHOTS || this.stung || Math.hypot(player.x - this.x, player.y - this.y) < POST_MIN * 0.6) { this._shift(world); }
+      return;
+    }
+    this.setState(there ? 'route' : 'return');
+    if (!there) { return; }
+    this.postT -= dt;
+    if (this.stung || this.postT <= 0 || (this.lkp && this.shiftT <= 0)) { this._shift(world); }
+  }
+
+  /** Pick the next post: one that covers where you were last seen, if it knows; not the one it is in. */
+  _shift(world) {
+    this.stung = false; this.shiftT = 7; this.postShots = 0; this.postT = 16 + Math.random() * 18;
+    let best = null, top = -Infinity;
+    for (const p of this.posts) {
+      if (p === this.home) { continue; }
+      let score = Math.random() * 300 - Math.hypot(p.x - this.x, p.y - this.y) * 0.25;
+      if (this.lkp) {
+        const d = Math.hypot(this.lkp.x - p.x, this.lkp.y - p.y);
+        if (d > POST_MIN && d < this.ai.sight * 0.95 && clearLine(world, p.x, p.y, this.lkp.x, this.lkp.y)) { score += 1200; }
+        if (d < POST_MIN) { score -= 900; }
+      }
+      if (score > top) { top = score; best = p; }
+    }
+    if (best) { this.home = best; this.setState('shift'); }
+  }
+
   /** Is a point on this crew's side of the border? */
   _mySide(p) { return this.world.isEast(p) === this.east; }
 
-  /** Whatever pushes it, a crew never rolls over the front line or the river. */
+  /** Whatever pushes it, a crew never rolls over the chase line or the river. */
   _step(dx, dy) {
     const x = this.x, y = this.y, was = this._allowed();
     const ok = super._step(dx, dy);
@@ -167,12 +216,12 @@ export class Enemy extends Tank {
     return ok;
   }
 
-  _allowed() { return this.y < this.world.frontY - 34 && this._mySide(this); }
+  _allowed() { return this.y < this.world.chaseY && this._mySide(this); }
 
   _leashed(p) { return !this._mySide(p) || Math.hypot(p.x - this.home.x, p.y - this.home.y) > this.leash; }
 
   _atJob() {
-    if (this.mode === 'guard' || this.route.length < 2) { return Math.hypot(this.home.x - this.x, this.home.y - this.y) < 30; }
+    if (this.route.length < 2) { return Math.hypot(this.home.x - this.x, this.home.y - this.y) < 30; }
     return true;   // a patrol just picks its route back up
   }
 
@@ -187,8 +236,8 @@ export class Enemy extends Tank {
   _drive(dt, world, player, dist) {
     switch (this.state) {
       case 'route': {
-        if (this.mode === 'guard' || this.route.length < 2) {
-          return Math.hypot(this.home.x - this.x, this.home.y - this.y) > 24 ? { ...this.home, mode: 'go', speed: 0.6 } : null;
+        if (this.route.length < 2) {
+          return Math.hypot(this.home.x - this.x, this.home.y - this.y) > 24 ? { ...this.home, mode: 'go', speed: 0.6 } : { mode: 'hold', face: this.home.angle };
         }
         if (Math.hypot(this.route[this.wp].x - this.x, this.route[this.wp].y - this.y) < 50) {
           this.wp = (this.wp + 1) % this.route.length; this.path = null;
@@ -196,7 +245,7 @@ export class Enemy extends Tank {
         return { ...this.route[this.wp], mode: 'go', speed: 0.85 };
       }
       case 'return': {
-        if (this.mode === 'guard' || this.route.length < 2) { return { ...this.home, mode: 'go', speed: 0.8 }; }
+        if (this.route.length < 2) { return { ...this.home, mode: 'go', speed: 0.8 }; }
         // rejoin the patrol at its nearest waypoint
         let best = 0, bd = Infinity;
         this.route.forEach((p, i) => { const d = Math.hypot(p.x - this.x, p.y - this.y); if (d < bd) { bd = d; best = i; } });
@@ -204,12 +253,16 @@ export class Enemy extends Tank {
         this.setState('route');
         return { ...this.route[best], mode: 'go', speed: 0.85 };
       }
+      case 'shift': return { ...this.home, mode: 'go', speed: 1 };
       case 'engage': {
+        if (this.mode === 'sniper') { return { mode: 'hold' }; }
         const r = this.ai.range;
         const face = Math.atan2(player.y - this.y, player.x - this.x);
         if (!this._mySide(this) || (this.mode === 'guard' && this._leashed(this))) { return { ...this.home, mode: 'go', speed: 0.7 }; }
         if (dist > r + 60 && this._mySide(player) && !(this.mode === 'guard' && this._leashed(player))) {
-          return { x: player.x, y: player.y, mode: 'go', speed: 0.8 };
+          const y = Math.min(player.y, world.chaseY - 60);          // you may be past the line it stops at
+          if (Math.hypot(player.x - this.x, y - this.y) > 50) { return { x: player.x, y, mode: 'go', speed: 0.8 }; }
+          return { mode: 'hold', face };
         }
         if (dist < r - 110) {
           // too close: back straight off, away from you
@@ -231,7 +284,7 @@ export class Enemy extends Tank {
         const p = this.lkp;
         // head a little past where you were going
         const bx = this.world.riverX(p.y), x = p.x + clamp(p.vx, -300, 300) * 0.6;
-        return { x: this.east ? Math.max(x, bx + 150) : Math.min(x, bx - 150), y: p.y + clamp(p.vy, -300, 300) * 0.6, mode: 'go', speed: 0.95 };
+        return { x: this.east ? Math.max(x, bx + 150) : Math.min(x, bx - 150), y: Math.min(p.y + clamp(p.vy, -300, 300) * 0.6, world.chaseY - 60), mode: 'go', speed: 0.95 };
       }
       case 'retreat': {
         if (!this.cover || Math.hypot(this.cover.x - this.x, this.cover.y - this.y) < 26) { return null; }
@@ -320,9 +373,9 @@ export class Enemy extends Tank {
       aim = Math.atan2(this.lkp.y - this.y, this.lkp.x - this.x) + Math.sin(this.sweep) * 1.3;
     } else if (this.lkp && this.alert > 0 && !safe) {
       aim = Math.atan2(this.lkp.y - this.y, this.lkp.x - this.x);
-    } else if (this.mode === 'guard' && this.state === 'route') {
+    } else if (this.route.length < 2 && this.state === 'route') {
       this.sweep += dt * 0.5;
-      aim = this.home.angle + Math.sin(this.sweep) * 0.9;
+      aim = this.home.angle + Math.sin(this.sweep) * (this.mode === 'sniper' ? 0.16 : 0.9);
     } else {
       aim = this.angle;
     }
@@ -352,6 +405,7 @@ export class Enemy extends Tank {
       if (segDist(a.x, a.y, mx, my, player.x, player.y) < a.r + 10) { return null; }
     }
     this.reload = this.reloadTime + Math.random() * 0.6;
+    this.postShots++;
     this.recoil = 1;
     const a = this.turret + (Math.random() - 0.5) * this.ai.spread;
     return { x: mx, y: my, angle: a, speed: this.shellSpeed, damage: this.damage, pen: this.pen };
@@ -362,13 +416,14 @@ export class Enemy extends Tank {
     if (n > 0) { this.hitFlash = 0.1; }
     this.alert = FORGET * 2;      // shooting it gives your position away
     this.hurtPing = true;
+    this.stung = this.mode === 'sniper';
     this.calmT = 0;
     if (this.hp < 0.01) {               // part damage never adds up quite evenly
       this.dead = true;
       this.respawnT = RESPAWN;
       return true;
     }
-    if (this.state !== 'engage' && this.state !== 'retreat') { this.setState('hunt'); }
+    if (this.mode !== 'sniper' && this.state !== 'engage' && this.state !== 'retreat') { this.setState('hunt'); }
     return false;
   }
 }
@@ -397,6 +452,6 @@ export function clearLine(world, x0, y0, x1, y1, half = 0) {
 }
 
 export function buildEnemies(world) {
-  world.nav = buildNav(world, FRONT_LINE - 2);
+  world.nav = buildNav(world, CHASE_LINE - 1);
   return (ENEMIES || []).map((def) => new Enemy(world, def));
 }

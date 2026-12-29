@@ -2,8 +2,8 @@
 
 The front page is a small top-down tank game. It drops you straight into the
 motor pool - no splash screen. You drive with **WASD**, aim the turret with the
-mouse (or the arrow keys), and shoot the target in a room to open that room's
-page: three light shells, two from a big gun, one from anything bigger.
+mouse (or the arrow keys), and open a page by standing on the pad in its room
+for three seconds. Driving off calls it off.
 
 ```
 index.html          the game shell + HUD markup
@@ -15,10 +15,11 @@ garrison/
   core/             rng, input, camera, particles, procedural audio
   world/            the city: world.js (streets, river, lookups), city.js (ruins and
                     everything standing), geom.js (outlines), nav.js (paths for the AI)
-  entities/         tank, shells, targets
-  render/           palette, ground.js (the city, painted once in chunks), models.js
-                    (tanks), sprites.js (targets), renderer.js (everything that moves)
-  ui/               HUD, minimap, pause/breach overlays
+  entities/         tank, enemy crews, shells and armor, target.js (the pads)
+  render/           palette, ground.js (the city, painted once in chunks), models.js and
+                    models-enemy.js (tanks, built from the parts in brush.js), sprites.js
+                    (pads and signs), renderer.js (everything that moves)
+  ui/               HUD, minimap, pause and way-out overlays
   modules/          the plug-in system + the modules that ship with it
 ```
 
@@ -61,13 +62,15 @@ then connect it with a street in `ROADS` (a tile polyline, bent smoothly, `w` ti
 ```
 
 That gets you the room with broken walls round it, open where the street meets
-it, a shootable target, chevrons along the street, a minimap pin and a HUD
+it, a pad that opens the page, chevrons along the street, a minimap pin and a HUD
 objective row. The ruins make way by themselves.
 
 The map is a ruined city on the west bank of a river (`RIVER`), which is also the
 border of Россия: two streets marked `border` get a bridge. The railway
-(`RAILWAY`) runs along the front line and stops nothing; streets marked `gate` cross it on
-boards. South of `FRONT_LINE` is the safe rear, until you hit someone from there. `SQUARES` stay open ground,
+(`RAILWAY`) runs along the front and stops nothing; streets marked `gate` cross it on
+boards. Three rows divide the map: enemies live north of `FRONT_LINE`, chase you as far south
+as `CHASE_LINE`, and don't fire at you south of `SAFE_LINE`, unless you hit one of them in the
+last eight seconds. `SQUARES` stay open ground,
 `LANDMARKS` and `SIGNPOSTS` are what they say. Everything between the streets is
 filled by `world/city.js` from a fixed seed (`SEED`): gutted shells, houses you
 can drive through, rubble, wrecks. Same seed, same city.
@@ -78,10 +81,10 @@ everything: `world.isWallPx` (would a shell stop here?) and `world.isBlockedPx`
 (can a hull not be here?). After moving a room or a street, drive to it once.
 
 Tanks: `content/tanks.js` holds the stats for your six (IS-7, HSTV-L,
-AMX 50 Surbaissé, Strv 103, K9 Vidar, FV4005) and the seven German enemies (Panzer IV,
+AMX 50 Surbaissé, Strv 103, OF-40, FV4005) and the seven German enemies (Panzer IV,
 Leopard 1, Panther, Tiger I, Jagdpanther, Tiger II, Leopard 2A4) and three
 Soviet ones (IS-4, ISU-152 BL-10, Object 268);
-`render/models.js` draws each one top-down, outlines traced from plan-view
+`render/models.js` and `models-enemy.js` draw each one top-down, traced from plan-view
 scale drawings and written in metres (8 px = 1 m). Your tanks
 park in `MOTOR_POOL` bays in the hub; shoot one to take it. Every tank is one
 role taken to an extreme, and `look` lets the Strv 103's camera lean toward the
@@ -90,29 +93,31 @@ mouse. Reloads are balanced against the FV4005's ten seconds.
 through, War Thunder's figures (sources in that file). `entities/armor.js` has the rules, the same for both sides: a shell whose
 path crosses hull and turret hits either at random; angle, turned or sloped, makes
 plate count for more, and past 70° the shell skips off (up and over, off a nose that leans back); penetration varies by 25%
-either way; through is full damage, stopped is none. Howitzer shells burst on the
-roof, or do half at most from beside. The turret's box is `T` in `render/models.js`.
+either way; through is full damage, stopped is none. The turret's box is `T` in its drawing.
 Each hull's collision box is its real footprint (`hullBox()` in `render/models.js`).
 
 Enemy tanks live in `ENEMIES` in `content/site.js` (each names a `model`):
 `patrol` ones drive a `route` of tile points, `guard` ones hold an `at` point
 on a short `leash`, and `hunter`s patrol but chase you anywhere on the front.
+`sniper` ones, the tank destroyers, have a list of firing `posts` (`SNIPER_POSTS`: x, y and
+the way they face) and move from one to the next: after two shots, a hit or a quiet spell,
+or to one that can see you once they hear where you are.
 The AI (`entities/enemy.js`, paths from `world/nav.js`) radios sightings to
 nearby crews, fights at each tank's preferred range (`ai` in `ENEMY_TANKS`),
 leads its shots, won't fire through a friend, hunts your last known position,
-and pulls back behind cover when badly hurt. Nobody crosses or fires past the
-front line, or crosses the river (tanks with nation `USSR` keep east of it, the
+and pulls back behind cover when badly hurt. Nobody drives past the chase
+line or fires past the safe line, or crosses the river (tanks with nation `USSR` keep east of it, the
 rest west), and destroyed tanks come back about half a minute later. Your armor
 regenerates; running out tows you back to the hub.
 
-Rooms with no `href` need a `locked` label — their target is chained shut and
-shooting it just rattles the chains. That's how "The Workshop" is parked
+Rooms with no `href` need a `locked` label — their pad is boarded over and
+only says why. That's how "The Workshop" is parked
 until there's something behind it.
 
-A room can hold several targets instead of one: give it a `targets` list
+A room can hold several pads instead of one: give it a `targets` list
 (`id`, `label`, `blurb`, `href`, optional `logo` image, `accent`, and
 `dx`/`dy` tile offsets from the room centre). "Friends & Allies" uses this -
-each friend's logo replaces the bullseye and opens their site.
+each friend's logo replaces the arrow and opens their site.
 
 ## Adding a feature (modules)
 
@@ -130,11 +135,10 @@ export default {
 };
 ```
 
-Events: `start`, `fire`, `target:hit`, `target:destroyed`, `target:locked`,
-`prop:destroyed`, `room:enter`, `wall:hit`, `pause`, `resume`.
+Events: `start`, `fire`, `enemy:hit`, `page:open`, `page:locked`, `room:enter`, `wall:hit`, `pause`, `resume`.
 
 Three ship already: `ambience` (smoke, fires and blown ash), `hints` (the floating
-label near a target) and `stats` (accuracy and distance in the HUD).
+label near a pad) and `stats` (accuracy and distance in the HUD).
 
 ## Controls
 
