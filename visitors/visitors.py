@@ -108,8 +108,9 @@ def nick_of(ip, dev=None):
 
 def nick_html(ip, dev=None):
     nick = nick_of(ip, dev)
+    muted = (BOOK.get(ip_key(ip)) or {}).get('muted') or (DEVICES.get(dev) or {}).get('muted')
     return ((f'<b>{html.escape(nick)}</b> ' if nick else '')
-            + ('<span class="tag">muted</span> ' if (BOOK.get(ip_key(ip)) or {}).get('muted') else ''))
+            + ('<span class="tag">muted</span> ' if muted else ''))
 
 
 def read_people(con, path):
@@ -672,12 +673,14 @@ def describe(act, i):
         whose = g('target') if re.search('[.:]', g('target')) else 'device #' + g('target')[:4]
         return f"nicknamed {whose} {i['nick']}" if i.get('nick') else f"removed the nickname of {whose}"
     if act in ('mute', 'unmute'):
-        return f"{act}d {g('target')}"
+        return f"{act}d " + (g('target') if re.search('[.:]', g('target')) else 'device #' + g('target')[:4])
+    if act in ('board', 'board_undo'):
+        return ('undid: ' if act == 'board_undo' else 'leaderboard: ') + g('did')
     if act == 'login':
         return f"logged in as {g('username')}"
     return {'logout': 'logged out', 'load_app': 'loaded the app', 'load_names': 'loaded the names', 'load_pairs': 'got matchups to vote on',
             'load_private': 'loaded the private rankings', 'sync': 'pressed Save now', 'load_admin': 'loaded the admin page',
-            'admin_change': 'changed a nickname or a mute', 'event': 'page report',
+            'admin_change': 'tried to change something on the admin page', 'event': 'page report',
             'flood': 'sent too many requests, ' + str(i.get('note', ''))}.get(act, 'something else')
 
 

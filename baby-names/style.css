@@ -232,16 +232,21 @@ ol.names, ul.names { list-style: none; display: grid; gap: 4px; }
 .names.people .who > span .tag { margin-left: 6px; }
 .names.people .ipline { margin-top: 4px; }
 .names.log li { grid-template-columns: 10.5em 1fr; align-items: baseline; }
+.board .one { display: grid; gap: 10px; margin: 12px 0; max-width: 560px; }
+.board .score input { width: 8em; }
+.names li.is-undone .what { text-decoration: line-through; color: var(--ink-soft); }
+.names.people .side { max-width: 190px; }
 .names li.is-muted { background: rgba(168, 64, 47, 0.12); }
 .tag.mutedtag { background: var(--bad); color: #fff; }
 @media (max-width: 640px) {
   .names.people li, .names.log li { grid-template-columns: 1fr; gap: 4px; }
+  .names.people .side { max-width: none; }
 }
 
 /* ---- forms ---- */
 form.stack { display: grid; gap: 12px; max-width: 420px; }
 label.f { display: grid; gap: 4px; font-size: 18px; color: var(--ink-soft); }
-input[type=text], input[type=password], select {
+input[type=text], input[type=password], input[type=number], select {
   width: 100%;
   min-height: 38px;
   padding: 4px 10px;

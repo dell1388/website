@@ -993,9 +993,11 @@ function inWords(e, nameOf) {
     login: () => `${e.status >= 400 ? 'failed to log in' : 'logged in'} as ${v('username')}`,
     logout: () => 'logged out',
     nickname: () => (i.nick ? `nicknamed a device (#${v('target').slice(0, 4)}) ${i.nick}` : `removed the nickname of ${nameOf(v('target'))}`),
-    mute: () => `muted ${v('target')}`,
-    unmute: () => `unmuted ${v('target')}`,
-    admin_change: () => 'tried to change a nickname or a mute',
+    mute: () => `muted ${nameOf(v('target'))}`,
+    unmute: () => `unmuted ${nameOf(v('target'))}`,
+    board: () => `leaderboard: ${v('did')}`,
+    board_undo: () => `undid: ${v('did')}`,
+    admin_change: () => 'tried to change something here',
     open: () => `opened ${page}`,
     switch_list: () => `switched to ${lst || '?'} on ${page}`,
     flood: () => 'sent too many requests',
@@ -1065,12 +1067,81 @@ async function viewAdmin() {
           state.ips[ip] = x;
           say(x.muted ? `${ip} is muted. New votes from any device on it won't count.` : `${ip} is unmuted. New votes count again.`);
         });
-      } }, rec.muted ? 'Unmute' : 'Mute'));
+      } }, rec.muted ? 'Unmute' : 'Mute'),
+      takeBack(ip, 'Take back votes'));
   };
+
+  // ---- leaderboard controls. The server words each question and keeps what is needed to undo it.
+  let list = 'both';
+  let chosen = '';           // the name the controls below are about
+  const board = h('div', { class: 'board' });
+  let busy = false;
+
+  const refresh = async () => { state = await api('/admin/state'); drawBoard(); drawPeople(); loadLog(); };
+  const act = async (fn) => {
+    if (busy) { return; }
+    busy = true;
+    try { await fn(); } catch (e) { say(e.message, true); } finally { busy = false; }
+  };
+  /** Ask the server what would happen, show that, and only then do it. */
+  const adjust = (body) => act(async () => {
+    const what = { list, ...body };
+    if (!confirm((await api('/admin/board', { ...what, dry: true })).ask)) { return; }
+    const { did } = await api('/admin/board', what);
+    await refresh();
+    say(`${cap(did)}. Undo is under Changes.`);
+    pub = null; priv = null;
+  });
+  const undo = (c) => act(async () => {
+    if (!confirm(`Undo this? It ${c.did}. Votes cast since then stay.`)) { return; }
+    await api('/admin/undo', { id: c.id });
+    await refresh();
+    say(`Undone: ${c.did}.`);
+    pub = null; priv = null;
+  });
+  function takeBack(key, text) {
+    return h('button', { type: 'button', class: 'btn ghost small', onclick: () => adjust({ do: 'remove_votes', who: key, list: 'both' }) }, text);
+  }
+
+  function drawBoard() {
+    const lists = list === 'both' ? GENDERS : [list];
+    const names = state.names.filter((n) => lists.some((g) => n.scores[g]));
+    if (!names.some((n) => n.name === chosen)) { chosen = ''; }
+    const n = names.find((x) => x.name === chosen);
+    const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Which leaderboard' },
+      [['both', 'Both'], ['girl', 'Girls'], ['boy', 'Boys']].map(([v, l]) => h('button', { type: 'button', class: v === list ? 'on' : null,
+        'aria-pressed': String(v === list), onclick: () => { list = v; drawBoard(); } }, l)));
+    const pick = h('select', { 'aria-label': 'Name to change', onchange: () => { chosen = pick.value; drawBoard(); } },
+      h('option', { value: '' }, 'Pick a name…'), names.map((x) => h('option', { value: x.name, selected: x.name === chosen },
+        x.name + (state.hidden.includes(x.name) ? ' (hidden)' : ''))));
+    const share = h('input', { type: 'checkbox', checked: true });
+    const score = h('input', { type: 'number', min: '0', max: '5000', step: 'any', required: true, placeholder: 'Score', 'aria-label': 'New score' });
+    const hidden = n && state.hidden.includes(n.name);
+    const small = (text, onclick, more) => h('button', { type: 'button', class: `btn small ${more || ''}`.trim(), onclick }, text);
+    board.replaceChildren(
+      h('div', { class: 'row spread' }, seg,
+        small(`Clear ${list === 'both' ? 'both leaderboards' : `the ${LIST_WORD[list]} leaderboard`}`, () => adjust({ do: 'clear' }), 'danger')),
+      h('div', { class: 'one' }, pick, n ? [
+        h('p', { class: 'note' }, GENDERS.filter((g) => n.scores[g]).map((g) => `${cap(LIST_WORD[g])}: ${Math.round(n.scores[g].r)}, won ${n.scores[g].w}, lost ${n.scores[g].l}`).join(' · '),
+          hidden ? ' · hidden from the public' : ''),
+        h('div', { class: 'row' }, small('Reset to 1500', () => adjust({ do: 'reset', name: n.name, share: share.checked })),
+          h('label', { class: 'note' }, share, ' share its points evenly among the other names')),
+        h('form', { class: 'row score', onsubmit: (e) => { e.preventDefault(); adjust({ do: 'set', name: n.name, score: Number(score.value) }); } },
+          score, h('button', { type: 'submit', class: 'btn small' }, 'Set score')),
+        h('div', { class: 'row' }, small(hidden ? 'Show to the public again' : 'Hide from voting and leaderboard', () => adjust({ do: hidden ? 'show' : 'hide', name: n.name }))),
+      ] : null),
+      state.hidden.length ? h('p', { class: 'note' }, `Hidden: ${state.hidden.join(', ')}`) : '',
+      h('h3', {}, 'Changes'),
+      state.changes.length ? h('ul', { class: 'names log' }, state.changes.map((c) => h('li', { class: c.undone ? 'is-undone' : null },
+        h('span', { class: 'note' }, when(c.t)),
+        h('span', { class: 'nm' }, h('span', { class: 'what' }, cap(c.did)), c.undone ? h('span', { class: 'note' }, ' · undone') : null, ' ',
+          c.can_undo ? h('button', { type: 'button', class: 'btn small', onclick: () => undo(c) }, 'Undo') : null))))
+        : h('p', { class: 'note' }, 'None yet.'));
+  }
 
   const row = (p) => {
     const nick = h('input', { type: 'text', maxlength: '40', value: p.nick || null, placeholder: 'Nickname', autocomplete: 'off', 'aria-label': `Nickname for ${nameOf(p.key)}` });
-    return h('li', { class: p.ips.length && p.ips.every((ip) => ipRec(ip).muted) ? 'is-muted' : null },
+    return h('li', { class: p.muted || (p.ips.length && p.ips.every((ip) => ipRec(ip).muted)) ? 'is-muted' : null },
       p.device ? h('form', { class: 'nick', onsubmit: (e) => {
         e.preventDefault();
         change('/admin/device', { device: p.key, nick: nick.value }, (x) => {
@@ -1081,19 +1152,28 @@ async function viewAdmin() {
         : h('span', { class: 'note' }, 'No device known'),
       h('div', { class: 'who' },
         h('span', {}, [device(p.ua) || (p.device ? 'Device' : 'Unknown browser'), p.device ? `#${p.key.slice(0, 4)}` : ''].filter(Boolean).join(' '),
-          p.key === state.your_device ? h('span', { class: 'tag new' }, 'YOU') : null),
+          p.key === state.your_device ? h('span', { class: 'tag new' }, 'YOU') : null,
+          p.muted ? h('span', { class: 'tag mutedtag' }, 'MUTED') : null),
         h('span', { class: 'note' }, [p.place, p.users.length ? `logged in as ${p.users.map(cap).join(', ')}` : ''].filter(Boolean).join(' · ')),
         h('span', { class: 'note' }, p.last
           ? [count(p.votes, 'vote'), p.muted_votes ? `${p.muted_votes} not counted` : '', p.names ? `${count(p.names, 'name')} added` : '', `last seen ${when(p.last)}`].filter(Boolean).join(' · ')
           : 'nothing in the log'),
         p.ips.map(ipLine)),
-      h('div', { class: 'row' }, seeLog(p.key)));
+      h('div', { class: 'row side' }, seeLog(p.key), p.device ? [
+        h('button', { type: 'button', class: `btn small${p.muted ? ' on' : ''}`, onclick: () => {
+          if (!p.muted && p.key === state.your_device && !confirm('That is the device you are on now. Mute it anyway?')) { return; }
+          change('/admin/device', { device: p.key, muted: !p.muted }, (x) => {
+            p.muted = x.muted;
+            say(x.muted ? `${nameOf(p.key)} is muted, on any network. New votes from that browser won't count.` : `${nameOf(p.key)} is unmuted. New votes count again.`);
+          });
+        } }, p.muted ? 'Unmute device' : 'Mute device'),
+        takeBack(p.key, 'Take back its votes')] : null));
   };
 
   function drawPeople() {
     const words = find.value.toLowerCase().split(/\s+/).filter(Boolean);
     const hits = state.people.filter((p) => {
-      const text = [p.key, p.nick, p.place, device(p.ua), ...p.users, ...p.ips.flatMap((ip) => [ip, ipRec(ip).nick, ipRec(ip).muted ? 'muted' : ''])].join(' ').toLowerCase();
+      const text = [p.key, p.nick, p.place, device(p.ua), ...p.users, p.muted ? 'muted' : '', ...p.ips.flatMap((ip) => [ip, ipRec(ip).nick, ipRec(ip).muted ? 'muted' : ''])].join(' ').toLowerCase();
       return words.every((w) => text.includes(w));
     });
     const shownPeople = all ? hits : hits.slice(0, SHOW_PEOPLE);
@@ -1132,12 +1212,14 @@ async function viewAdmin() {
   setView(panel(null,
     h('div', { class: 'row spread' }, h('h2', { style: 'margin:0' }, 'Admin'),
       h('button', { type: 'button', class: 'btn small', onclick: async () => {
-        try { state = await api('/admin/state'); drawPeople(); loadLog(); } catch (e) { say(e.message, true); }
+        try { await refresh(); } catch (e) { say(e.message, true); }
       } }, 'Refresh')),
-    h('p', { class: 'note' }, 'Nicknames go by device, mutes by IP. A device is one browser: another browser, a private window or cleared cookies shows up as a new one. A mute covers every device on that IP; its votes are logged but change no score or count, and the voter isn\'t told. Votes from before a mute stay.'),
-    msg, h('h3', {}, 'People, last seen first'), find, people, more, logHead, logList, logMore,
+    h('p', { class: 'note' }, 'A device is one browser: another browser, a private window or cleared cookies shows up as a new one. Muting an IP covers every device on it; muting a device follows that browser to any network. Muted votes are logged but change no score or count, and the voter isn\'t told. Votes from before a mute stay until you take them back.'),
+    msg, h('h3', {}, 'Leaderboard'), h('p', { class: 'note', style: 'margin-bottom:8px' }, 'Only the public scores change here, never your own rankings. Every change asks first and can be undone, newest first.'), board,
+    h('h3', {}, 'People, last seen first'), find, people, more, logHead, logList, logMore,
     h('p', { class: 'note', style: 'margin-top:10px' }, state.since ? `Log starts ${when(state.since)}. ` : '',
       h('a', { href: '/visitors/nursery.html' }, 'Full log and download'), ' (separate password)')));
+  drawBoard();
   drawPeople();
   await loadLog();
 }

@@ -132,7 +132,11 @@ Nicknames set by IP before that stay on their IP until removed. The visits and
 requests pages know no devices and show who was seen on an IP. All of it is in `/var/lib/baby-names/admin/ips.json` (service
 and root only, in neither git repo); the /visitors/ pages show it within 2
 minutes. The visitors job writes `/var/lib/visitors/places.json` so that the tab
-can say where an IP is. Names added before the log started were filled in once
+can say where an IP is. Devices can be muted too. The tab's **leaderboard controls** (clear, reset a name
+and share its points, set a score, hide a name, take back a visitor's logged
+votes) change only `public.json` and the `hidden` mark in `names.json`; what each
+change did is in `admin/board.json`, so the last 50 can be undone, newest first.
+Names added before the log started were filled in once
 from the data repo's history, marked `"from": "history"`, with no IP.
 
 Change how long they are kept with `keep_request_days` and `keep_nursery_days`

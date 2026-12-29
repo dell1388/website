@@ -19,7 +19,9 @@ job reads it and shows it on the private /visitors/ pages.
 
 The Admin tab (ben's login only) shows the same log live, and keeps nicknames
 for devices and mutes for IPs in /var/lib/baby-names/admin/ips.json (config: "admin_dir"),
-readable by this service and root only and outside both git checkouts.
+readable by this service and root only and outside both git checkouts. Its
+leaderboard controls (class Board) keep what they changed in board.json there,
+so that every change can be undone.
 
 Public voting: the server draws every matchup (class Booth) and hands it out
 under a one-time id. A vote is that id plus "a" or "b", so a page, edited or not,
@@ -82,8 +84,8 @@ def ip_key(ip):
 
 
 class IpBook:
-    """Mutes by ip_key, nicknames by device: {"ips": {"1.2.3.4": {"muted": time}},
-    "devices": {"0a1b2c3d4e5f": {"nick": ..}}}. Nicknames went by IP at first; an
+    """Mutes by ip_key or device, nicknames by device: {"ips": {"1.2.3.4": {"muted": time}},
+    "devices": {"0a1b2c3d4e5f": {"nick": .., "muted": time}}}. Nicknames went by IP at first; an
     old one stays on its IP until it is removed."""
     MAX = 5000
 
@@ -118,8 +120,9 @@ class IpBook:
     def part(self, name):
         return self.data.get(name) or {}
 
-    def muted(self, ip):
-        return bool((self.part('ips').get(ip_key(ip)) or {}).get('muted'))
+    def muted(self, ip, dev=None):
+        return bool((self.part('ips').get(ip_key(ip)) or {}).get('muted')
+                    or (self.part('devices').get(dev) or {}).get('muted'))
 
     def change(self, part, key, **fields):
         """Set (or, when empty, drop) fields of one record; returns it."""
@@ -146,7 +149,7 @@ KINDS = {
     'names': ('suggest_name', 'add_name', 'edit_name', 'delete_name'),
     'ranker': ('place', 'take_out', 'rank_pick', 'rank_skip', 'rank_undo', 'rank_restart'),
     'logins': ('login', 'logout'),
-    'admin': ('nickname', 'mute', 'unmute', 'admin_change'),
+    'admin': ('nickname', 'mute', 'unmute', 'admin_change', 'board', 'board_undo'),
     'pages': ('open', 'switch_list', 'flood'),
 }
 KIND_OF = {act: kind for kind, acts in KINDS.items() for act in acts}
@@ -363,6 +366,11 @@ def covers(gender, list_gender):
     return gender == list_gender or gender == 'unisex'
 
 
+def votable(n, list_gender):
+    """Whether the public can be asked about this name in this list."""
+    return bool(n) and covers(n['gender'], list_gender) and not n.get('hidden')
+
+
 def low_spot(n, block=1):
     """Where to insert `block` names into a list of `n` so that they sit in
     the middle of the bottom quartile (87.5% of the way down)."""
@@ -552,10 +560,13 @@ class Store:
         return {'sorted': lst['sorted'], 'bottom': []}
 
     # -- public actions
-    def public_view(self):
+    def public_view(self, hidden=False):
+        """What everybody may see; the Admin tab also gets the hidden names."""
         with self.lock:
             out = []
             for n in self.names:
+                if n.get('hidden') and not hidden:
+                    continue
                 scores = {}
                 for g in GENDERS:
                     if covers(n['gender'], g):
@@ -582,7 +593,7 @@ class Store:
             exp = 1.0 / (1.0 + 10 ** ((rb['r'] - ra['r']) / 400.0))
             delta = ELO_K * (1.0 - exp)
             if not count:
-                return {'delta': round(delta, 1)}
+                return {'delta': round(delta, 2)}
             self.public['ratings'][g].update({a['name']: ra, b['name']: rb})
             ra['r'] = round(ra['r'] + delta, 2)
             rb['r'] = round(rb['r'] - delta, 2)
@@ -590,7 +601,7 @@ class Store:
             rb['l'] += 1
             self.public['votes'] += 1
             self.save()
-            return {'delta': round(delta, 1)}
+            return {'delta': round(delta, 2)}
 
     def add_name(self, raw, gender, by, status, origin=None, meaning=None):
         name = tidy_name(raw)
@@ -719,6 +730,242 @@ class Store:
             self.normalize()
             self.save('%s deleted %s' % (user, n['name']))
             return {'ok': True}
+
+
+# ------------------------------------------------------- leaderboard controls
+
+LIST_WORD = {'girl': 'girls', 'boy': 'boys'}
+FRESH = (ELO_START, 0, 0)
+
+
+def counted(n, one):
+    return '%s %s%s' % (format(n, ','), one, '' if n == 1 else 's')
+
+
+class Board:
+    """The Admin tab's changes to the public leaderboard. Ben's and Sarah's own
+    rankings are never touched.
+
+    board.json lists the changes, newest last. Each keeps what it added to or took
+    from every score, so undoing it takes just that back: votes cast since then
+    stay. Only the newest change can be undone, then the one before it, and so on
+    for the last UNDO changes; that way no change is pulled out from under a later one.
+    """
+    UNDO = 50
+
+    def __init__(self, folder, store, actions, book):
+        self.store, self.actions, self.book = store, actions, book
+        self.path = os.path.join(folder, 'board.json')
+        self.ops = []
+        try:
+            with open(self.path) as f:
+                ops = json.load(f)['ops']
+            if not isinstance(ops, list) or not all(isinstance(o, dict) for o in ops):
+                raise ValueError('not the expected shape')
+            self.ops = ops
+        except FileNotFoundError:
+            pass
+        except (ValueError, KeyError, TypeError):
+            os.replace(self.path, '%s.broken-%d' % (self.path, time.time()))
+            log('admin: board.json was unreadable, set aside')
+        except OSError as e:
+            log('admin: cannot use the admin folder:', e)
+
+    def save(self, ops):
+        for o in ops[:-self.UNDO]:
+            o.pop('delta', None)
+        tmp = self.path + '.tmp'
+        with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'w') as f:
+            json.dump({'ops': ops}, f)
+        os.replace(tmp, self.path)
+        self.ops = ops
+
+    def active(self):
+        return [o for o in self.ops if not o.get('undone')]
+
+    def history(self):
+        """Newest first. Only the newest change that still stands can be undone."""
+        live = self.active()
+        last = live[-1]['id'] if live and 'delta' in live[-1] else None
+        return [{'id': o['id'], 't': o['t'], 'did': o['did'], 'undone': o.get('undone'), 'can_undo': o['id'] == last}
+                for o in reversed(self.ops[-self.UNDO:])]
+
+    # -- scores as plain tuples, {list: {name: (score, won, lost)}}
+    def scores(self):
+        out = {}
+        for g in GENDERS:
+            names = [n['name'] for n in self.store.names if covers(n['gender'], g)]
+            got = [self.store.rating(nm, g) for nm in names]
+            out[g] = {nm: (x['r'], x['w'], x['l']) for nm, x in zip(names, got)}
+        return out
+
+    def put(self, scores, votes):
+        """Every name gets its own entry: one left out would, for a unisex name,
+        be read from the other list (see Store.rating)."""
+        for g in GENDERS:
+            self.store.public['ratings'][g].update(
+                {nm: {'r': round(r, 2), 'w': w, 'l': l} for nm, (r, w, l) in scores[g].items()})
+        self.store.public['votes'] = max(0, votes)
+
+    # -- the changes. Each fills in `new` and returns (question, what it did, extra fields, votes left)
+    def clear(self, b, lists, new, votes):
+        where = ' and '.join(LIST_WORD[g] for g in lists)
+        for g in lists:
+            new[g] = {nm: FRESH for nm in new[g]}
+        # A list's votes are its wins; a unisex name's older ones are in both lists.
+        left = sum(w for g in GENDERS for _, w, _ in new[g].values())
+        return ('Clear the %s leaderboard%s? Every name goes back to %d with no wins or losses.' % (where, 's' if len(lists) > 1 else '', ELO_START),
+                'cleared the %s leaderboard%s' % (where, 's' if len(lists) > 1 else ''), {}, min(votes, left))
+
+    def name_in(self, b, lists):
+        n = self.store.find(b.get('name')) if isinstance(b.get('name'), str) else None
+        lists = [g for g in lists if n and covers(n['gender'], g)]
+        if not lists:
+            raise ApiError(400, 'Pick a name in that list.')
+        return n['name'], lists
+
+    def reset(self, b, lists, new, votes):
+        name, lists[:] = self.name_in(b, lists)
+        share, bits, asks = b.get('share') is not False, [], []
+        for g in lists:
+            was = new[g][name][0]
+            new[g][name] = FRESH
+            others = sorted(nm for nm in new[g] if nm != name)
+            cents = round((was - ELO_START) * 100)
+            bit = '%s %d' % (LIST_WORD[g], round(was))
+            ask = ' %s: %d now' % (LIST_WORD[g].capitalize(), round(was))
+            if share and others and cents:
+                each, extra = divmod(cents, len(others))    # to the cent, so the total stays the same
+                for i, nm in enumerate(others):
+                    r, w, l = new[g][nm]
+                    new[g][nm] = (r + (each + (i < extra)) / 100, w, l)
+                bit += ', %s points %s %s others' % (format(round(abs(cents) / 100), ','),
+                                                     'shared among the' if cents > 0 else 'taken evenly from the', len(others))
+                ask += ', and %s points %s evenly.' % (format(round(abs(cents) / 100), ','), (
+                    'go to the %s others' if cents > 0 else 'come from the %s others') % len(others))
+            bits.append(bit)
+            asks.append(ask.rstrip('.') + '.')
+        did = 'reset %s to %d (was: %s)' % (name, ELO_START, '; '.join(bits))
+        return 'Reset %s to %d, with no wins or losses?%s' % (name, ELO_START, ''.join(asks)), did, {'name': name}, votes
+
+    def set_score(self, b, lists, new, votes):
+        name, lists[:] = self.name_in(b, lists)
+        score = b.get('score')
+        if isinstance(score, bool) or not isinstance(score, (int, float)) or not 0 <= score <= 5000:
+            raise ApiError(400, 'A score is a number from 0 to 5000.')
+        bits = []
+        for g in lists:
+            r, w, l = new[g][name]
+            bits.append('%s %d' % (LIST_WORD[g], round(r)))
+            new[g][name] = (round(float(score), 2), w, l)
+        what = '%s\'s score to %g (was: %s)' % (name, score, ', '.join(bits))
+        return 'Set %s? No other name changes.' % what, 'set ' + what, {'name': name}, votes
+
+    def hide(self, b, lists, new, votes):
+        name, lists[:] = self.name_in(b, list(GENDERS))
+        on = b['do'] == 'hide'
+        if bool(self.store.find(name).get('hidden')) == on:
+            raise ApiError(400, '%s is already %s.' % (name, 'hidden' if on else 'showing'))
+        if on:
+            return ('Hide %s from public voting and the leaderboard? It keeps its score.' % name,
+                    'hid %s from the public' % name, {'name': name, 'hidden': True}, votes)
+        return 'Show %s to the public again?' % name, 'showed %s to the public again' % name, {'name': name, 'hidden': False}, votes
+
+    def since(self, g, name):
+        """Votes from before this moment are no longer in this name's score."""
+        return max([o['t'] for o in self.active() if g in o['lists'] and (
+            o['do'] == 'clear' or o['do'] in ('reset', 'set') and o.get('name') == name)], default=0)
+
+    def remove_votes(self, b, lists, new, votes):
+        """Take back what one visitor's logged votes did, by the points the log says each one moved."""
+        who = b.get('who')
+        if not isinstance(who, str) or not who:
+            raise ApiError(400, 'Pick a visitor.')
+        gone = [(o['who'], o['t'], o['lists']) for o in self.active() if o['do'] == 'remove_votes']
+        since, found, wins = {}, 0, collections.Counter()
+        for v in self.actions.recent.lines('votes'):
+            i, ids = v.get('info') or {}, (ip_key(v.get('ip')), v.get('dev'))
+            g, t, pts = i.get('list'), v.get('t'), i.get('points')
+            if (who not in ids or v.get('act') != 'vote' or v.get('status') != 200 or i.get('muted') or g not in lists
+                    or not isinstance(pts, (int, float))
+                    or any(w in ids and t <= until and g in ls for w, until, ls in gone)):
+                continue
+            hit = False
+            for nm, sign, won in ((i.get('winner'), -1, 1), (i.get('loser'), 1, 0)):
+                if nm not in new[g]:
+                    continue
+                if (g, nm) not in since:
+                    since[g, nm] = self.since(g, nm)
+                if t <= since[g, nm]:       # cleared or set by hand after this vote
+                    continue
+                r, w, l = new[g][nm]
+                new[g][nm] = (r + sign * pts, max(0, w - won), max(0, l - (1 - won)))
+                hit = True
+            if hit:
+                found += 1
+                wins[i.get('winner')] += 1
+        if not found:
+            raise ApiError(400, 'No votes by them are counted in that leaderboard, as far as the log goes.')
+        rec = self.book.part('devices').get(who) or {}
+        label = rec.get('nick') or (who if ip_key(who.split('/')[0]) == who else 'device #' + who[:4])
+        top = ', '.join('%s %d' % x for x in wins.most_common(3))
+        what = '%s by %s (most for: %s)' % (counted(found, 'vote'), label, top)
+        return ('Take %s out of the %s standings?' % (what, ' and '.join(LIST_WORD[g] for g in lists)),
+                'took back ' + what, {'who': who}, votes - found)
+
+    DO = {'clear': clear, 'reset': reset, 'set': set_score, 'hide': hide, 'show': hide, 'remove_votes': remove_votes}
+
+    def change(self, b):
+        """Work out one change; make it unless b["dry"]. Returns (question, what it did)."""
+        do = self.DO.get(b.get('do')) if isinstance(b.get('do'), str) else None
+        if not do:
+            raise ApiError(400, 'Unknown change.')
+        if b.get('list') not in GENDERS + ('both',):
+            raise ApiError(400, 'Pick girls, boys or both.')
+        lists = list(GENDERS) if b['list'] == 'both' else [b['list']]
+        store = self.store
+        with store.lock:
+            old, votes = self.scores(), store.public['votes']
+            new = {g: dict(old[g]) for g in GENDERS}
+            ask, did, extra, left = do(self, b, lists, new, votes)
+            if b.get('dry'):
+                return ask, did
+            delta = {g: {nm: [round(x - y, 2) for x, y in zip(new[g][nm], old[g][nm])]
+                         for nm in new[g] if new[g][nm] != old[g][nm]} for g in GENDERS}
+            op = dict(extra, id=(self.ops[-1]['id'] if self.ops else 0) + 1, t=round(time.time(), 3), do=b['do'],
+                      lists=lists, did=did, delta=delta, votes=max(0, left) - votes)
+            self.save(self.ops + [op])      # first: a change that can't be undone is not made
+            self.put(new, left)
+            self.flag(op, op.get('hidden'))
+            # No visitor in the message: it goes to the data repo.
+            store.save('ben took back %d votes' % -op['votes'] if op['do'] == 'remove_votes' else 'ben ' + did)
+            return ask, did
+
+    def flag(self, op, on):
+        n = self.store.find(op.get('name')) if 'hidden' in op else None
+        if n:
+            n.pop('hidden', None)
+            if on:
+                n['hidden'] = True
+
+    def undo(self, op_id):
+        store = self.store
+        with store.lock:
+            live = self.active()
+            if not live or live[-1]['id'] != op_id or 'delta' not in live[-1]:
+                raise ApiError(409, 'Only the newest change can be undone. Refresh to see it.')
+            op, scores = live[-1], self.scores()
+            for g in GENDERS:
+                for nm, (r, w, l) in op['delta'][g].items():
+                    if nm in scores[g]:
+                        now = scores[g][nm]
+                        scores[g][nm] = (now[0] - r, max(0, now[1] - w), max(0, now[2] - l))
+            ops = [{k: v for k, v in dict(o, undone=int(time.time())).items() if k != 'delta'} if o is op else o for o in self.ops]
+            self.save(ops)
+            self.put(scores, store.public['votes'] - op['votes'])
+            self.flag(op, not op.get('hidden'))
+            store.save('ben undid a leaderboard change')
+            return op['did']
 
 
 # ------------------------------------------------------------------------ git
@@ -944,7 +1191,7 @@ class Booth:
     def draw(self, who, ip, g):
         """Two names for this visitor, or None when there is nothing left to ask today.
         Favours names with few votes, and two names with similar scores."""
-        pool = [n for n in self.store.names if covers(n['gender'], g)
+        pool = [n for n in self.store.names if votable(n, g)
                 and self.asked.get((ip, g, n['name']), 0) < self.PER_NAME]
         if len(pool) < 2:
             return None
@@ -974,7 +1221,7 @@ class Booth:
             self.sweep(now)
             for tid in self.open_for(who, g):       # a name deleted or moved to another list meanwhile
                 k = self.tickets[tid]
-                if not all(n and covers(n['gender'], g) for n in map(self.store.find, (k['a'], k['b']))):
+                if not all(votable(n, g) for n in map(self.store.find, (k['a'], k['b']))):
                     del self.tickets[tid]
             mine, why = self.open_for(who, g), None
             while len(mine) < self.OPEN:
@@ -1050,6 +1297,7 @@ ACTIONS = {
     ('POST', '/private/delete'): 'delete_name', ('POST', '/private/sync'): 'sync',
     ('GET', '/admin/state'): 'load_admin', ('GET', '/admin/log'): 'load_admin',
     ('POST', '/admin/ip'): 'admin_change', ('POST', '/admin/device'): 'admin_change',
+    ('POST', '/admin/board'): 'admin_change', ('POST', '/admin/undo'): 'admin_change',
 }
 
 
@@ -1080,7 +1328,7 @@ def exactly(b, **checks):
     return [b[k] for k in checks]
 
 
-def make_handler(store, git, cfg, actions, book):
+def make_handler(store, git, cfg, actions, book, board):
     booth = Booth(store)
     booth.read_back(actions.recent.lines('votes'))
     secret = cfg['secret'].encode()
@@ -1178,7 +1426,7 @@ def make_handler(store, git, cfg, actions, book):
             """The open question this visitor is answering or skipping; it can't be used again."""
             k = booth.take(self.device or ipk, tid)
             names = [store.find(nm) for nm in (k['a'], k['b'])] if k else []
-            if not k or not all(n and covers(n['gender'], k['list']) for n in names):
+            if not k or not all(votable(n, k['list']) for n in names):
                 raise ApiError(409, 'That pair was already answered or ran out. Here is another.')
             return k
 
@@ -1275,7 +1523,7 @@ def make_handler(store, git, cfg, actions, book):
                 k = self.question(tid, ipk)
                 g = k['list']
                 win, lose = (k['a'], k['b']) if pick == 'a' else (k['b'], k['a'])
-                muted = book.muted(ip)
+                muted = book.muted(ip, self.device)
                 self.note(winner=win, loser=lose, list=g, muted=muted or None)
                 with store.lock:
                     out = store.vote(win, lose, g, count=not muted)
@@ -1412,10 +1660,14 @@ def make_handler(store, git, cfg, actions, book):
                     if key not in seen:
                         people.setdefault(key, dict(blank(False), ips=[key]))
                 out = [dict(p, key=key, nick=(devices.get(key) or {}).get('nick', ''),
+                            muted=(devices.get(key) or {}).get('muted'),
                             place=(where.get(p.get('ip')) or ['', ''])[0]) for key, p in people.items()]
                 out.sort(key=lambda p: -(p.get('last') or 0))
                 return self.send(200, {'people': out, 'ips': ips, 'since': actions.first,
-                                       'you': ip_key(self.ip()), 'your_device': self.device})
+                                       'you': ip_key(self.ip()), 'your_device': self.device,
+                                       'names': store.public_view(hidden=True)['names'],
+                                       'hidden': [n['name'] for n in store.names if n.get('hidden')],
+                                       'changes': board.history()})
             if method == 'GET' and path == '/admin/log':
                 q = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
                 try:
@@ -1426,14 +1678,33 @@ def make_handler(store, git, cfg, actions, book):
                 return self.send(200, {'rows': rows, 'more': more})
             if method == 'POST' and path == '/admin/device':
                 b = self.body()
-                dev, nick = b.get('device'), b.get('nick')
-                if not isinstance(dev, str) or not re.fullmatch(r'[0-9a-f]{12}', dev) or not isinstance(nick, str):
-                    raise ApiError(400, 'Send a device and a nickname.')
-                nick = re.sub(r'\s+', ' ', ''.join(c if c.isprintable() else ' ' for c in nick)).strip()[:40]
-                self.act = 'nickname'
-                self.note(target=dev, nick=nick)
-                book.change('devices', dev, nick=nick)
-                return self.send(200, {'nick': nick})
+                dev, nick, muted = b.get('device'), b.get('nick'), b.get('muted')
+                if not isinstance(dev, str) or not re.fullmatch(r'[0-9a-f]{12}', dev):
+                    raise ApiError(400, 'That is not a device.')
+                self.note(target=dev)
+                if isinstance(nick, str) and muted is None:
+                    nick = re.sub(r'\s+', ' ', ''.join(c if c.isprintable() else ' ' for c in nick)).strip()[:40]
+                    self.act = 'nickname'
+                    self.note(nick=nick)
+                    rec = book.change('devices', dev, nick=nick)
+                elif isinstance(muted, bool) and nick is None:
+                    self.act = 'mute' if muted else 'unmute'
+                    rec = book.change('devices', dev, muted=int(time.time()) if muted else None)
+                else:
+                    raise ApiError(400, 'Send a nickname or a mute.')
+                return self.send(200, {'nick': rec.get('nick', ''), 'muted': rec.get('muted')})
+            if method == 'POST' and path == '/admin/board':
+                b = self.body()
+                ask, did = board.change(b)
+                self.act = 'load_admin' if b.get('dry') else 'board'
+                self.note(did=None if b.get('dry') else did)
+                return self.send(200, {'ask': ask} if b.get('dry') else {'did': did})
+            if method == 'POST' and path == '/admin/undo':
+                b = self.body()
+                did = board.undo(b.get('id'))
+                self.act = 'board_undo'
+                self.note(did=did)
+                return self.send(200, {'did': did})
             if method == 'POST' and path == '/admin/ip':
                 b = self.body()
                 key = b.get('ip') if isinstance(b.get('ip'), str) else ''
@@ -1533,8 +1804,9 @@ def serve():
     beside = os.path.dirname(os.path.abspath(cfg['repo']))
     actions = ActionLog(cfg.get('log_dir') or os.path.join(beside, 'logs'))
     book = IpBook(cfg.get('admin_dir') or os.path.join(beside, 'admin'))
+    board = Board(cfg.get('admin_dir') or os.path.join(beside, 'admin'), store, actions, book)
     backfill_names(git, book, actions)
-    srv = ThreadingHTTPServer(('127.0.0.1', int(cfg['port'])), make_handler(store, git, cfg, actions, book))
+    srv = ThreadingHTTPServer(('127.0.0.1', int(cfg['port'])), make_handler(store, git, cfg, actions, book, board))
     log('listening on 127.0.0.1:%s, data in %s' % (cfg['port'], cfg['repo']))
     try:
         srv.serve_forever()
