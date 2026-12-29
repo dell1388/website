@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="robots" content="noindex" />
+  <meta name="theme-color" content="#3f4630" />
+  <title>Garrison 3D · a test</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Saira+Stencil+One&family=Oswald:wght@400;600&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet" />
+  <link rel="icon" href="/favicon.ico" sizes="48x48" />
+  <link rel="stylesheet" href="style.css?v=1" />
+  <!-- As on the front page: every module with a version, so that no browser mixes old and new.
+       The 2D game's files carry a number of this page's own. Changed one of them, or one here? Bump them all. -->
+  <script type="importmap">
+  { "imports": {
+    "/garrison/3d/block.js": "/garrison/3d/block.js?v=1",
+    "/garrison/3d/controls.js": "/garrison/3d/controls.js?v=1",
+    "/garrison/3d/crews.js": "/garrison/3d/crews.js?v=1",
+    "/garrison/3d/fx.js": "/garrison/3d/fx.js?v=1",
+    "/garrison/3d/mesh.js": "/garrison/3d/mesh.js?v=1",
+    "/garrison/3d/tanks.js": "/garrison/3d/tanks.js?v=1",
+    "/garrison/3d/vendor/three.js": "/garrison/3d/vendor/three.js?v=1",
+    "/garrison/content/site.js": "/garrison/content/site.js?v=3d1",
+    "/garrison/content/tanks.js": "/garrison/content/tanks.js?v=3d1",
+    "/garrison/core/audio.js": "/garrison/core/audio.js?v=3d1",
+    "/garrison/core/rng.js": "/garrison/core/rng.js?v=3d1",
+    "/garrison/core/storage.js": "/garrison/core/storage.js?v=3d1",
+    "/garrison/entities/armor.js": "/garrison/entities/armor.js?v=3d1",
+    "/garrison/entities/enemy.js": "/garrison/entities/enemy.js?v=3d1",
+    "/garrison/entities/tank.js": "/garrison/entities/tank.js?v=3d1",
+    "/garrison/render/brush.js": "/garrison/render/brush.js?v=3d1",
+    "/garrison/render/ground.js": "/garrison/render/ground.js?v=3d1",
+    "/garrison/render/models-enemy.js": "/garrison/render/models-enemy.js?v=3d1",
+    "/garrison/render/models.js": "/garrison/render/models.js?v=3d1",
+    "/garrison/render/palette.js": "/garrison/render/palette.js?v=3d1",
+    "/garrison/world/city.js": "/garrison/world/city.js?v=3d1",
+    "/garrison/world/geom.js": "/garrison/world/geom.js?v=3d1",
+    "/garrison/world/nav.js": "/garrison/world/nav.js?v=3d1",
+    "/garrison/world/wilds.js": "/garrison/world/wilds.js?v=3d1",
+    "/garrison/world/world.js": "/garrison/world/world.js?v=3d1"
+  } }
+  </script>
+</head>
+<body>
+  <canvas id="view" aria-label="Tank game in 3D. W A S D to drive, mouse to aim, click to fire, right mouse button for the gunner's sight."></canvas>
+
+  <div id="scope" aria-hidden="true">
+    <svg viewBox="-500 -500 1000 1000">
+      <g fill="none" stroke="#11130c" stroke-width="2.2">
+        <path d="M-470 0H-60M60 0H470M0 60V470" /><path d="M0 -60V-300" stroke-width="1.2" />
+        <path d="M-300 -14V14M-240 -9V9M-180 -14V14M-120 -9V9M120 -9V9M180 -14V14M240 -9V9M300 -14V14" />
+        <path d="M-14 120H14M-9 180H9M-14 240H14M-9 300H9" />
+      </g>
+    </svg>
+    <span id="power">5×</span>
+  </div>
+
+  <div id="hud">
+    <div id="red"></div>
+    <div id="cross"><i></i><i></i><i></i><i></i></div>
+    <div id="gun"><svg viewBox="-22 -22 44 44"><circle r="15" class="back" /><circle r="15" id="ring" pathLength="1" /><path d="M-3 0H3M0 -3V3" /></svg></div>
+    <div id="plate"></div>
+    <div id="note" class="note"></div>
+    <div id="from"><svg viewBox="-150 -150 300 300"><path d="M-46 -118A127 127 0 0 1 46 -118L0 -142Z" /></svg></div>
+    <div id="tag"><b>Tiger II</b> <span id="tagInfo"></span><div class="bar"><i id="tagBar"></i></div></div>
+    <div id="seen">IT SEES YOU</div>
+    <div id="toast"></div>
+
+    <div class="tl panel"><span class="eyebrow">3D test</span><div class="score"><b id="score">0 : 0</b><span>you : Tiger II</span></div></div>
+    <div class="tr"><button id="mute" class="chip" title="Mute (M)">♪</button><button id="pause" class="chip" title="Pause (Esc)">☰</button><span id="fps"></span></div>
+    <ul id="log"></ul>
+    <div class="bl panel">
+      <span class="eyebrow">OF-40</span>
+      <div class="hp"><i id="hp"></i><b id="hpn">1800</b></div>
+      <div class="row"><span><b id="kmh">0</b> km/h</span><span><b id="range"></b></span><b id="load" class="ready">READY</b></div>
+    </div>
+    <div class="br panel"><canvas id="map"></canvas></div>
+    <div id="pad"><i id="nub"></i></div>
+    <button id="tScope" class="round">SIGHT</button>
+    <button id="tFire" class="round">FIRE</button>
+  </div>
+
+  <div id="curtain">
+    <div class="panel card">
+      <span class="eyebrow">garrison · 3D test</span>
+      <h1>One tank, one Tiger</h1>
+      <p>You have the OF-40. A Tiger II is driving round the block to the north. The circle shows where your gun points and turns green when a shell would go through.</p>
+      <ul class="keys">
+        <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>drive</span></li>
+        <li><kbd>MOUSE</kbd><span>look and aim</span></li>
+        <li><kbd>CLICK</kbd><span>fire (or space)</span></li>
+        <li><kbd>RIGHT CLICK</kbd><span>hold for the gunner's sight</span></li>
+        <li><kbd>SHIFT</kbd><span>sight on and off</span></li>
+        <li><kbd>WHEEL</kbd><span>sight power, or camera distance</span></li>
+        <li><kbd>R</kbd><span>back to the start</span></li>
+        <li><kbd>ESC</kbd><span>pause</span></li>
+      </ul>
+      <p class="keysTouch">Drag on the left to drive, on the right to aim. FIRE and SIGHT are on the right. Turn the phone sideways.</p>
+      <div class="go"><button id="go" disabled>…</button><a href="/">the 2D game</a></div>
+      <p id="wait">Building the city…</p>
+    </div>
+  </div>
+
+  <script type="module" src="main.js?v=1"></script>
+</body>
+</html>

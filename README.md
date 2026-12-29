@@ -22,6 +22,7 @@ garrison/
                     (pads and signs), renderer.js (everything that moves)
   ui/               HUD, minimap, bestiary, pause and way-out overlays
   modules/          the plug-in system + the modules that ship with it
+  3d/               the 3D test, a page of its own (below)
 ```
 
 Everything the game owns lives under `garrison/`, deliberately: the site
@@ -38,6 +39,18 @@ and the only sound is synthesised with WebAudio. The page needs a web server
 Changed any file under `garrison/`? Bump `v=` in `index.html`, on `main.js` and
 on every line of the import map: browsers hold on to old modules otherwise. A
 new module needs a line there too.
+
+## Garrison 3D (a test)
+
+`garrison/3d/` is a page of its own, `/garrison/3d/`: the OF-40, one Tiger II and the middle of the
+map in 3D, to try whether the game is better seen from behind the turret. Nothing links to it and
+the 2D game doesn't use it. It reads the 2D game's own files (map, tank numbers, armor rules, enemy
+crews, sound), so a change there shows here too; what its files do is at the top of `3d/main.js`.
+Changed one of them, or a 2D file it loads? Bump the versions in `garrison/3d/index.html`.
+
+`3d/vendor/three.js` is three.js 0.188 (MIT) cut down with esbuild to the names the page imports.
+To add one, list every name imported from it in an entry file, `export { ... } from 'three'`, and
+`npx esbuild entry.js --bundle --minify --format=esm --outfile=garrison/3d/vendor/three.js`.
 
 ## Adding a page
 
