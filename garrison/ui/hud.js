@@ -90,7 +90,7 @@ export class HUD {
       this.armorFill.classList.toggle('low', armor <= 0.4);
     }
     const nm = tank.spec ? tank.spec.name.toUpperCase() + ' · ' : '';
-    text(this.armorLabel, nm + (tank.dead ? 'KNOCKED OUT' : tank.blockT > 0 ? 'FRONT ARMOR HELD' : armor <= 0.4 ? 'ARMOR LOW' : 'ARMOR'));
+    text(this.armorLabel, nm + (tank.dead ? 'KNOCKED OUT' : tank.noteT > 0 ? tank.note : armor <= 0.4 ? 'ARMOR LOW' : 'ARMOR'));
     if (this.speedFill) { this.speedFill.style.transform = `scaleX(${Math.min(1, tank.speed01)})`; }
 
     if (this.toastT > 0) {

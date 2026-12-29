@@ -1,7 +1,7 @@
 import { TILE } from '../world/world.js';
 import { clamp, angleDelta, TAU } from '../core/rng.js';
-import { hullBox } from '../render/models.js';
-import { FRONT } from '../content/tanks.js';
+import { hullBox, turretBox } from '../render/models.js';
+import { boxes, inBox } from './armor.js';
 
 const HULL_R = 15;
 
@@ -34,8 +34,10 @@ export class Tank {
     this.calm = 0;         // s since you were last hit (armor regenerates after a while)
     this.shield = 0;       // s of invulnerability after a respawn
     this.turnMul = 1;
-    this.armor = 0;        // share of a frontal hit the plate stops
-    this.blockT = 0;       // s left of the "front armor held" note
+    this.turretBox = null; // turret footprint, see turretBox()
+    this.pen = 0;          // mm of plate the gun goes through
+    this.note = '';        // what your plate did to the last shell, shown for noteT s
+    this.noteT = 0;
     this.damage = 1;
     this.muzzle = 34;
     this.spec = null;
@@ -51,7 +53,8 @@ export class Tank {
     this.r = spec.r;
     this.box = hullBox(id) || { f: spec.r, b: spec.r, hw: spec.r * 0.75 };
     this.turnMul = spec.turn ?? 1;
-    this.armor = spec.armor ?? 0;
+    this.turretBox = spec.turret ? turretBox(id) : null;
+    this.pen = spec.pen ?? 100;
     this.damage = spec.damage ?? 1;
     this.muzzle = spec.muzzle ?? 34;
     this.clipLeft = spec.clip ? spec.clip.size : 0;
@@ -242,15 +245,8 @@ export class Tank {
     return Math.hypot(eu, ev);
   }
 
-  /** What a shell does to this tank once the front plate has had its say. */
-  takes(b) {
-    const n = b.damage || 1;
-    if (!this.armor || b.arc) { return n; }
-    const off = Math.abs(angleDelta(this.angle, b.angle + Math.PI));     // 0: straight on the nose
-    if (off > FRONT) { return n; }
-    this.blockT = 0.8;
-    return n * (1 - this.armor);
-  }
+  /** Is a world point on the hull or the turret? Shells use this; walls only meet the hull. */
+  meets(px, py, pad = 0) { return boxes(this).some((q) => inBox(q, px, py, pad)); }
 
   canFire() { return this.reload <= 0; }
 

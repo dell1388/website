@@ -67,7 +67,7 @@ export class Enemy extends Tank {
     this.spotT = 0;
     this.hurtPing = false;
     this.reload = 1 + Math.random();
-    this.hitFlash = 0; this.blockT = 0;
+    this.hitFlash = 0; this.noteT = 0;
     this.sweep = Math.random() * TAU;
   }
 
@@ -99,7 +99,7 @@ export class Enemy extends Tank {
       return null;
     }
     if (this.hitFlash > 0) { this.hitFlash -= dt; }
-    if (this.blockT > 0) { this.blockT -= dt; }
+    if (this.noteT > 0) { this.noteT -= dt; }
     this.stateT += dt;
     this.replanT -= dt;
 
@@ -354,12 +354,12 @@ export class Enemy extends Tank {
     this.reload = this.reloadTime + Math.random() * 0.6;
     this.recoil = 1;
     const a = this.turret + (Math.random() - 0.5) * this.ai.spread;
-    return { x: mx, y: my, angle: a, speed: this.shellSpeed, damage: this.damage };
+    return { x: mx, y: my, angle: a, speed: this.shellSpeed, damage: this.damage, pen: this.pen };
   }
 
   hurt(n = 1) {
     this.hp -= n;
-    this.hitFlash = 0.1;
+    if (n > 0) { this.hitFlash = 0.1; }
     this.alert = FORGET * 2;      // shooting it gives your position away
     this.hurtPing = true;
     this.calmT = 0;

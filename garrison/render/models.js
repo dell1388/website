@@ -219,6 +219,7 @@ const MODELS = {
    */
   is7: {
     L: 7.38, W: 3.4,
+    T: { px: 0.45, f: 2.3, b: 1.88, hw: 1.45 },
     draw(g, t) {
       const base = lit(t, '#55623a'), top = lit(t, '#617043');
       hull(g, t, sym([[3.69, 1.7], [-3.5, 1.7], [-3.69, 1.45]]), base, { tracks: { x0: -3.6, x1: 3.3, w: 0.42, half: 1.7 } });
@@ -253,6 +254,7 @@ const MODELS = {
    */
   hstvl: {
     L: 5.98, W: 2.79,
+    T: { px: -0.45, f: 1.1, b: 1.33, hw: 1.08 },
     draw(g, t) {
       // a small, busy machine: fine lines inside, so the shapes stay readable
       const base = lit(t, '#4f5a3a'), deck = lit(t, '#5b6643'), roof = lit(t, '#6f7a54'), dark = lit(t, '#434c31'), pale = lit(t, '#7f8a63');
@@ -330,6 +332,7 @@ const MODELS = {
    */
   amx50: {
     L: 7.35, W: 3.21,
+    T: { px: 0.36, f: 1.5, b: 2.38, hw: 1.4 },
     draw(g, t) {
       const base = lit(t, '#68693f'), top = lit(t, '#74754a');
       hull(g, t, sym([[3.675, 1.6], [-3.675, 1.6]]), base, { tracks: { x0: -3.6, x1: 3.6, w: 0.42, half: 1.6 } });
@@ -393,6 +396,7 @@ const MODELS = {
    */
   k9: {
     L: 7.44, W: 3.4,
+    T: { px: -1.4, f: 1.8, b: 2.4, hw: 1.4 },
     draw(g, t) {
       const base = lit(t, '#4f5d40'), top = lit(t, '#5b6a4a');
       const pat = () => camo(g, [['#2c3325', 2.0, -1.1, 0.9, 0.5, 0.4], ['#2c3325', 0.8, 1.2, 0.8, 0.45, -0.3], ['#6a5a3c', 2.9, 0.6, 0.6, 0.35, 0.8]]);
@@ -427,6 +431,7 @@ const MODELS = {
    */
   fv4005: {
     L: 7.82, W: 3.39,
+    T: { px: -0.3, f: 2.1, b: 1.91, hw: 1.23 },
     draw(g, t) {
       const base = lit(t, '#4f5b3c'), top = lit(t, '#5a6745'), dark = lit(t, '#46512f');
       const out = sym([[3.91, 1.3], [3.78, 1.58], [3.6, 1.695], [-3.85, 1.695], [-3.91, 1.55], [-3.91, 0]]);
@@ -459,6 +464,7 @@ const MODELS = {
    */
   panther: {
     L: 6.87, W: 3.42,
+    T: { px: -0.24, f: 1.4, b: 1.21, hw: 1.08 },
     draw(g, t) {
       const base = lit(t, '#b9a46c'), top = lit(t, '#c2ae77');
       const pat = () => camo(g, [['#5f6a3c', -1.8, -1.0, 1.5, 0.45, 0.5], ['#7a4b2c', 0.8, 1.0, 1.5, 0.4, -0.4], ['#5f6a3c', 2.3, -0.3, 1.0, 0.38, 1.1]]);
@@ -488,6 +494,7 @@ const MODELS = {
    */
   tiger2: {
     L: 7.26, W: 3.75,
+    T: { px: -0.13, f: 1.6, b: 2.3, hw: 1.15 },
     draw(g, t) {
       const base = lit(t, '#b5a06a'), top = lit(t, '#bfab75');
       const pat = () => camo(g, [['#55613a', -2.2, 0.8, 1.4, 0.5, -0.3], ['#76482b', 1.0, -1.0, 1.5, 0.45, 0.3], ['#55613a', 2.6, 0.8, 0.9, 0.38, 0.8]]);
@@ -517,6 +524,7 @@ const MODELS = {
    */
   leopard1: {
     L: 7.09, W: 3.37,
+    T: { px: 0, f: 1.6, b: 1.9, hw: 1.42 },
     draw(g, t) {
       const base = lit(t, '#4b5a37'), top = lit(t, '#56653f');
       const pat = () => camo(g, [['#5c4733', -2.0, -0.9, 1.1, 0.6, 0.4], ['#24251f', 0.3, 1.0, 1.1, 0.5, -0.5], ['#5c4733', 2.3, 0.2, 0.7, 0.5, 1]]);
@@ -549,6 +557,7 @@ const MODELS = {
    */
   tiger1: {
     L: 6.32, W: 3.58,
+    T: { px: 0, f: 1.4, b: 1.33, hw: 1.3 },
     draw(g, t) {
       const base = lit(t, '#b3a26e'), top = lit(t, '#bcab78');
       const pat = () => camo(g, [['#5a6640', -2.0, -1.0, 1.1, 0.4, 0.3], ['#5a6640', 1.4, 1.0, 1.2, 0.35, -0.4], ['#7a4b2c', -0.4, 1.2, 0.8, 0.3, 0.2]]);
@@ -581,6 +590,7 @@ const MODELS = {
    */
   pz4: {
     L: 5.94, W: 3.33,
+    T: { px: -0.38, f: 1.2, b: 1.12, hw: 1.1 },
     draw(g, t) {
       const base = lit(t, '#a99c6b'), top = lit(t, '#b2a574'), skirt = lit(t, '#9e9162');
       const pat = () => camo(g, [['#5c6740', -1.6, 0.9, 1.3, 0.3, -0.5], ['#5c6740', 1.3, -0.9, 1.2, 0.3, 0.5]]);
@@ -647,6 +657,7 @@ const MODELS = {
    */
   leopard2: {
     L: 7.72, W: 3.7,
+    T: { px: -0.1, f: 2.1, b: 2.33, hw: 1.65 },
     draw(g, t) {
       const base = lit(t, '#4c5a39'), top = lit(t, '#56653f');
       const pat = () => camo(g, [['#5c4733', -2.3, 1.0, 1.3, 0.55, -0.3], ['#232420', 0.4, -1.1, 1.2, 0.5, 0.4], ['#5c4733', 2.6, -0.4, 0.8, 0.5, 0.9]]);
@@ -683,6 +694,7 @@ const MODELS = {
    */
   is4: {
     L: 6.6, W: 3.26,
+    T: { px: 0.37, f: 2.05, b: 1.3, hw: 1.22 },
     draw(g, t) {
       const base = lit(t, '#4d5a38'), top = lit(t, '#596742'), dark = lit(t, '#45512f');
       const out = sym([[3.3, 1.63], [-3.3, 1.63]]);
@@ -814,4 +826,10 @@ export function hullBox(id) {
   const m = MODELS[id];
   if (!m) { return null; }
   return { f: (m.L / 2) * S, b: (m.back ?? m.L / 2) * S, hw: (m.W / 2) * S };
+}
+
+/** The turret's footprint in px: `px` its pivot ahead of the hull centre, then as hullBox(). Null if it has none. */
+export function turretBox(id) {
+  const t = MODELS[id] && MODELS[id].T;
+  return t ? { px: t.px * S, f: t.f * S, b: t.b * S, hw: t.hw * S } : null;
 }

@@ -92,7 +92,10 @@ export class Renderer {
       if ('letterSpacing' in g) { g.letterSpacing = '0px'; }
       g.fillStyle = 'rgba(38,42,29,0.5)';
       g.fillText(`${b.spec.nation} · ${b.spec.kind}`, b.x, ny + 13);
-      if (b.spec.armor) { g.fillText(`front armor ${Math.round(b.spec.armor * 100)}%`, b.x, ny + 25); }
+      const sp = b.spec;
+      g.fillText(`hull ${sp.hull.join('/')} mm`, b.x, ny + 26);
+      g.fillText(sp.turret ? `turret ${sp.turret.join('/')} mm` : 'no turret', b.x, ny + 38);
+      g.fillText(`pierces ${sp.pen} mm`, b.x, ny + 50);
     }
     // one painted instruction on the floor
     const hub = this.world.hub;
@@ -201,12 +204,12 @@ function enemyTag(g, e) {
     g.fillStyle = P.red;
     g.fillRect(e.x - bw / 2, y + 10, (bw * Math.max(0, e.hp)) / e.maxHp, 4);
   }
-  if (e.blockT > 0) {
-    // the shell met the front plate: go round the side
-    g.globalAlpha = Math.min(1, e.blockT * 3);
+  if (e.noteT > 0) {
+    // what the plate did to your last shell
+    g.globalAlpha = Math.min(1, e.noteT * 3);
     g.font = `600 9px ${FONT.label}`;
     g.fillStyle = P.ink;
-    g.fillText(`FRONT ARMOR −${Math.round(e.armor * 100)}%`, e.x, y - 15);
+    g.fillText(e.note, e.x, y - 15);
   }
   g.restore();
 }

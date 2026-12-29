@@ -1,4 +1,5 @@
 import { insideConvex } from '../world/geom.js';
+import { PAD } from './armor.js';
 
 const SPEED = 880;
 const LIFE = 2.2;
@@ -10,11 +11,11 @@ const LIFE = 2.2;
 export class Bullets {
   constructor(world) { this.world = world; this.list = []; }
 
-  spawn(x, y, angle, { team = 'player', speed = SPEED, damage = 1 } = {}) {
+  spawn(x, y, angle, { team = 'player', speed = SPEED, damage = 1, pen = 100 } = {}) {
     this.list.push({
       x, y, px: x, py: y,
       vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
-      angle, life: LIFE, trail: 0, team, damage,
+      angle, life: LIFE, trail: 0, team, damage, pen,
     });
   }
 
@@ -22,14 +23,14 @@ export class Bullets {
    * Howitzer shell: flies over everything and bursts at (x1, y1).
    * `h` is its height above the ground (for drawing), 0 at both ends.
    */
-  spawnArc(x0, y0, x1, y1, { team = 'player', flight = 1, splash = 70, damage = 1 } = {}) {
+  spawnArc(x0, y0, x1, y1, { team = 'player', flight = 1, splash = 70, damage = 1, pen = 60 } = {}) {
     this.list.push({
-      arc: true, x: x0, y: y0, x0, y0, x1, y1, k: 0, h: 0, flight, splash, damage, team,
+      arc: true, x: x0, y: y0, x0, y0, x1, y1, k: 0, h: 0, flight, splash, damage, pen, team,
       angle: Math.atan2(y1 - y0, x1 - x0), trail: 0,
     });
   }
 
-  /** tanks: [{x, y, r, team, dead}] · onWall(x,y) / onTank(tank,b) / onTarget(target,b) / onParked(p, b) / onTrail(b) */
+  /** onTank returns the strike (entities/armor.js), so a ricochet can fly on. Others: onWall(x,y) / onTank(tank,b) / onTarget(target,b) / onParked(p, b) / onTrail(b) */
   update(dt, { tanks = [], parked = [], onWall, onTank, onTarget, onTrail, onSplash, onParked }) {
     const w = this.world;
     for (let i = this.list.length - 1; i >= 0; i--) {
@@ -49,13 +50,13 @@ export class Bullets {
       b.px = b.x; b.py = b.y;
       // sub-step so fast shells cannot tunnel through a thin ruined wall
       const steps = Math.max(1, Math.ceil((Math.hypot(b.vx, b.vy) * dt) / 6));
-      let removed = false;
+      let removed = false, bounced = false;
       const done = () => { this.list.splice(i, 1); removed = true; };
       for (let s = 0; s < steps && !removed; s++) {
         b.x += (b.vx * dt) / steps;
         b.y += (b.vy * dt) / steps;
 
-        if (b.team === 'player') {
+        if (b.team === 'player' && !b.spent) {
           for (const t of w.targets) {
             if (t.state === 'done' || t.dead) { continue; }
             if (Math.hypot(b.x - t.x, b.y - t.y) < t.r) { onTarget && onTarget(t, b); done(); break; }
@@ -67,10 +68,13 @@ export class Bullets {
         }
 
         for (const tk of tanks) {
-          if (tk.dead || tk.team === b.team) { continue; }
-          if (tk.contains(b.x, b.y, 4)) { onTank && onTank(tk, b); done(); break; }
+          if (tk.dead || tk.team === b.team || tk === b.off) { continue; }
+          if (!tk.meets(b.x, b.y, PAD)) { continue; }
+          const hit = onTank && onTank(tk, b);
+          if (hit && hit.result === 'ricochet') { skip(b, tk, hit); bounced = true; } else { done(); }
+          break;
         }
-        if (removed) { break; }
+        if (removed || bounced) { break; }
 
         if (w.isWallPx(b.x, b.y)) { onWall && onWall(b.x, b.y, b); done(); break; }
       }
@@ -80,6 +84,16 @@ export class Bullets {
       }
     }
   }
+}
+
+/** Glance off a plate: mirrored, slower, weaker, and harmless to signs and parked tanks. */
+function skip(b, tank, hit) {
+  const dot = b.vx * hit.nx + b.vy * hit.ny;
+  b.vx = (b.vx - 2 * dot * hit.nx) * 0.75; b.vy = (b.vy - 2 * dot * hit.ny) * 0.75;
+  b.angle = Math.atan2(b.vy, b.vx);
+  b.x = hit.x + hit.nx * 4; b.y = hit.y + hit.ny * 4;
+  b.off = tank; b.spent = true;
+  b.pen *= 0.75; b.life = Math.min(b.life, 0.5);
 }
 
 export { SPEED as BULLET_SPEED };

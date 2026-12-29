@@ -6,6 +6,7 @@ import { PLAYER_TANKS, DEFAULT_TANK, REPLACED, breachHits } from './content/tank
 import { MOTOR_POOL } from './content/site.js';
 import { load, save } from './core/storage.js';
 import { Bullets } from './entities/bullet.js';
+import { strike, blast, verdict } from './entities/armor.js';
 import { Input } from './core/input.js';
 import { Camera } from './core/camera.js';
 import { Particles } from './core/particles.js';
@@ -215,7 +216,7 @@ class Game {
       if (tank.calm > 5 && tank.hp < tank.maxHp) { tank.hp = Math.min(tank.maxHp, tank.hp + (tank.maxHp * dt) / 18); }
     }
     if (this.hurtT > 0) { this.hurtT -= dt; }
-    if (tank.blockT > 0) { tank.blockT -= dt; }
+    if (tank.noteT > 0) { tank.noteT -= dt; }
 
     for (const e of this.enemies) {
       const shot = e.think(dt, { player: tank, world: this.world, enemies: this.enemies });
@@ -234,7 +235,7 @@ class Game {
           color: ['#cfc6a6', '#a9a284', '#6f6d54'], speed: 150, life: 0.4, size: 3.4, drag: 0.85,
         });
         this.renderer.stamp(x, y, 7, 0.12);
-        this.audio.thud();
+        this.audio.thud(Math.max(0.12, 1 - Math.hypot(x - tank.x, y - tank.y) / 900));
         this.registry.emit('wall:hit', { x, y });
       },
       onTarget: (t, b) => this._hitTarget(t, b),
@@ -280,7 +281,7 @@ class Game {
       this.tank.x + Math.cos(this.tank.angle) * lead + look.x,
       this.tank.y + Math.sin(this.tank.angle) * lead + look.y, dt);
 
-    this.audio.engineState(spd, Math.abs(this.tank.throttle));
+    this.audio.engineState(spd, Math.abs(this.tank.throttle), this.tank.spec);
     this.hud.update(dt, this);
   }
 
@@ -380,13 +381,13 @@ class Game {
     if (t.spec.arty && this.aimPoint) {
       const a = t.spec.arty;
       this.bullets.spawnArc(m.x, m.y, this.aimPoint.x, this.aimPoint.y,
-        { flight: a.flight, splash: a.splash, damage: t.damage });
+        { flight: a.flight, splash: a.splash, damage: t.damage, pen: t.pen });
     } else {
-      this.bullets.spawn(m.x, m.y, m.angle, { damage: t.damage, speed: t.spec.shell });
+      this.bullets.spawn(m.x, m.y, m.angle, { damage: t.damage, pen: t.pen, speed: t.spec.shell });
     }
     // a big gun kicks, an autocannon taps
     this.camera.kick(t.damage >= 20 ? 18 : t.damage >= 4 ? 8 : 2);
-    this.audio.fire(t.damage);
+    this.audio.fire(t.spec.gun);
     const ca = Math.cos(m.angle), sa = Math.sin(m.angle);
     this.particles.burst(m.x + ca * 6, m.y + sa * 6, 14, {
       color: ['#fff3c4', '#ffd47a', '#ff9d4d'], speed: 260, life: 0.32, size: 5,
@@ -400,14 +401,14 @@ class Game {
   }
 
   _enemyFire(e, shot) {
-    this.bullets.spawn(shot.x, shot.y, shot.angle, { team: 'enemy', speed: shot.speed, damage: shot.damage });
+    this.bullets.spawn(shot.x, shot.y, shot.angle, { team: 'enemy', speed: shot.speed, damage: shot.damage, pen: shot.pen });
     const ca = Math.cos(shot.angle), sa = Math.sin(shot.angle);
     this.particles.burst(shot.x + ca * 4, shot.y + sa * 4, 8, {
       color: ['#fff3c4', '#ffd47a', '#ff9d4d'], speed: 200, life: 0.25, size: 4,
       vx: ca * 100, vy: sa * 100, drag: 0.82, shape: 'spark',
     });
     const d = Math.hypot(e.x - this.tank.x, e.y - this.tank.y);
-    this.audio.enemyFire(Math.max(0.15, 1 - d / 900));
+    this.audio.enemyFire(e.spec.gun, d);
     this.registry.emit('enemy:fire', e);
   }
 
@@ -427,43 +428,61 @@ class Game {
     }
   }
 
-  _hitEnemy(e, b) {
-    const n = e.takes(b), held = n < (b.damage || 1);
-    if (held) { this.audio.thud(); this._sparks(b); } else { this.audio.hit(); }
-    this.camera.kick(4);
-    this.particles.burst(b.x, b.y, held ? 5 : 12, {
-      color: ['#efe9d6', '#c8532d', '#4a4e47'], speed: 200, life: 0.45, size: 4, drag: 0.86,
-    });
+  /** A shell meets an enemy; `hit` is given for a howitzer blast, otherwise worked out from the plate. */
+  _hitEnemy(e, b, hit = strike(e, b)) {
+    if (!hit) { return null; }
+    const x = hit.x ?? b.x, y = hit.y ?? b.y, hurt = hit.damage > 0;
+    this._plate(e, hit, x, y, b);
+    this.camera.kick(hurt ? 5 : 3);
+    if (hurt) {
+      this.particles.burst(x, y, 12, {
+        color: ['#efe9d6', '#c8532d', '#4a4e47'], speed: 200, life: 0.45, size: 4, drag: 0.86,
+      });
+    }
     this.registry.emit('enemy:hit', e);
-    if (e.hurt(n)) {
+    if (e.hurt(hit.damage)) {
       this._explode(e.x, e.y);
       this.hud.showToast(`${e.spec.name} destroyed`, 'it will be back in a while');
       this.registry.emit('enemy:destroyed', e);
     }
+    return hit;
   }
 
-  /** A shell the front plate took the sting out of: bright sparks flying back off it. */
-  _sparks(b) {
-    this.particles.burst(b.x, b.y, 12, {
-      color: ['#ffffff', '#fff3c4', '#ffd47a'], speed: 240, life: 0.28, size: 3,
-      vx: -Math.cos(b.angle) * 150, vy: -Math.sin(b.angle) * 150, drag: 0.84, shape: 'spark',
+  /** The sound, sparks and note of a shell on plate, whoever's plate it is. */
+  _plate(tk, hit, x, y, b) {
+    const d = Math.hypot(x - this.tank.x, y - this.tank.y), near = Math.max(0.25, 1 - d / 1100);
+    if (hit.result === 'ricochet') { this.audio.ricochet(near); } else if (hit.damage > 0) { this.audio.hit(near); } else { this.audio.clang(near); }
+    const note = verdict(hit);
+    if (note) { tk.note = note; tk.noteT = 1.1; this._sparks(x, y, hit, b); }
+  }
+
+  /** A shell the plate kept out: bright sparks flying off it. */
+  _sparks(x, y, hit, b) {
+    const glance = hit.result === 'ricochet' ? 1 : -1;       // on along the plate, or straight back
+    this.particles.burst(x, y, 14, {
+      color: ['#ffffff', '#fff3c4', '#ffd47a'], speed: 170, life: 0.32, size: 3,
+      vx: (hit.nx || 0) * 90 + Math.cos(b.angle) * 150 * glance, vy: (hit.ny || 0) * 90 + Math.sin(b.angle) * 150 * glance,
+      drag: 0.84, shape: 'spark',
     });
   }
 
   _hurtPlayer(b) {
     const tank = this.tank;
-    this.particles.burst(b.x, b.y, 12, {
+    if (tank.shield > 0) { this.audio.clang(0.6); return null; }
+    const hit = strike(tank, b);
+    if (!hit) { return null; }
+    const x = hit.x, y = hit.y;
+    this._plate(tank, hit, x, y, b);
+    tank.calm = 0;
+    this.registry.emit('player:hit', tank);
+    if (!hit.damage) { this.camera.kick(6); return hit; }
+    this.particles.burst(x, y, 12, {
       color: ['#fff3c4', '#c8532d', '#5f6b3c'], speed: 200, life: 0.45, size: 4, drag: 0.86,
     });
-    if (tank.shield > 0) { this.audio.thud(); return; }
-    const n = tank.takes(b);
-    if (n < (b.damage || 1)) { this._sparks(b); }
-    tank.hp -= n;
-    tank.calm = 0;
+    tank.hp -= hit.damage;
     this.hurtT = 0.35;
     this.camera.kick(10);
     this.audio.hurt();
-    this.registry.emit('player:hit', tank);
     if (tank.hp < 0.01) {
       tank.hp = 0;
       tank.dead = true;
@@ -472,11 +491,12 @@ class Game {
       this.hud.showToast('Knocked out', 'towing you back to the Motor Pool…');
       this.registry.emit('player:down', tank);
     }
+    return hit;
   }
 
   _explode(x, y) {
     this.camera.kick(14);
-    this.audio.boom();
+    this.audio.boom(Math.hypot(x - this.tank.x, y - this.tank.y));
     this.renderer.stamp(x, y, 26, 0.22);
     this.particles.burst(x, y, 34, {
       color: ['#fff3c4', '#ffd47a', '#c8532d', '#262a1d'], speed: 300, life: 0.8, size: 6, drag: 0.88,
@@ -489,7 +509,7 @@ class Game {
   /** A howitzer shell lands: everything in the blast radius takes the hit. */
   _splash(b) {
     this.camera.kick(8);
-    this.audio.boom();
+    this.audio.boom(Math.hypot(b.x - this.tank.x, b.y - this.tank.y));
     this.renderer.stamp(b.x, b.y, 18, 0.16);
     this.particles.burst(b.x, b.y, 26, {
       color: ['#fff3c4', '#ffd47a', '#c8532d', '#6f6d54'], speed: 260, life: 0.6, size: 5, drag: 0.86,
@@ -498,7 +518,7 @@ class Game {
       color: 'rgba(120,118,100,0.55)', speed: 90, life: 1.2, size: 11, shape: 'smoke', drag: 0.92, fade: 0.4,
     });
     for (const e of this.enemies) {
-      if (!e.dead && e.distTo(b.x, b.y) < b.splash) { this._hitEnemy(e, b); }
+      if (!e.dead && e.distTo(b.x, b.y) < b.splash) { this._hitEnemy(e, b, blast(e, b)); }
     }
     const bay = this.world.parked.find((p) => insideConvex(p.poly, b.x, b.y));
     if (bay && !this.tank.dead) { this._take(bay.bay, b); }
@@ -613,7 +633,7 @@ class Game {
  * fonts arrive late they simply appear - nothing needs to wait for them,
  * and a font CDN that never answers can no longer hold the game hostage.
  */
-export const VERSION = '2026.12.29-2';
+export const VERSION = '2026.12.29-3';
 
 const boot = () => {
   try {

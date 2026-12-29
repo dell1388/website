@@ -86,10 +86,14 @@ scale drawings and written in metres (8 px = 1 m). Your tanks
 park in `MOTOR_POOL` bays in the hub; shoot one to take it. Every tank is one
 role taken to an extreme, and `look` lets the Strv 103's camera lean toward the
 mouse. Reloads are balanced against the FV4005's ten seconds.
-`armor` is the share of a hit the front plate stops (IS-7 0.6, HSTV-L none): it
-counts for shells striking within 45° of the nose (`FRONT`), for both sides, and
-never for howitzer shells, which land on the roof. Each hull's
-collision box is its real footprint (`hullBox()` in `render/models.js`).
+`hull` and `turret` are [front, sides, rear] plate in mm and `pen` what the gun goes
+through, World of Tanks figures or War Thunder's where a tank isn't in it (sources in
+that file). `entities/armor.js` has the rules, the same for both sides: a shell whose
+path crosses hull and turret hits either at random; angle, turned or sloped, makes
+plate count for more, and past 70° the shell skips off; penetration varies by 25%
+either way; through is full damage, stopped is none. Howitzer shells burst on the
+roof, or do half at most from beside. The turret's box is `T` in `render/models.js`.
+Each hull's collision box is its real footprint (`hullBox()` in `render/models.js`).
 
 Enemy tanks live in `ENEMIES` in `content/site.js` (each names a `model`):
 `patrol` ones drive a `route` of tile points, `guard` ones hold an `at` point
