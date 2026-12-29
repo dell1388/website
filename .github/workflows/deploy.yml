@@ -84,6 +84,15 @@ jobs:
             echo "$p -> $code"
             [ "$code" = 200 ] || exit 1
           done
+          # The wizard game's socket: 101 means that it connected.
+          ws=$(curl -s --http1.1 -m 4 -o /dev/null -w '%{http_code}' -H 'Connection: Upgrade' -H 'Upgrade: websocket' \
+            -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' https://benpewitt.com/ws || true)
+          echo "wizard game socket -> $ws"
+          [ "$ws" = 101 ] || echo "::warning::the wizard game does not connect"
+          for p in /DEPLOY.md /security/setup.sh /accounts/server/app.py /baby-names/server/app.py; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "https://benpewitt.com$p")
+            [ "$code" = 404 ] || [ "$code" = 403 ] || echo "::warning::$p can be downloaded"
+          done
           n=$(curl -sI https://benpewitt.com/ | grep -ciE '^(strict-transport|x-content-type|x-frame|content-security|referrer|permissions)')
           echo "security headers: $n of 6"
           [ "$n" = 6 ] || echo "::warning::security headers missing"
