@@ -72,7 +72,6 @@ body {
 .tr { grid-column: 3; grid-row: 1; justify-self: end; display: flex; gap: 8px; }
 .bl { grid-column: 1; grid-row: 3; align-self: end; }
 .br { grid-column: 3; grid-row: 3; justify-self: end; align-self: end; }
-.bc { grid-column: 2; grid-row: 3; justify-self: center; align-self: end; }
 
 .eyebrow {
   display: block;
@@ -130,51 +129,14 @@ body {
 .chip.off { color: var(--ink-soft); background: var(--paper-2); }
 .chip.off .ico::after { content: '✕'; font-size: 9px; margin-left: 2px; }
 
-/* objectives */
-.obj-panel { width: 260px; }
-.obj-panel ul { list-style: none; padding: 4px 0; display: grid; }
-.obj {
-  display: grid;
-  grid-template-columns: 10px 1fr auto;
-  align-items: center;
-  gap: 9px;
-  font-size: 13px;
-  line-height: 1;
-  padding: 7px 12px;
-  border-bottom: 1px solid var(--rule);
-  cursor: pointer;
-  transition: background 0.12s;
-}
-.obj:last-child { border-bottom: 0; }
-.obj:hover { background: var(--paper-2); }
-.obj .pip {
-  width: 9px; height: 9px;
-  background: var(--pip, var(--olive));
-  border: 1.5px solid var(--ink);
-}
-.obj .obj-name { color: var(--ink); }
-.obj .obj-state {
-  font-family: var(--font-label);
-  font-size: 9.5px;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--ink-soft);
-}
-.obj.visited .obj-state { color: var(--olive); }
-.obj.locked { opacity: 0.5; cursor: default; }
-.obj.locked:hover { background: none; }
-.obj.open { background: rgba(95, 107, 60, 0.14); }
-.obj.open .obj-state { color: var(--olive); }
-
 .statline {
   font-family: var(--font-label);
   font-size: 10px;
   font-weight: 600;
   letter-spacing: 0.14em;
   color: var(--ink-soft);
-  border-top: 2px solid var(--ink);
-  padding: 6px 10px;
+  border-top: 1px solid var(--rule);
+  padding: 6px 0 0;
   text-align: center;
 }
 
@@ -213,22 +175,34 @@ body {
 .log-panel li.in .what { color: var(--signal); }
 .log-panel .why { grid-column: 1 / -1; font-size: 10.5px; color: var(--ink-soft); }
 
-/* gauges */
-.gauge-panel {
-  padding: 9px 14px 10px;
-  display: grid;
-  gap: 6px;
-  justify-items: center;
-  min-width: 380px;
-}
-.gauge { display: grid; gap: 3px; width: 100%; }
+/* health and speed, bottom left */
+.gauge-panel { width: 290px; display: grid; gap: 7px; padding-bottom: 9px; }
+.gauge-panel > :not(.eyebrow) { margin: 0 12px; }
+.gauge-panel .eyebrow { font-size: 11px; padding: 4px 12px 5px; }
+.gauge { display: grid; gap: 3px; padding-top: 1px; }
 .gauge-label {
   font-family: var(--font-label);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.2em;
-  color: var(--ink-soft);
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ink);
 }
+.pace { display: grid; grid-template-columns: 112px 1fr; align-items: end; gap: 12px; }
+.dial { display: block; width: 112px; }
+.dial path { fill: none; }
+.dial .dial-back { stroke: var(--ink); stroke-width: 11; }
+.dial .dial-arc { stroke: var(--amber); stroke-width: 7; stroke-dasharray: 100 200; stroke-dashoffset: 100; }
+.dial .dial-ticks { stroke: var(--ink); stroke-width: 1.6; }
+.dial .dial-needle { transform-origin: 50px 50px; }
+.dial .dial-needle path { fill: var(--signal); stroke: var(--ink); stroke-width: 0.8; }
+.dial .dial-hub { fill: var(--ink); }
+.pace-read { display: grid; grid-template-columns: auto 1fr; align-items: baseline; column-gap: 6px; font-family: var(--font-label); color: var(--ink-soft); font-size: 12px; font-weight: 600; letter-spacing: 0.06em; padding-bottom: 2px; }
+.pace-read b { font-family: var(--font-body); font-size: 30px; line-height: 1; letter-spacing: 0; color: var(--ink); min-width: 1.85em; text-align: right; }
+.pace-read small { grid-column: 1 / -1; font-size: 10.5px; font-weight: 400; text-align: right; }
+.pace-read i { font-style: normal; }
 .bar {
   width: 100%;
   height: 8px;
@@ -236,7 +210,6 @@ body {
   border: 1.5px solid var(--ink);
   overflow: hidden;
 }
-.gauge.small .bar { height: 5px; }
 .fill {
   display: block;
   height: 100%;
@@ -246,8 +219,6 @@ body {
   background: var(--amber);
   transition: transform 0.05s linear;
 }
-.fill.ready { background: var(--olive); }
-.fill.speed { background: var(--ink-soft); }
 .fill.armor { background: var(--olive); transition: transform 0.2s ease; }
 .fill.armor.low { background: var(--signal); }
 
@@ -527,8 +498,9 @@ kbd.wide { min-width: 56px; }
 
 /* ------------------------------------------------------------- responsive */
 @media (max-width: 1080px) {
-  .obj-panel { width: 220px; }
-  .gauge-panel { min-width: 260px; }
+  .gauge-panel { width: 250px; }
+  .pace { grid-template-columns: 90px 1fr; }
+  .dial { width: 90px; }
   .keyhint { font-size: 11px; }
 }
 
@@ -541,10 +513,10 @@ kbd.wide { min-width: 56px; }
   }
   .tl { grid-column: 1; grid-row: 1; min-width: 0; }
   .tr { grid-column: 2; grid-row: 1; }
-  .bl, .br { display: none; }
+  .br { display: none; }
   .log-panel { top: 56px; right: 8px; max-height: calc(100vh - 200px); }
   #toast { grid-column: 1 / -1; grid-row: 2; align-self: start; max-width: 92vw; }
-  .bc { grid-column: 1 / -1; grid-row: 3; justify-self: stretch; }
+  .bl { grid-column: 1 / -1; grid-row: 3; justify-self: stretch; }
 
   .room-panel { min-width: 0; max-width: 100%; }
   .room-panel h1 { font-size: 17px; padding: 8px 10px 2px; }
@@ -557,7 +529,15 @@ kbd.wide { min-width: 56px; }
     overflow: hidden;
   }
 
-  .gauge-panel { min-width: 0; width: 100%; padding: 7px 10px 8px; }
+  /* one row: health, then the dial and the number */
+  .gauge-panel { width: 100%; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 4px 10px; padding-bottom: 7px; }
+  .gauge-panel > :not(.eyebrow) { margin: 0; }
+  .gauge-panel .eyebrow, .gauge-panel .touchhint { grid-column: 1 / -1; }
+  .gauge { padding: 0 0 3px 10px; }
+  .pace { grid-template-columns: 58px auto; gap: 6px; padding-right: 10px; }
+  .dial { width: 58px; }
+  .pace-read b { font-size: 20px; }
+  .pace-read small, .gauge-panel .statline { display: none; }
   .keyhint { display: none; }
   .chip { padding: 8px 10px; }
   .chip .lbl { display: none; }

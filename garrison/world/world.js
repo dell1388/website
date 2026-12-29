@@ -1,4 +1,4 @@
-import { MAP, CITY, COUNTRY, ROOMS, SPAWN, ROADS, TRACKS, RIVER, RAILWAY, FRONT_LINE, CHASE_LINE, SAFE_LINE } from '../content/site.js';
+import { MAP, CITY, COUNTRY, ROOMS, SPAWN, ROADS, TRACKS, RIVER, RAILWAY, LAIR, FRONT_LINE, CHASE_LINE, SAFE_LINE } from '../content/site.js';
 import { makeRng } from '../core/rng.js';
 import { smoothLine, joinLines, bbox, insideConvex, nearLine, lineBeyond, lineNear } from './geom.js';
 import { buildCity } from './city.js';
@@ -93,6 +93,9 @@ export function buildWorld() {
       const tx = x / TILE, ty = y / TILE;
       return COUNTRY.find(({ box: [bx, by, w, h] }) => tx >= bx && tx < bx + w && ty >= by && ty < by + h) || null;
     },
+    /** In the boss's lair? */
+    inLair(p) { return Math.hypot(p.x - LAIR.x * TILE, p.y - LAIR.y * TILE) < LAIR.r * TILE; },
+    lair: LAIR,
     isEast(p) { return p.x > world.riverX(p.y); },
     /** Distance from the edge of the nearest street (negative on it). */
     roadGap(x, y) {

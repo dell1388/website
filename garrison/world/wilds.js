@@ -10,7 +10,7 @@
  * come over it, hulls don't) is never far away. Trees are only drawn; everything goes through.
  * At the end some half cover goes into the city streets too.
  */
-import { CITY, ENEMIES } from '../content/site.js';
+import { CITY, ENEMIES, LAIR } from '../content/site.js';
 import { makeRng, TAU } from '../core/rng.js';
 import { rectPoly, discPoly, bbox, tooClose, nearLine, lineBeyond, pointAt, lineNear, hull } from './geom.js';
 
@@ -31,6 +31,9 @@ export function buildWilds(world) {
   const onLine = (r, x, y, d) => lineBeyond(r.line, x, y) < r.hw + d && nearLine(r.line, x, y).d < r.hw + d;
   const onRoad = (x, y, d) => ways.some((r) => onLine(r, x, y, d));
 
+  const den = { x: LAIR.x * T, y: LAIR.y * T, r: LAIR.r * T };
+  const inLair = (x, y, d = 0) => Math.hypot(x - den.x, y - den.y) < den.r + d;
+
   /** Room for something here? `gap` px to anything solid, `road` to the edge of a road. */
   const fits = (poly, { gap = 50, road = 12, crew = 80 } = {}) => {
     const b = bbox(poly), cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2, R = Math.hypot(b.x1 - b.x0, b.y1 - b.y0) / 2;
@@ -42,6 +45,7 @@ export function buildWilds(world) {
         if (near && near.some((s) => tooClose(poly, s.poly, gap))) { return false; }
       }
     }
+    if (inLair(cx, cy, R + 20)) { return false; }
     if (onLine(river, cx, cy, R + 30) || onLine(rail, cx, cy, R + 24)) { return false; }
     if (ways.some((r) => onLine(r, cx, cy, R + road) && lineNear(poly, r.line, r.hw + road))) { return false; }
     if (world.rooms.some((r) => b.x1 > r.x * T - 40 && b.x0 < (r.x + r.w) * T + 40 && b.y1 > r.y * T - 40 && b.y0 < (r.y + r.h) * T + 40)) { return false; }
@@ -118,6 +122,21 @@ export function buildWilds(world) {
       if (zone(x, y) !== 'city') { low('bank', x + Math.cos(a) * 62, y + Math.sin(a) * 62, 74, a + Math.PI / 2, false); }
     }
   }
+
+  // the boss's lair: a trampled clearing ringed with earthworks, open at three sides, wrecks of
+  // the last ones to call round it, and a net to stand under
+  spot('den', 3, den.x, den.y, den.r);
+  for (let i = 0; i < 12; i++) {
+    const q = Math.PI + (i / 12) * TAU, R = den.r - 34;
+    if (i % 4) { low('bank', den.x + Math.cos(q) * R, den.y + Math.sin(q) * R, 96, q + Math.PI / 2, false); }
+  }
+  for (const [q, d, a] of [[0.3, 84, 2.9], [2.0, 86, 2.3], [-0.45, 64, 1.4], [0.9, 92, -0.5]]) {
+    const x = den.x + Math.cos(q) * (den.r + d), y = den.y + Math.sin(q) * (den.r + d);
+    solid('wreck', rectPoly(x, y, 54, 28, a), false, { x, y, a });
+  }
+  for (const [q, d] of [[-1.2, 0.5], [1.5, 0.36], [0.3, 0.66], [2.6, 0.55]]) { spot('crater', 4, den.x + Math.cos(q) * den.r * d, den.y + Math.sin(q) * den.r * d, rng.range(12, 22)); }
+  spot('net', 5, den.x, den.y, 74);
+  label(den.x, den.y + den.r - 70, LAIR.name.toUpperCase());
 
   // the farm, the hamlets, the lumber camp
   const farm = (cx, cy, tone) => {
@@ -199,7 +218,7 @@ export function buildWilds(world) {
     const clump = Math.sin(x * 0.0061 + 2) * Math.sin(y * 0.0073) + 0.5 * Math.sin((x + y) * 0.013);
     const edge = z === 'forest' ? Math.min(x - city.x1, world.pxW - x, y - at(0, -8)[1]) : 999;
     const want = z === 'forest' ? (edge < 150 ? 1 : clump > 0.1 ? TREES.forest : 0.34) : clump > 0.3 ? TREES[z] * 2.4 : TREES[z] * 0.4;
-    if (roll > want || onRoad(x, y, r * 0.6) || onLine(river, x, y, r + 8) || [0, 1, 2, 3, 4, 5, 6].some((k) => world.isBlockedPx(x + (k && Math.cos(k) * r * 0.7), y + (k && Math.sin(k) * r * 0.7)))) { continue; }
+    if (roll > want || inLair(x, y, r * 0.4) || onRoad(x, y, r * 0.6) || onLine(river, x, y, r + 8) || [0, 1, 2, 3, 4, 5, 6].some((k) => world.isBlockedPx(x + (k && Math.cos(k) * r * 0.7), y + (k && Math.sin(k) * r * 0.7)))) { continue; }
     spot(world.isEast({ x, y }) || z === 'meadows' && roll < 0.1 ? 'pine' : 'tree', 11, x, y, r);
   }
 }

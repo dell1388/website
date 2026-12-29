@@ -14,18 +14,25 @@ const SOUND = 2700;                   // px/s: a shot across the map is seen bef
 const TAU = Math.PI * 2;
 
 /*
- * The guns. Each part is [seconds, level, pitch...] (see _shot). The seconds are to silence:
- * a part is down to a tenth after a quarter of them.
- * The 183 is the measure of the rest: they are up to twice as sharp, never half as big.
+ * The guns, one voice for every caliber in the game. Each part is [seconds, level, pitch...] (see _shot).
+ * The seconds are to silence: a part is down to a tenth after a quarter of them.
+ * The 183 is the measure of the rest: they are up to twice as sharp, never half as big. What sets
+ * them apart, small to big: the bark falls from 800 Hz to nothing, the roll grows from one second
+ * to four, and each has a habit of its own: the 88 and the
+ * 105 ring down the barrel (ring), the Strv cracks twice off the houses (slap), the 120 rams its next round (clack), and from 122 up a second,
+ * deeper blow follows the first (beat), later the bigger the gun.
  */
 const VOICES = {
-  75: { crack: [0.06, 0.6, 3300, 1500], bark: [0.62, 1.15, 690], blast: [0.7, 0.9, 2700, 95, 0.24], thump: [0.66, 0.95, 148, 46, 0.16], roll: [1.5, 0.75, 330] },
-  105: { crack: [0.07, 0.5, 2700, 1200], bark: [0.7, 1.05, 480], blast: [0.8, 0.96, 2300, 72, 0.36], thump: [0.84, 1, 120, 36, 0.22], roll: [2.4, 0.95, 290] },
-  120: { crack: [0.08, 0.5, 2300, 1050], bark: [0.7, 1.05, 390], blast: [0.8, 1, 2100, 62, 0.42], thump: [0.8, 0.95, 112, 33, 0.25], roll: [2.5, 0.95, 280] },
-  130: { crack: [0.09, 0.5, 2000, 950], bark: [0.8, 0.95, 290], blast: [0.86, 1, 2000, 56, 0.48], thump: [0.95, 1, 98, 27, 0.28], roll: [3, 1, 270] },
+  75: { crack: [0.05, 0.75, 3900, 1900], bark: [0.68, 1.35, 800], blast: [0.72, 0.85, 3200, 120, 0.22], thump: [0.62, 0.95, 172, 58, 0.14], roll: [1.2, 0.8, 420] },
+  88: { crack: [0.08, 0.9, 3300, 1400], bark: [0.74, 1.15, 560], ring: [340, 0.6, 0.15], blast: [0.76, 0.85, 2500, 86, 0.36], thump: [0.74, 0.92, 138, 42, 0.18], roll: [1.8, 0.8, 320] },
+  105: { crack: [0.07, 0.55, 2700, 1200], bark: [0.7, 1.1, 470], ring: [205, 0.75, 0.13], blast: [0.8, 0.95, 2300, 72, 0.36], thump: [0.84, 1, 120, 36, 0.22], roll: [2.3, 0.9, 290] },
+  120: { crack: [0.06, 0.4, 2200, 1000], bark: [0.62, 1.05, 350], blast: [0.7, 1, 1900, 62, 0.34], thump: [0.76, 1, 108, 34, 0.22], roll: [2.2, 0.95, 270], clack: [0.13, 0.32] },
+  122: { crack: [0.1, 0.42, 1900, 900], bark: [0.85, 0.9, 300], blast: [0.9, 0.95, 1800, 56, 0.5], thump: [0.9, 0.95, 102, 30, 0.28], beat: [0.075, 0.55, 74, 30], roll: [2.9, 0.95, 260] },
+  130: { crack: [0.09, 0.6, 2300, 1000], bark: [0.8, 1.1, 330], blast: [0.86, 1, 2100, 60, 0.5], thump: [0.9, 1, 106, 34, 0.26], beat: [0.11, 0.85, 88, 36], roll: [2.8, 0.95, 290] },
+  152: { crack: [0.07, 0.24, 1300, 700], bark: [0.9, 0.5, 190], blast: [1, 1, 1300, 42, 0.6], thump: [1.15, 1, 80, 21, 0.34], beat: [0.14, 0.9, 54, 21], roll: [4, 1.1, 210] },
   183: { crack: [0.1, 0.5, 1700, 900], blast: [0.8, 1, 1900, 50, 0.52], thump: [0.97, 1, 90, 24, 0.3], roll: [3.2, 0.95, 260], breech: [0.26, 0.09] },
   // the Strv 103's long barrel: a whip-crack that comes back off the houses
-  long105: { crack: [0.09, 0.8, 3500, 1700], slap: [0.085, 0.55, 2100], bark: [0.6, 1.1, 590], blast: [0.72, 0.95, 2800, 80, 0.42], thump: [0.72, 0.95, 134, 40, 0.2], roll: [2.2, 0.85, 300] },
+  long105: { crack: [0.1, 1.05, 4200, 2000], slap: [0.095, 0.95, 2300], bark: [0.56, 1.2, 680], blast: [0.7, 0.85, 3200, 84, 0.46], thump: [0.7, 0.92, 132, 40, 0.2], roll: [2.2, 0.8, 320] },
 };
 const voice = (spec) => VOICES[spec.voice] || VOICES[Object.keys(VOICES).map(Number).filter((k) => k).reduce((a, b) => (Math.abs(b - spec.gun) < Math.abs(a - spec.gun) ? b : a))];
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
@@ -243,27 +250,26 @@ export class Audio {
     });
   }
 
-  /** speed01, throttle, boost: 0..1. `spec.engine` has its cylinders and revs; boost sends any of them over the top. */
-  engineState(speed01, throttle, spec = {}, boost = 0) {
+  /** speed01, throttle: 0..1. `spec.engine` has its cylinders and revs. */
+  engineState(speed01, throttle, spec = {}) {
     const e = this.engine;
     if (!e) { return; }
     const t = this.ctx.currentTime, set = (p, v, k = 0.12) => p.setTargetAtTime(v, t, k);
     const m = { cyl: 12, idle: 650, max: 2100, ...(spec.engine || {}) };
     if (!spec.turbine) { this._fitEngine(e, spec); }
-    const push = boost * (0.35 + 0.65 * throttle);                    // off the throttle it only blips
-    const load = clamp01(throttle * 0.75 + push * 0.35), revs = clamp01(speed01 * 0.72 + throttle * 0.28);
-    const rpm = (m.idle + (m.max - m.idle) * revs) * (1 + push * 0.4);
+    const load = throttle * 0.75, revs = clamp01(speed01 * 0.72 + throttle * 0.28);
+    const rpm = m.idle + (m.max - m.idle) * revs;
     // A four-stroke fires each cylinder every other turn, and each bank of the V has a pipe of
     // its own, so the beat you hear is half the engine's: a V12 at 1850 turns gives 92 a second.
     const hz = (rpm / 240) * m.cyl, mix = clamp01((hz - 48) / 44);
     const piston = spec.turbine ? 0 : 1, jet = 1 - piston;
     for (const r of e.runs) { set(r.src.playbackRate, hz / r.hz, 0.14); }
     set(e.low.gain, Math.cos((mix * Math.PI) / 2)); set(e.high.gain, Math.sin((mix * Math.PI) / 2));
-    set(e.tone.frequency, 480 + revs * 700 + load * 900 + push * 700);
-    set(e.gain.gain, piston * (0.075 + revs * 0.03 + load * 0.035 + push * 0.02), 0.18);
+    set(e.tone.frequency, 480 + revs * 700 + load * 900);
+    set(e.gain.gain, piston * (0.075 + revs * 0.03 + load * 0.035), 0.18);
     set(e.hiss.frequency, 600 + revs * 700); set(e.works.gain, piston * (0.004 + revs * revs * 0.018 + load * 0.008));
-    set(e.links.playbackRate, 0.4 + speed01 * 1.9 + push * 0.4); set(e.tracks.gain, speed01 * (0.03 + speed01 * 0.05 + push * 0.015));
-    const spool = 0.3 + revs * 0.6 + push * 0.45;
+    set(e.links.playbackRate, 0.4 + speed01 * 1.9); set(e.tracks.gain, speed01 * (0.03 + speed01 * 0.05));
+    const spool = 0.3 + revs * 0.65;
     for (const [o, k] of e.whine) { set(o.frequency, (700 + spool * 1900) * k, 0.55); }
     set(e.roar.frequency, 260 + spool * 560, 0.4); set(e.jet.gain, jet * (0.08 + spool * 0.21), 0.35);
     if (t > this.nextRumble) {
@@ -301,10 +307,9 @@ export class Audio {
   /* -------------------------------------------------------------------- guns */
 
   /**
-   * One shot. A gun this size is never small: what tells a 75 from a 183 is how sharp it is and
-   * how high it barks, not how soon it is over. So every voice keeps its body for a third of a
-   * second at least and its thunder after that, and only the pitches, the edge and the length of
-   * the roll go by the gun (VOICES).
+   * One shot. A gun this size is never small: what tells a 75 from a 183 is how sharp it is, how
+   * high it barks and what follows the bang, not how soon it is over. So every voice keeps its
+   * body for a third of a second at least and its thunder after that (VOICES).
    */
   _shot(t, v, vol, { out = this.blast, air = 1 } = {}) {
     const part = (p, f) => { if (p) { f(...p); } };
@@ -314,6 +319,9 @@ export class Audio {
     part(v.blast, (dur, a, f0, f1, send) => this._noise(t, dur, a * vol, { f0, f1, attack: 0.002, send, out }));
     part(v.thump, (dur, a, f0, f1, send) => this._tone(t, dur, a * vol, { f0, f1, slide: 0.6, send, out }));
     part(v.roll, (dur, a, f) => this._noise(t + 0.05, dur, a * vol, { buf: this.brown, f0: f, f1: 45, attack: 0.08, send: 0.4 }));
+    part(v.ring, (f, dur, a) => this._ring(t + 0.012, f, dur, a * vol * air));
+    part(v.beat, (at, a, f0, f1) => { this._tone(t + at, 0.8, a * vol, { f0, f1, slide: 0.5, attack: 0.012, send: 0.3, out }); this._noise(t + at, 0.7, a * vol * 0.7, { f0: 620, f1: 48, attack: 0.012, send: 0.35, out }); });
+    part(v.clack, (at, a) => { for (const [d, f, k] of [[0, 520, 1], [0.055, 340, 0.8]]) { this._noise(t + at + d, 0.07, a * k * vol * air, { type: 'bandpass', f0: f * 2.4, f1: f, q: 1.6, attack: 0.001, send: 0.2 }); this._tone(t + at + d, 0.09, a * 0.6 * k * vol * air, { type: 'triangle', f0: f, f1: f * 0.7 }); } });
     part(v.breech, (at, a) => this._tone(t + at, 0.12, a * vol * air, { type: 'triangle', f0: 210, f1: 120, send: 0.3 }));
   }
 
@@ -327,7 +335,7 @@ export class Audio {
   enemyFire(spec, d = 0) {
     if (!this.ctx) { return; }
     const near = Math.max(0.2, 1 - d / 1300), t = this.ctx.currentTime + d / SOUND;
-    const dull = this.ctx.createBiquadFilter(); dull.type = 'lowpass'; dull.frequency.value = 240 + 3200 * near * near;
+    const dull = this.ctx.createBiquadFilter(); dull.type = 'lowpass'; dull.frequency.value = 300 + 4200 * near * near;
     dull.connect(this.blast);
     const s = this.ctx.createGain(); s.gain.value = 0.5 - near * 0.35; dull.connect(s); s.connect(this.echo);
     this._shot(t, voice(spec), 0.66 * near, { out: dull, air: near * near });

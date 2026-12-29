@@ -8,6 +8,8 @@ import {
 
 const SAND = ['#a8935f', '#b5a06b', '#c1ad79', '#cfbd8c', '#8f7c4e'];
 const NATO = ['#44523a', '#4e5d3f', '#5b6b49', '#6b7b58', '#3b4731'];
+// the 2A7+ as it is shown: sand, with hard-edged patches of slate and clay
+const PLUS = ['#a59b7d', '#b1a789', '#beb598', '#cec6ab', '#877e64'], SLATE = '#6c7069', CLAY = '#8a6f52';
 const PINE = ['#48553a', '#526041', '#5f6e4b', '#6f7f5a', '#3e4931'];
 const GREEN = '#5d6a3c', BROWN = '#7a4c2d', BLACK = '#23251f', EARTH = '#5e4936';
 const tones = (t, set) => set.map((c) => lit(t, c));
@@ -358,56 +360,67 @@ export const ENEMY_MODELS = {
   },
 
   /**
-   * Leopard 2A4. Hull 7.72 x 3.70 m, heavier skirts over the front wheels, two big round fans
-   * at the back. The turret is all flat plates: a blunt front with the gunner's sight let into
-   * its right side, the commander's periscope on a post, a deep bustle; 120 mm Rh with its sleeve.
+   * Leopard 2A7+. Hull 7.72 m, 4.0 m wide over its bolt-on side armor. What sets it apart from
+   * the older ones from above: the arrowhead of spaced armor either side of the gun, slab-sided
+   * modules down the turret and hull, the long 120 mm L/55 (10.97 m over all), a remote machine
+   * gun on the roof, the panorama sight behind the commander, and the cooling unit and racks behind.
    */
   leopard2: {
-    L: 7.72, W: 3.7,
-    T: { px: -0.1, f: 2.1, b: 2.33, hw: 1.65 },
+    L: 7.72, W: 4.0,
+    T: { px: -0.1, f: 2.5, b: 2.95, hw: 1.74 },
     draw(g, t) {
-      const [base, deck, top, pale, dark] = tones(t, NATO);
-      const out = sym([[3.6, 1.35], [3.65, 1.45], [3.86, 1.5], [3.86, 1.85], [1.57, 1.85], [1.57, 1.8], [-3.8, 1.8], [-3.86, 1.68], [-3.86, 0]]);
-      hull(g, t, out, base, { tracks: { x0: -3.8, x1: 1.5, w: 0.22, half: 1.8 } });
-      pane(g, sym([[3.6, 1.36], [2.95, 1.42], [2.6, 1.52], [-3.8, 1.52]]), deck, 0.8);
-      pane(g, sym([[3.6, 1.36], [2.95, 1.42], [2.95, 0]]), pale, 0.7); pane(g, sym([[2.95, 1.42], [1.9, 1.5], [1.9, 0]]), top, 0.7);
-      camo(g, t, out, [
-        [EARTH, [[3.7, 0.2], [2.7, -0.4], [2.2, 0.5], [3.0, 1.3]]], [BLACK, [[3.4, -1.9], [2.5, -1.2], [1.6, -1.3], [1.8, -2.0]]],
-        [EARTH, [[1.0, -1.9], [-0.4, -1.9], [-0.8, -1.4], [0.8, -1.3]]], [BLACK, [[0.8, 1.9], [-0.5, 1.3], [-1.7, 1.5], [-0.9, 2.0]]],
-        [EARTH, [[-2.0, 1.6], [-2.6, 0.2], [-3.9, 0.7], [-3.4, 1.9]]], [BLACK, [[-2.2, -0.6], [-3.2, -1.7], [-4.0, -0.8], [-3.0, 0.1]]],
-      ]);
-      two((k) => {
-        slab(g, 3.84, 1.6, 1.54 * k, 1.84 * k, top, 0.9); for (const x of [3.1, 2.34]) { seg(g, x, 1.54 * k, x, 1.84 * k, 0.9, INK); }     // heavy skirts
-        for (const x of [0.6, -0.5, -1.6, -2.7]) { seg(g, x, 1.56 * k, x, 1.79 * k, 0.8, INK); }
-        lamp(g, 3.42, 1.12 * k, dark, 0.13); slab(g, 3.5, 3.34, 0.84 * k, 0.96 * k, dark, 0.6); hook(g, 3.5, 0.56 * k);
-        slab(g, 2.86, 2.1, 0.98 * k, 1.32 * k, dark, 0.6);                                                        // non-slip
-        for (const [x, y] of [[2.7, 1.06], [2.5, 1.2], [2.3, 1.08], [2.2, 1.24], [2.66, 1.24]]) { dot(g, x, y * k, 0.03, '#8d9779'); }
-        fan(g, -3.03, 0.6 * k, 0.5, deck, 14);
-        louvre(g, -2.6, -3.7, 1.22 * k, 1.46 * k, 4, dark); slab(g, -3.62, -3.8, 0.2 * k, 0.9 * k, dark, 0.7);
+      const [base, deck, top, pale, dark] = tones(t, PLUS);
+      const out = sym([[3.5, 1.3], [3.86, 1.5], [3.86, 1.98], [-3.1, 2.0], [-3.4, 1.8], [-3.86, 1.72], [-3.86, 0]]);
+      hull(g, t, out, base, { tracks: { x0: -3.8, x1: 3.7, w: 0.2, half: 1.72 } });
+      pane(g, sym([[3.62, 1.36], [2.95, 1.46], [2.6, 1.54], [-3.8, 1.54]]), deck, 0.8);
+      pane(g, sym([[3.62, 1.36], [2.7, 1.46], [2.7, 0]]), pale, 0.8); pane(g, sym([[2.7, 1.46], [1.9, 1.52], [1.9, 0]]), top, 0.7);
+      two((k) => {                                                                                       // mine-proof belly plate shows at the nose; bolted wedge on it
+        pane(g, [[3.56, 0.08 * k], [3.5, 1.24 * k], [2.84, 1.32 * k], [2.84, 0.08 * k]], k > 0 ? top : pale, 0.8);
+        for (const [x, y] of [[3.4, 0.2], [3.36, 1.12], [2.95, 0.2], [2.95, 1.2]]) { dot(g, x, y * k, 0.05); }
       });
-      slab(g, 2.72, 2.12, 0.18, 0.82, deck, 0.8); scope(g, 2.8, 0.34, pale); scope(g, 2.8, 0.64, pale);                 // driver
-      rope(g, [[1.6, -1.42], [0.2, -1.44], [-2.0, -1.4]]); tool(g, 1.4, 0, 1.42);
+      camo(g, t, out, [
+        [SLATE, [[3.9, 0.5], [2.9, 0.1], [2.3, 1.3], [3.2, 2.1]]], [CLAY, [[3.3, -2.1], [2.4, -0.9], [1.5, -1.2], [1.7, -2.1]]],
+        [SLATE, [[0.9, -2.1], [-0.5, -2.1], [-0.9, -1.3], [0.7, -1.2]]], [CLAY, [[0.6, 2.1], [-0.6, 1.2], [-1.8, 1.4], [-1.0, 2.1]]],
+        [CLAY, [[-2.2, -0.4], [-3.2, -1.9], [-4.0, -0.9], [-3.1, 0.2]]], [SLATE, [[-2.4, 1.9], [-2.7, 0.5], [-3.9, 0.9], [-3.6, 2.0]]],
+      ], true);
+      two((k) => {
+        for (const [x0, x1] of [[3.84, 2.5], [2.46, 1.2], [1.16, -0.1], [-0.14, -1.4], [-1.44, -2.5], [-2.54, -3.1]]) {   // side modules, each its own box
+          slab(g, x0, x1, 1.6 * k, 1.99 * k, x0 > 1 ? top : base, 0.9); dot(g, x0 - 0.14, 1.8 * k, 0.04); dot(g, x1 + 0.14, 1.8 * k, 0.04);
+        }
+        lamp(g, 3.62, 1.44 * k, dark, 0.13); hook(g, 3.66, 0.6 * k);
+        fan(g, -3.03, 0.6 * k, 0.5, deck, 14);
+        louvre(g, -2.6, -3.7, 1.22 * k, 1.48 * k, 4, dark); slab(g, -3.62, -3.8, 0.2 * k, 0.9 * k, dark, 0.7);
+      });
+      slab(g, 2.62, 2.02, 0.18, 0.82, deck, 0.8); scope(g, 2.7, 0.34, pale); scope(g, 2.7, 0.64, pale);               // driver
+      rope(g, [[1.6, -1.44], [0.2, -1.46], [-2.0, -1.42]]);
       turret(g, t, -0.1, (rc) => {
-        tube(g, 2.3 + rc, 6.09 + rc, 0.17, top, 0.9); tube(g, 5.98 + rc, 6.14 + rc, 0.22, dark, 0.7);
-        tube(g, 2.4 + rc, 3.2 + rc, 0.26, top, 0.8); tube(g, 3.8 + rc, 5.0 + rc, 0.23, top, 0.8); seg(g, 4.4 + rc, -0.11, 4.4 + rc, 0.11, 0.7, INK);
-        tube(g, 3.15 + rc, 3.84 + rc, 0.34, pale, 0.9);
-        const shell = sym([[2.36, 0.46], [1.88, 1.16], [1.6, 1.34], [-2.34, 1.36], [-2.34, 0]]);
-        pane(g, shell, base, 1.3);
-        pane(g, sym([[2.1, 0.44], [1.66, 1.02], [1.44, 1.16], [-2.22, 1.18], [-2.22, 0]]), top, 0.7);                 // roof
-        two((k) => { pane(g, [[2.36, 0.46 * k], [1.88, 1.16 * k], [1.6, 1.34 * k], [1.44, 1.16 * k], [1.66, 1.02 * k], [2.1, 0.44 * k]], k > 0 ? deck : dark, 0.6); });
-        camo(g, t, shell, [[EARTH, [[1.8, -0.2], [0.8, -0.3], [0.6, -1.4], [1.9, -1.3]]], [BLACK, [[1.0, 1.5], [0.4, 0.9], [-0.7, 1.1], [-0.4, 1.6]]], [EARTH, [[-0.8, 0], [-1.7, -0.3], [-1.9, 0.8], [-1.0, 0.9]]], [BLACK, [[-0.7, -0.9], [-1.6, -0.6], [-2.5, -1.0], [-1.6, -1.6]]]]);
-        slab(g, 1.9, 2.5 + rc * 0.4, -0.27, 0.27, pale, 1); seg(g, 2.2, -0.27, 2.2, 0.27, 0.7);                         // mantlet
-        slab(g, 2.12, 1.62, 0.5, 0.96, dark, 0.8); g.fillStyle = GLASS; g.fillRect(2.0, 0.56, 0.07, 0.34);                 // gunner's sight
-        disc(g, 0.68, 0.8, 0.2, dark, 0.8); slab(g, 0.58, 0.84, 0.68, 0.92, pale, 0.7); g.fillStyle = GLASS; g.fillRect(0.77, 0.71, 0.05, 0.18);   // PERI
-        cupola(g, 0.1, 0.58, 0.4, deck, pale, 8); hatch(g, 0.1, -0.57, 0.38, deck, Math.PI); mg(g, 0.36, -0.32, 0.9);
-        seg(g, -0.78, -1.18, -0.78, 1.18, 0.8, INK); seg(g, -1.5, -1.18, -1.5, 1.18, 0.7); seg(g, -0.78, 0, -2.22, 0, 0.7);   // bustle panels
-        slab(g, -1.62, -2.1, 0.28, 0.98, deck, 0.7); slab(g, -1.62, -2.1, -0.98, -0.28, deck, 0.7);
-        two((k) => {
-          smokes(g, -0.62, -1.24, 1.44 * k, 4, k); smokes(g, -0.7, -1.16, 1.58 * k, 3, k);
-          slab(g, -2.36, -2.6, 0.2 * k, 1.26 * k, 'rgba(38,42,29,0.4)', 0.8); seg(g, -2.48, 0.22 * k, -2.48, 1.24 * k, 0.7, INK);  // baskets
-          mast(g, -2.02, 1.06 * k); rail(g, 1.2, 1.24 * k, 0.4, 1.26 * k);
+        tube(g, 2.3 + rc, 7.05 + rc, 0.17, top, 0.9); tube(g, 6.94 + rc, 7.1 + rc, 0.23, dark, 0.7);                    // L/55
+        tube(g, 2.4 + rc, 3.5 + rc, 0.27, top, 0.8); tube(g, 4.2 + rc, 5.8 + rc, 0.23, top, 0.8); seg(g, 5.0 + rc, -0.11, 5.0 + rc, 0.11, 0.7, INK);
+        tube(g, 3.45 + rc, 4.24 + rc, 0.35, pale, 0.9);
+        const shell = sym([[2.92, 0.36], [2.0, 1.42], [1.62, 1.74], [-2.2, 1.76], [-2.5, 1.5], [-2.5, 0]]);
+        pane(g, shell, base, 1.4);
+        two((k) => {                                                                                                     // the arrowhead: outer face lit one side, shaded the other
+          pane(g, [[2.92, 0.36 * k], [2.0, 1.42 * k], [1.62, 1.74 * k], [1.3, 1.34 * k], [1.66, 0.98 * k], [2.2, 0.36 * k]], k > 0 ? top : dark, 1);
+          seg(g, 2.92, 0.36 * k, 1.5, 1.16 * k, 0.8, INK); seg(g, 2.46, 0.9 * k, 1.94, 0.66 * k, 0.8, INK);
+          for (const [x0, x1] of [[1.24, 0.1], [0.06, -1.06], [-1.1, -2.2]]) { slab(g, x0, x1, 1.36 * k, 1.75 * k, k > 0 ? deck : base, 0.9); }   // side modules
         });
-        balkenkreuz(g, -1.14, 0, 0.26);
+        pane(g, sym([[2.12, 0.42], [1.6, 0.98], [1.26, 1.3], [-2.4, 1.32], [-2.4, 0]]), top, 0.8);                      // roof, with its own plate bolted on
+        camo(g, t, shell, [[SLATE, [[1.9, -0.2], [0.8, -0.5], [0.5, -1.8], [2.2, -1.6]]], [CLAY, [[2.0, 0.5], [1.0, 0.9], [1.1, 1.8], [2.4, 1.2]]], [CLAY, [[0.4, -1.8], [-0.2, -0.6], [-1.2, -0.8], [-0.9, -1.8]]], [SLATE, [[-0.4, 1.8], [-0.7, 0.5], [-1.7, 0.7], [-1.9, 1.8]]], [SLATE, [[-1.6, -0.2], [-2.5, 0.2], [-2.5, -1.2], [-1.9, -1.4]]]], true);
+        slab(g, 1.95, 2.7 + rc * 0.4, -0.31, 0.31, pale, 1.1); seg(g, 2.3, -0.31, 2.3, 0.31, 0.7);                       // mantlet
+        slab(g, 1.66, 1.1, 0.42, 0.92, dark, 0.9); g.fillStyle = GLASS; g.fillRect(1.55, 0.5, 0.07, 0.34);                 // gunner's sight, up on the roof
+        cupola(g, 0.3, 0.62, 0.4, deck, pale, 8); hatch(g, 0.18, -0.62, 0.38, deck, Math.PI);
+        disc(g, -0.42, 0.3, 0.26, dark, 0.9); slab(g, -0.54, -0.22, 0.14, 0.46, pale, 0.8); g.fillStyle = GLASS; g.fillRect(-0.3, 0.19, 0.06, 0.22);   // panorama sight
+        disc(g, -0.62, -0.5, 0.33, dark, 0.9); slab(g, -0.86, -0.36, -0.78, -0.24, deck, 0.8); seg(g, -0.5, -0.5, 0.66, -0.5, 3, INK); seg(g, -0.5, -0.5, 0.62, -0.5, 1.4, '#6d7068'); slab(g, -0.52, -0.3, -0.98, -0.8, pale, 0.7); disc(g, -0.42, -0.28, 0.09, GLASS, 0.6);   // remote weapon station
+        seg(g, -1.16, -1.3, -1.16, 1.3, 0.8, INK); seg(g, -1.16, 0, -2.4, 0, 0.7);
+        slab(g, -1.34, -2.24, 0.2, 1.12, deck, 0.8); louvre(g, -1.42, -2.16, 0.32, 1.0, 5, dark);                          // cooling unit
+        slab(g, -1.34, -2.24, -1.12, -0.2, deck, 0.8); disc(g, -1.8, -0.66, 0.24, dark, 0.7);
+        two((k) => {
+          smokes(g, -0.3, -1.1, 1.9 * k, 6, k);
+          slab(g, -2.52, -2.94, 0.1 * k, 1.44 * k, 'rgba(38,42,29,0.4)', 0.9); for (const y of [0.4, 0.75, 1.1]) { seg(g, -2.52, y * k, -2.94, y * k, 0.6, INK); }   // racks
+          mast(g, -2.3, 1.18 * k);
+        });
+        slab(g, -2.58, -2.88, -0.9, -0.3, '#7c7350', 0.7); slab(g, -2.58, -2.88, 0.4, 1.2, '#6a6f55', 0.7);
+        balkenkreuz(g, 0.88, -0.02, 0.24);
       });
     },
   },

@@ -15,46 +15,47 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Saira+Stencil+One&family=Oswald:wght@400;600&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="garrison/style.css?v=11" />
+  <link rel="stylesheet" href="garrison/style.css?v=12" />
   <!-- Every module the game loads, with a version: browsers keep old copies otherwise,
        and a mix of old and new files will not start. Bump all of them together. -->
   <script type="importmap">
   { "imports": {
-    "/garrison/content/site.js": "/garrison/content/site.js?v=25",
-    "/garrison/content/tanks.js": "/garrison/content/tanks.js?v=25",
-    "/garrison/core/audio.js": "/garrison/core/audio.js?v=25",
-    "/garrison/core/camera.js": "/garrison/core/camera.js?v=25",
-    "/garrison/core/dom.js": "/garrison/core/dom.js?v=25",
-    "/garrison/core/input.js": "/garrison/core/input.js?v=25",
-    "/garrison/core/particles.js": "/garrison/core/particles.js?v=25",
-    "/garrison/core/rng.js": "/garrison/core/rng.js?v=25",
-    "/garrison/core/storage.js": "/garrison/core/storage.js?v=25",
-    "/garrison/entities/armor.js": "/garrison/entities/armor.js?v=25",
-    "/garrison/entities/bullet.js": "/garrison/entities/bullet.js?v=25",
-    "/garrison/entities/enemy.js": "/garrison/entities/enemy.js?v=25",
-    "/garrison/entities/tank.js": "/garrison/entities/tank.js?v=25",
-    "/garrison/entities/target.js": "/garrison/entities/target.js?v=25",
-    "/garrison/modules/ambience.js": "/garrison/modules/ambience.js?v=25",
-    "/garrison/modules/hints.js": "/garrison/modules/hints.js?v=25",
-    "/garrison/modules/index.js": "/garrison/modules/index.js?v=25",
-    "/garrison/modules/registry.js": "/garrison/modules/registry.js?v=25",
-    "/garrison/modules/stats.js": "/garrison/modules/stats.js?v=25",
-    "/garrison/render/ground.js": "/garrison/render/ground.js?v=25",
-    "/garrison/render/brush.js": "/garrison/render/brush.js?v=25",
-    "/garrison/render/models-enemy.js": "/garrison/render/models-enemy.js?v=25",
-    "/garrison/render/models.js": "/garrison/render/models.js?v=25",
-    "/garrison/render/palette.js": "/garrison/render/palette.js?v=25",
-    "/garrison/render/renderer.js": "/garrison/render/renderer.js?v=25",
-    "/garrison/render/sprites.js": "/garrison/render/sprites.js?v=25",
-    "/garrison/ui/bestiary.js": "/garrison/ui/bestiary.js?v=25",
-    "/garrison/ui/hud.js": "/garrison/ui/hud.js?v=25",
-    "/garrison/ui/minimap.js": "/garrison/ui/minimap.js?v=25",
-    "/garrison/ui/overlays.js": "/garrison/ui/overlays.js?v=25",
-    "/garrison/world/city.js": "/garrison/world/city.js?v=25",
-    "/garrison/world/geom.js": "/garrison/world/geom.js?v=25",
-    "/garrison/world/nav.js": "/garrison/world/nav.js?v=25",
-    "/garrison/world/wilds.js": "/garrison/world/wilds.js?v=25",
-    "/garrison/world/world.js": "/garrison/world/world.js?v=25"
+    "/garrison/content/site.js": "/garrison/content/site.js?v=26",
+    "/garrison/content/tanks.js": "/garrison/content/tanks.js?v=26",
+    "/garrison/core/audio.js": "/garrison/core/audio.js?v=26",
+    "/garrison/core/camera.js": "/garrison/core/camera.js?v=26",
+    "/garrison/core/effects.js": "/garrison/core/effects.js?v=26",
+    "/garrison/core/dom.js": "/garrison/core/dom.js?v=26",
+    "/garrison/core/input.js": "/garrison/core/input.js?v=26",
+    "/garrison/core/particles.js": "/garrison/core/particles.js?v=26",
+    "/garrison/core/rng.js": "/garrison/core/rng.js?v=26",
+    "/garrison/core/storage.js": "/garrison/core/storage.js?v=26",
+    "/garrison/entities/armor.js": "/garrison/entities/armor.js?v=26",
+    "/garrison/entities/bullet.js": "/garrison/entities/bullet.js?v=26",
+    "/garrison/entities/enemy.js": "/garrison/entities/enemy.js?v=26",
+    "/garrison/entities/tank.js": "/garrison/entities/tank.js?v=26",
+    "/garrison/entities/target.js": "/garrison/entities/target.js?v=26",
+    "/garrison/modules/ambience.js": "/garrison/modules/ambience.js?v=26",
+    "/garrison/modules/hints.js": "/garrison/modules/hints.js?v=26",
+    "/garrison/modules/index.js": "/garrison/modules/index.js?v=26",
+    "/garrison/modules/registry.js": "/garrison/modules/registry.js?v=26",
+    "/garrison/modules/stats.js": "/garrison/modules/stats.js?v=26",
+    "/garrison/render/ground.js": "/garrison/render/ground.js?v=26",
+    "/garrison/render/brush.js": "/garrison/render/brush.js?v=26",
+    "/garrison/render/models-enemy.js": "/garrison/render/models-enemy.js?v=26",
+    "/garrison/render/models.js": "/garrison/render/models.js?v=26",
+    "/garrison/render/palette.js": "/garrison/render/palette.js?v=26",
+    "/garrison/render/renderer.js": "/garrison/render/renderer.js?v=26",
+    "/garrison/render/sprites.js": "/garrison/render/sprites.js?v=26",
+    "/garrison/ui/bestiary.js": "/garrison/ui/bestiary.js?v=26",
+    "/garrison/ui/hud.js": "/garrison/ui/hud.js?v=26",
+    "/garrison/ui/minimap.js": "/garrison/ui/minimap.js?v=26",
+    "/garrison/ui/overlays.js": "/garrison/ui/overlays.js?v=26",
+    "/garrison/world/city.js": "/garrison/world/city.js?v=26",
+    "/garrison/world/geom.js": "/garrison/world/geom.js?v=26",
+    "/garrison/world/nav.js": "/garrison/world/nav.js?v=26",
+    "/garrison/world/wilds.js": "/garrison/world/wilds.js?v=26",
+    "/garrison/world/world.js": "/garrison/world/world.js?v=26"
   } }
   </script>
   <link rel="icon" href="/favicon.ico" sizes="48x48" />
@@ -97,10 +98,30 @@
     </div>
 
     <div class="corner bl">
-      <div class="panel obj-panel">
-        <span class="eyebrow">destinations</span>
-        <ul id="objectives"></ul>
+      <div class="panel gauge-panel">
+        <span class="eyebrow" id="tankName">tank</span>
+        <div class="gauge">
+          <span class="gauge-label" id="armorLabel">HP</span>
+          <div class="bar"><i id="armorFill" class="fill armor"></i></div>
+        </div>
+        <div class="pace">
+          <svg class="dial" viewBox="0 0 100 58" role="img" aria-label="Speed">
+            <path class="dial-back" d="M10 50 A40 40 0 0 1 90 50" pathLength="100" />
+            <path class="dial-arc" id="speedArc" d="M10 50 A40 40 0 0 1 90 50" pathLength="100" />
+            <path class="dial-ticks" d="M10 50 H18 M21.7 21.7 L27.4 27.4 M50 10 V18 M78.3 21.7 L72.6 27.4 M90 50 H82" />
+            <g class="dial-needle" id="speedNeedle"><path d="M50 47.6 L18 50 L50 52.4 Z" /></g>
+            <circle class="dial-hub" cx="50" cy="50" r="4" />
+          </svg>
+          <div class="pace-read"><b id="speedNum">0</b><span>km/h</span><small>top <i id="speedTop">0</i></small></div>
+        </div>
         <div id="statLine" class="statline">ACC 0% · 0 FIRED · 0.00 KM</div>
+        <div class="touchhint">drag the left half to drive · touch the right half to aim &amp; fire</div>
+        <div class="keyhint">
+          <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> drive
+          <span class="dot">·</span><kbd>MOUSE</kbd>/<kbd>←</kbd><kbd>→</kbd> aim
+          <span class="dot">·</span><kbd>WHEEL</kbd> zoom
+          <span class="dot">·</span><kbd>SPACE</kbd> fire
+        </div>
       </div>
     </div>
 
@@ -108,31 +129,6 @@
       <div class="panel map-panel">
         <span class="eyebrow">field map</span>
         <canvas id="minimap" width="285" height="190"></canvas>
-      </div>
-    </div>
-
-    <div class="corner bc">
-      <div class="panel gauge-panel">
-        <div class="gauge">
-          <span class="gauge-label" id="armorLabel">ARMOR</span>
-          <div class="bar"><i id="armorFill" class="fill armor"></i></div>
-        </div>
-        <div class="gauge">
-          <span class="gauge-label" id="reloadLabel">SHELL READY</span>
-          <div class="bar"><i id="reloadFill" class="fill ready"></i></div>
-        </div>
-        <div class="gauge small">
-          <span class="gauge-label">THROTTLE</span>
-          <div class="bar"><i id="speedFill" class="fill speed"></i></div>
-        </div>
-        <div class="touchhint">drag the left half to drive · touch the right half to aim &amp; fire</div>
-        <div class="keyhint">
-          <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> drive
-          <span class="dot">·</span><kbd>MOUSE</kbd>/<kbd>←</kbd><kbd>→</kbd> aim
-          <span class="dot">·</span><kbd>WHEEL</kbd> zoom
-          <span class="dot">·</span><kbd>SPACE</kbd> fire
-          <span class="dot">·</span><kbd>SHIFT</kbd> boost
-        </div>
       </div>
     </div>
 
@@ -164,7 +160,6 @@
             <li><kbd>←</kbd><kbd>→</kbd><span>aim without a mouse</span></li>
             <li><kbd>WHEEL</kbd><span>zoom in and out</span></li>
             <li><kbd>SPACE</kbd><span>fire</span></li>
-            <li><kbd>SHIFT</kbd><span>boost</span></li>
             <li><kbd>M</kbd><span>mute</span></li>
             <li><kbd>H</kbd><span>hit log</span></li>
             <li><kbd>B</kbd><span>bestiary: every tank's numbers</span></li>
@@ -300,6 +295,6 @@
     </div>
   </noscript>
 
-  <script type="module" src="garrison/main.js?v=25"></script>
+  <script type="module" src="garrison/main.js?v=26"></script>
 </body>
 </html>

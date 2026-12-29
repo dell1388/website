@@ -93,8 +93,9 @@ export class Minimap {
     for (const e of this.world.enemies || []) {
       if (e.dead) { continue; }
       const ex = this.ox + (e.x / TILE) * s, ey = this.oy + (e.y / TILE) * s;
-      g.fillStyle = '#262a1d'; g.fillRect(ex - 2.5, ey - 2.5, 5, 5);
-      g.fillStyle = '#c8532d'; g.fillRect(ex - 1.5, ey - 1.5, 3, 3);
+      const r = e.spec.boss ? 4.5 : 2.5;
+      g.fillStyle = '#262a1d'; g.fillRect(ex - r, ey - r, r * 2, r * 2);
+      g.fillStyle = '#c8532d'; g.fillRect(ex - r + 1, ey - r + 1, r * 2 - 2, r * 2 - 2);
     }
 
     const tk = state.tank;

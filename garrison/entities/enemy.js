@@ -5,14 +5,14 @@ import { ENEMY_TANKS } from '../content/tanks.js';
 import { Tank } from './tank.js';
 import { clamp, angleDelta, TAU } from '../core/rng.js';
 
-const SIGHT = 560;          // px an enemy can spot you from (with a clear line); destroyers have their own
+const SIGHT = 840;          // px an enemy can spot you from (with a clear line); destroyers have their own
 const RADIO = 820;          // px a spotting report reaches other crews
 const FORGET = 3;           // s it keeps tracking after losing sight
+const ROUSED = 12;          // s after being shot at (or seeing a friend shot at) that distance is no object
+const LOOK = 0.1;           // s between looks round while it sees nobody
 const RESPAWN = 30;         // s before a destroyed enemy comes back
 const REPLAN = 0.7;         // s between path refreshes
 const PATCH = 4;            // s between repairs, an eighth of its health each, once things are quiet
-const POST_SHOTS = 2;       // a tank destroyer's shots from one position before it moves
-const POST_MIN = 420;       // px: closer than this is no place to snipe from
 
 /**
  * AI tanks from content/site.js ENEMIES.
@@ -25,10 +25,11 @@ const POST_MIN = 420;       // px: closer than this is no place to snipe from
  *   search  - look round there for a bit, then go back to its job;
  *   retreat - badly hurt: break line of sight behind cover, then come back
  *             round for another go (crews patch up when it's quiet).
- * Guards keep to a leash round their post; hunters have none. Tank destroyers don't hunt:
- * they shoot from one of their positions and shift to the next (see _shift). Nobody drives
+ * Guards keep to a leash round their post. Tank destroyers ('sniper') never leave theirs: they turn on
+ * the spot and shoot. Shoot at anybody and it knows where you are however far off you are, and
+ * so does everyone who can see it (rouse). Nobody drives
  * south of the chase line or fires into the rear, unless you have just hit somebody. Nor do
- * crews cross the river: Germans keep west of it, Soviets east.
+ * crews cross the river: each keeps to the bank it started on.
  * A gun with no turret (spec.fixedTurret) is aimed by turning the hull.
  *
  * A crew sees you when it can see any part of your tank, a corner round a wall included, and
@@ -48,15 +49,14 @@ export class Enemy extends Tank {
     const id = ENEMY_TANKS[def.model] ? def.model : 'panther';
     this.applySpec(id, ENEMY_TANKS[id]);
     this.ai = { sight: SIGHT, range: 300, retreat: 0.34, spread: 0.04, strafe: false, ...(this.spec.ai || {}), ...(def.ai || {}) };
-    this.east = ENEMY_TANKS[id].nation === 'USSR';     // which side of the border it keeps to
-    this.leash = def.leash ?? (this.mode === 'guard' ? 280 : this.mode === 'hunter' ? Infinity : 900);
+    this.east = world.isEast(this.home);               // which side of the border it keeps to
+    this.leash = def.leash ?? (this.mode === 'guard' ? 280 : 900);
     this.shellSpeed = this.spec.shell || 540;   // slower than yours, so they can be dodged
     this.reset();
   }
 
   reset() {
     if (this.posts.length) { this.home = this.posts[Math.floor(Math.random() * this.posts.length)]; }
-    this.postShots = 0; this.postT = 16 + Math.random() * 18; this.shiftT = 0;
     this.x = this.home.x; this.y = this.home.y;
     this.angle = this.home.angle; this.turret = this.home.angle;
     this.speed = 0;
@@ -68,6 +68,9 @@ export class Enemy extends Tank {
     this.alert = 0;            // > 0 while it knows where you are
     this.lkp = null;           // last known position {x, y, vx, vy}
     this.seen = false;
+    this.rousedT = 0;          // > 0: it, or a friend it can see, was shot at from `rousedAt` px away
+    this.rousedAt = 0;
+    this.lookT = Math.random() * LOOK;
     this.path = null; this.pathGoal = null; this.replanT = 0;
     this.stuckT = 0; this.reverseT = 0; this.reverseTurn = 1;
     this.cover = null;
@@ -90,6 +93,20 @@ export class Enemy extends Tank {
     this.alert = Math.max(this.alert, FORGET);
     if (this.state !== 'engage') { this.setState(this.mode === 'sniper' ? 'route' : 'hunt'); }
   }
+
+  /** Somebody has been shot at, this crew or one it can see: it knows where you are, from any distance. */
+  rouse(player) {
+    if (this.dead) { return; }
+    this.rousedT = ROUSED;
+    this.rousedAt = Math.hypot(player.x - this.x, player.y - this.y);
+    this.hurtPing = true;
+    this.alert = Math.max(this.alert, ROUSED);
+    this.lookT = 0;
+    if (this.mode !== 'sniper' && this.state !== 'engage' && this.state !== 'retreat') { this.setState('hunt'); }
+  }
+
+  /** How far it can make you out just now. */
+  get sight() { return this.rousedT > 0 ? Math.max(this.ai.sight, this.rousedAt + 300) : this.ai.sight; }
 
   _radio(allies) {
     for (const a of allies) {
@@ -120,10 +137,15 @@ export class Enemy extends Tank {
     const dx = player.x - this.x, dy = player.y - this.y;
     const dist = Math.hypot(dx, dy) || 1;
     const safe = player.dead || (player.y > world.safeY && !(player.exposedT > 0));   // shoot from the rear and it's fair game
-    const mark = !safe && dist < this.ai.sight + 40 ? this._spot(world, player) : null, sees = !!mark;
+    if (this.rousedT > 0) { this.rousedT -= dt; }
+    this.lookT -= dt;
+    // while it sees nobody it looks round ten times a second; that is most of the crews most of the time
+    const look = !safe && dist < this.sight + 40 && (this.seen || this.lookT <= 0);
+    if (look) { this.lookT = LOOK; }
+    const mark = look ? this._spot(world, player) : null, sees = !!mark;
     if (sees || (this.hurtPing && !safe)) {
       this.lkp = { x: player.x, y: player.y, vx: player.vx || 0, vy: player.vy || 0 };
-      this.alert = FORGET;
+      this.alert = Math.max(FORGET, this.rousedT);
       if (!this.seen || this.hurtPing) { this._radio(allies); }
     } else if (this.alert > 0) { this.alert -= dt; }
     this.hurtPing = false;
@@ -142,7 +164,7 @@ export class Enemy extends Tank {
     const low = this.hp <= this.maxHp * this.ai.retreat;
     const s = this.state;
     if (this.mode === 'sniper') {
-      this._snipe(dt, world, player, sees);
+      this._snipe(sees);
     } else if (safe) {
       if (s !== 'route' && s !== 'return') { this.setState('return'); }
       else if (s === 'return' && this._atJob()) { this.setState('route'); }
@@ -177,9 +199,11 @@ export class Enemy extends Tank {
    */
   _spot(world, player) {
     let seen = null;
-    for (const [x, y] of player.marks()) {
+    const far = this.sight, marks = player.marks();
+    for (let i = 0; i < marks.length; i++) {
+      const [x, y] = marks[i];
       const d = Math.hypot(x - this.x, y - this.y) || 1;
-      if (d > this.ai.sight || !clearLine(world, this.x, this.y, x, y)) { continue; }
+      if (d > far || !clearLine(world, this.x, this.y, x, y)) { continue; }
       const m = Math.min(this.muzzle, d * 0.8) / d;
       if (clearLine(world, this.x + (x - this.x) * m, this.y + (y - this.y) * m, x, y)) { return { x, y, clear: true }; }
       seen ||= { x, y, clear: false };
@@ -187,42 +211,12 @@ export class Enemy extends Tank {
     return seen;
   }
 
-  /**
-   * A tank destroyer's day: wait at a post, shoot whoever comes into view, and shift to
-   * another post after a couple of shots, a hit, or a quiet spell. When it knows where you
-   * are but can't see you, it goes to a post that can.
-   */
-  _snipe(dt, world, player, sees) {
-    const there = Math.hypot(this.home.x - this.x, this.home.y - this.y) < 30;
-    this.shiftT -= dt;
+  /** A tank destroyer's day: sit at its post, turn on the spot, shoot whoever comes into view. */
+  _snipe(sees) {
     if (this.alert <= 0) { this.lkp = null; }
-    if (this.state === 'shift') { if (there) { this.setState('route'); } return; }
-    if (sees) {
-      this.setState('engage');
-      if (this.postShots >= POST_SHOTS || this.stung || Math.hypot(player.x - this.x, player.y - this.y) < POST_MIN * 0.6) { this._shift(world); }
-      return;
-    }
-    this.setState(there ? 'route' : 'return');
-    if (!there) { return; }
-    this.postT -= dt;
-    if (this.stung || this.postT <= 0 || (this.lkp && this.shiftT <= 0)) { this._shift(world); }
-  }
-
-  /** Pick the next post: one that covers where you were last seen, if it knows; not the one it is in. */
-  _shift(world) {
-    this.stung = false; this.shiftT = 7; this.postShots = 0; this.postT = 16 + Math.random() * 18;
-    let best = null, top = -Infinity;
-    for (const p of this.posts) {
-      if (p === this.home) { continue; }
-      let score = Math.random() * 300 - Math.hypot(p.x - this.x, p.y - this.y) * 0.25;
-      if (this.lkp) {
-        const d = Math.hypot(this.lkp.x - p.x, this.lkp.y - p.y);
-        if (d > POST_MIN && d < this.ai.sight * 0.95 && clearLine(world, p.x, p.y, this.lkp.x, this.lkp.y)) { score += 1200; }
-        if (d < POST_MIN) { score -= 900; }
-      }
-      if (score > top) { top = score; best = p; }
-    }
-    if (best) { this.home = best; this.setState('shift'); }
+    // shoved off its post it goes back, but not in the middle of a fight
+    const off = Math.hypot(this.home.x - this.x, this.home.y - this.y);
+    this.setState(off > (sees ? 90 : 30) ? 'return' : sees ? 'engage' : 'route');
   }
 
   /** Is a point on this crew's side of the border? */
@@ -238,7 +232,11 @@ export class Enemy extends Tank {
 
   _allowed() { return this.y < this.world.chaseY && this._mySide(this); }
 
-  _leashed(p) { return !this._mySide(p) || Math.hypot(p.x - this.home.x, p.y - this.home.y) > this.leash; }
+  /** Too far from home, or over the river? A patrol that has been shot at doesn't ask: it goes as near as it can. */
+  _leashed(p) {
+    if (this.rousedT > 0 && this.mode === 'patrol') { return false; }
+    return !this._mySide(p) || Math.hypot(p.x - this.home.x, p.y - this.home.y) > this.leash;
+  }
 
   _atJob() {
     if (this.route.length < 2) { return Math.hypot(this.home.x - this.x, this.home.y - this.y) < 30; }
@@ -273,7 +271,6 @@ export class Enemy extends Tank {
         this.setState('route');
         return { ...this.route[best], mode: 'go', speed: 0.85 };
       }
-      case 'shift': return { ...this.home, mode: 'go', speed: 1 };
       case 'engage': {
         if (this.mode === 'sniper') { return { mode: 'hold' }; }
         const r = this.blockT > 0.8 ? 130 : this.ai.range;         // it sees you but the gun can't reach: come round
@@ -417,7 +414,9 @@ export class Enemy extends Tank {
     if (this.reload > 0) { this.reload -= dt; }
     this.recoil *= Math.pow(0.0006, dt);
 
-    if (!sees || this.spotT < 0.6 || this.reload > 0 || Math.abs(td) > 0.07) { return null; }
+    // a long shot takes longer to lay: slip behind something before then and it has to start again
+    const lay = 0.6 + (this.mode === 'sniper' ? dist / 1200 : 0);
+    if (!sees || this.spotT < lay || this.reload > 0 || Math.abs(td) > 0.07) { return null; }
     const mx = this.x + Math.cos(this.turret) * this.muzzle, my = this.y + Math.sin(this.turret) * this.muzzle;
     if (!clearLine(world, mx, my, mark.x, mark.y)) { return null; }
     // never through a friend
@@ -427,25 +426,20 @@ export class Enemy extends Tank {
       if (segDist(a.x, a.y, mx, my, player.x, player.y) < a.r + 10) { return null; }
     }
     this.reload = this.reloadTime + Math.random() * 0.6;
-    this.postShots++;
     this.recoil = 1;
     const a = this.turret + clamp(gauss(), -2.4, 2.4) * this.ai.spread;
-    return { x: mx, y: my, angle: a, speed: this.shellSpeed, damage: this.damage, pen: this.pen };
+    return { x: mx, y: my, angle: a, speed: this.shellSpeed, damage: this.damage, pen: this.pen, life: Math.max(1.3, (dist * 1.25) / this.shellSpeed) };
   }
 
   hurt(n = 1) {
     this.hp -= n;
     if (n > 0) { this.hitFlash = 0.1; }
-    this.alert = FORGET * 2;      // shooting it gives your position away
-    this.hurtPing = true;
-    this.stung = this.mode === 'sniper';
     this.calmT = 0;
     if (this.hp < 1) {
       this.dead = true;
       this.respawnT = RESPAWN;
       return true;
     }
-    if (this.mode !== 'sniper' && this.state !== 'engage' && this.state !== 'retreat') { this.setState('hunt'); }
     return false;
   }
 }

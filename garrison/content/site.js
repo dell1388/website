@@ -225,6 +225,7 @@ const tracks = [
   { pts: [[127, 55.6], [131, 64], [126, 72.4], [134, 78], [140, 84]], w: 2.2 },
   { pts: [[137.4, 54.6], [150, 60], [164, 58], [183, 63]], w: 2.2 },
   { pts: [[154, 30], [160, 39], [156, 45.4]], w: 2 },
+  { pts: [[158.6, 36.6], [162.4, 35.2], [166, 34]], w: 2 },
   { pts: [[150, -15], [160, -4], [158, 10], [154, 30]], w: 2.1 },
 ];
 
@@ -235,6 +236,9 @@ const country = [
   { id: 'fields', name: 'The Fields', blurb: 'low walls hide your hull, not your turret', box: [-2, -43, 84, 45] },
   { id: 'meadows', name: 'The Meadows', blurb: 'nobody shoots at you here, unless you just hit them', box: [120, 49, 62, 34] },
 ];
+
+/** The boss's lair, a clearing in the forest: where it is, and how wide (tiles). Built in world/wilds.js. */
+const lair = { x: 166, y: 34, r: 6.4, name: 'The Lair', blurb: 'a Leopard 2A7+ lives here: go for its sides' };
 
 /** Open ground in the middle of the city: no ruins here, only craters and cover. [x, y, radius] in tiles. */
 const squares = [[45.6, 23.6, 4.6], [24, 20.6, 3.6], [64.6, 30.8, 3]];
@@ -261,20 +265,25 @@ const signposts = [
 ];
 
 /**
- * Where the tank destroyers lie in wait: [x, y, facing]. Each was picked by measuring: a clear
+ * Where the tank destroyers lie in wait: [x, y, facing]. A crew keeps to one for as long as it lives and
+ * comes back at another on its list, so no two lists share a post. Each was picked by measuring: a clear
  * view of 700 px or more, and a wall close behind or beside it. Moved a street or a room?
  * Drive past them and look again.
  */
 const SNIPER_POSTS = {
-  city: [[54.4, 15.1, 0], [73.4, 23.9, 2.79], [24.9, 14.2, -0.17], [57.6, 28.8, -0.35], [17.1, 40.1, -1.57], [67.7, 33.2, 2.97], [33.4, 36.9, 0], [42.4, 12.9, 1.4]],
+  west: [[24.9, 14.2, -0.17], [17.1, 40.1, -1.57], [33.4, 36.9, 0], [42.4, 12.9, 1.4]],
+  east: [[54.4, 15.1, 0], [73.4, 23.9, 2.79], [57.6, 28.8, -0.35], [67.7, 33.2, 2.97]],
   north: [[86.3, 7.2, 2.27], [106, 23.3, Math.PI], [100.8, 15, 2.44], [86.1, 25.5, Math.PI], [88.8, 14.3, 1.57]],
   south: [[92.4, 32.3, -2.44], [101.8, 37.6, -2.97], [106, 30.3, -2.79], [100, 28.5, -1.75], [91.8, 24.8, -2.62]],
 };
 
 /** The same in the country, where each is dug in: world/wilds.js throws up a bank of earth in front. */
 const COUNTRY_POSTS = {
-  fields: [[8, -30, 0.5], [33, -8, -0.6], [70, -30, 2.7], [68, -9, -2.9], [6, -8, -0.4]],
-  forest: [[124, 8, 0.2], [176, 10, 3], [150, 44, -1.5], [172, 40, -2.6], [150, -5, 1.6], [126, 38, -0.4], [160, 20, 2.6], [176, 26, 3.1], [128, 20, 0.1], [136, 44, -1.1], [168, -4, 2.3], [134, -4, 1.0], [162, 44, -2.0], [146, 18, 0.4]],
+  fieldsWest: [[8, -30, 0.5], [33, -8, -0.6], [6, -8, -0.4]],
+  fieldsEast: [[70, -30, 2.7], [68, -9, -2.9]],
+  steppe: [[112, -28, 1.2], [128, -11, -2.6], [146, -24, 2.6], [90, -26, 0.6]],
+  forestWest: [[124, 8, 0.2], [128, 20, 0.1], [126, 38, -0.4], [136, 44, -1.1], [134, -4, 1.0], [146, 18, 0.4], [150, -5, 1.6]],
+  forestEast: [[176, 26, 3.1], [176, 10, 3], [168, -4, 2.3], [172, 44, -2.4], [160, 20, 2.6], [150, 44, -1.5]],
 };
 
 /**
@@ -285,10 +294,10 @@ const COUNTRY_POSTS = {
  *   guard:  holds `at`, turret sweeping; `facing` is radians (0 = east, PI/2 = south).
  *           Leaves its post only within `leash` px (default 280).
  *   sniper: tank destroyers. `posts` are its firing positions, [x, y, facing]: at the edge of
- *           a street or square, with a long clear view and something behind it. It waits in one,
- *           moves to another after a couple of shots, a hit or a quiet spell, and goes to
- *           whichever covers you when it hears where you are.
- *   hunter: drives `route` like a patrol, but chases you anywhere on the front.
+ *           a street or square, with a long clear view and something behind it. It takes one and
+ *           stays there, turning on the spot; destroyed, it comes back at another.
+ * A tank you shoot at knows where you are from any distance, and so does every crew that can
+ * see it: for a while patrols then come for you however far it takes them.
  * Crews radio sightings to each other; see entities/enemy.js for the AI.
  */
 const enemies = [
@@ -297,19 +306,22 @@ const enemies = [
   { id: 'centre', model: 'pz4', mode: 'patrol', route: [[45, 32], [35, 28.5], [33, 33], [44, 36], [57, 35.5], [59, 31], [56, 25.5]] },
   { id: 'square', model: 'tiger2', mode: 'guard', at: [45, 22], facing: Math.PI / 2 },
   { id: 'west-corner', model: 'tiger1', mode: 'guard', at: [18, 23], facing: Math.PI / 2 },
-  { id: 'east-ambush', model: 'jagdpanther', mode: 'sniper', posts: SNIPER_POSTS.city },
+  { id: 'west-ambush', model: 'jagdpanther', mode: 'sniper', posts: SNIPER_POSTS.west },
+  { id: 'east-ambush', model: 'jagdpanther', mode: 'sniper', posts: SNIPER_POSTS.east },
   // Россия
   { id: 'ru-patrol', model: 'is4', mode: 'patrol', route: [[90.5, 16], [105, 16], [105, 28], [90.5, 28]] },
   { id: 'ru-gate', model: 'isu152', mode: 'sniper', posts: SNIPER_POSTS.north },
   { id: 'ru-rooms', model: 'obj268', mode: 'sniper', posts: SNIPER_POSTS.south },
-  { id: 'hunter', model: 'leopard2', mode: 'hunter', route: [[44, 14.5], [30, 13], [26, 26], [35, 28.5], [45, 32], [57, 35.5], [73.5, 34], [73.5, 20], [62, 15.5]] },
   // the country
   { id: 'fields-patrol', model: 'panther', mode: 'patrol', route: [[27.5, -5], [24, -14.5], [40, -18], [57.5, -15], [55, -5], [57.5, -15], [40, -18], [20, -24], [24, -14.5]] },
   { id: 'fields-farm', model: 'tiger1', mode: 'guard', at: [41, -27], facing: Math.PI / 2 },
-  { id: 'fields-ambush', model: 'jagdpanther', mode: 'sniper', posts: COUNTRY_POSTS.fields, ai: { sight: 1400 } },
+  { id: 'fields-west', model: 'jagdpanther', mode: 'sniper', posts: COUNTRY_POSTS.fieldsWest, ai: { sight: 2100 } },
+  { id: 'fields-east', model: 'jagdpanther', mode: 'sniper', posts: COUNTRY_POSTS.fieldsEast, ai: { sight: 2100 } },
   { id: 'steppe-patrol', model: 'is4', mode: 'patrol', route: [[95, -19], [109, -15.6], [130, -20], [150, -15], [130, -20], [109, -15.6]] },
-  { id: 'forest-isu', model: 'isu152', mode: 'sniper', posts: COUNTRY_POSTS.forest.slice(0, 7), ai: { sight: 1700 } },
-  { id: 'forest-268', model: 'obj268', mode: 'sniper', posts: COUNTRY_POSTS.forest.slice(7), ai: { sight: 1700 } },
+  { id: 'steppe-268', model: 'obj268', mode: 'sniper', posts: COUNTRY_POSTS.steppe },
+  { id: 'forest-west', model: 'isu152', mode: 'sniper', posts: COUNTRY_POSTS.forestWest, ai: { sight: 2550 } },
+  { id: 'forest-east', model: 'obj268', mode: 'sniper', posts: COUNTRY_POSTS.forestEast, ai: { sight: 2550 } },
+  { id: 'boss', model: 'leopard2', mode: 'guard', at: [lair.x, lair.y], facing: Math.PI, leash: 900 },
 ];
 
 /**
@@ -349,6 +361,7 @@ export const TRACKS = tracks.map(line);
 export const RIVER = { ...line(river), north: river.north.map(move), south: river.south.map(move) };
 export const RAILWAY = line(railway);
 export const COUNTRY = country.map((c) => ({ ...c, box: move(c.box) }));
+export const LAIR = put(lair);
 export const SQUARES = squares.map(move);
 export const LANDMARKS = landmarks.map((m) => ({ ...m, at: move(m.at) }));
 export const SIGNPOSTS = signposts.map((m) => ({ ...m, at: move(m.at) }));

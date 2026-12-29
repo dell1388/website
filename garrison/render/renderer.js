@@ -3,7 +3,7 @@ import { P, FONT } from './palette.js';
 import { TAU, clamp } from '../core/rng.js';
 
 import { Ground } from './ground.js';
-import { drawPad, drawPadSign, drawCount, drawTrail, roundRect } from './sprites.js';
+import { drawPad, drawPadSign, drawCount, drawTrail, drawShell, roundRect } from './sprites.js';
 import { drawModel } from './models.js';
 
 const MARK = 640, MARK_RES = 0.25, MARK_TILES = 40;       // px of world per tile of marks, its sharpness, how many to keep
@@ -125,7 +125,7 @@ export class Renderer {
     for (const t of pads) { drawPadSign(g, t); if (t.wait > 0) { drawCount(g, t); } }
 
     for (const q of bullets.trails) { drawTrail(g, q, bullets.t, view); }
-    // shells: yours ink, theirs signal orange; one thrown up off a plate has its shadow below
+    // shells: yours burn gold, theirs red; one thrown up off a plate has its shadow below
     for (const b of bullets.list) {
       if (b.tumble) {
         g.save();
@@ -140,15 +140,10 @@ export class Renderer {
         g.restore();
         continue;
       }
-      const c = b.team === 'enemy' ? P.red : P.ink;
-      g.save();
-      g.translate(b.x, b.y);
-      g.rotate(b.angle);
-      if (b.spin) { g.rotate(b.twirl || 0); blur(g, b.spin); }
-      g.fillStyle = c; roundRect(g, -6, -3, 12, 6, 3); g.fill();
-      g.restore();
+      if (b.spin) { g.save(); g.translate(b.x, b.y); g.rotate(b.angle + (b.twirl || 0)); blur(g, b.spin); g.restore(); }
+      drawShell(g, b);
     }
-    particles.draw(g);
+    particles.draw(g, view);
   }
 
   /** A soft neutral vignette at the screen edges; nothing tinted. */
@@ -178,19 +173,19 @@ function blur(g, spin) {
 
 /** Small ink tag with the enemy's name in signal orange, plus damage pips once hurt. */
 function enemyTag(g, e) {
-  const name = e.spec.name.toUpperCase();
+  const boss = !!e.spec.boss, name = (boss ? '★ BOSS · ' : '') + e.spec.name.toUpperCase();
   g.save();
-  g.font = `600 10px ${FONT.label}`;
+  g.font = `600 ${boss ? 12 : 10}px ${FONT.label}`;
   if ('letterSpacing' in g) { g.letterSpacing = '1px'; }
   const w = g.measureText(name).width + 12;
-  const y = e.y - 44;
+  const y = e.y - (boss ? 58 : 44);
   g.fillStyle = 'rgba(38,42,29,0.85)';
   g.fillRect(e.x - w / 2, y - 8, w, 15);
   g.fillStyle = P.red;
   g.textAlign = 'center'; g.textBaseline = 'middle';
   g.fillText(name, e.x, y);
-  if (e.hp < e.maxHp) {
-    const bw = clamp(e.maxHp / 30, 26, 74);
+  if (boss || e.hp < e.maxHp) {
+    const bw = clamp(e.maxHp / 30, 26, boss ? 130 : 74);
     g.fillStyle = 'rgba(38,42,29,0.75)';
     g.fillRect(e.x - bw / 2 - 1, y + 9, bw + 2, 6);
     g.fillStyle = P.red;

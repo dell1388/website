@@ -1,4 +1,6 @@
-import { TILE } from '../world/world.js';
+import { KMH } from '../content/tanks.js';
+
+const PX_KM = 8000;                        // px of world to the kilometre
 
 const $ = (sel) => document.querySelector(sel);
 /** The HUD is optional furniture: never die because a node went missing. */
@@ -17,22 +19,26 @@ export class HUD {
     this.world = world;
     this.roomName = $('#roomName');
     this.roomBlurb = $('#roomBlurb');
-    this.reloadFill = $('#reloadFill');
-    this.reloadLabel = $('#reloadLabel');
-    this.speedFill = $('#speedFill');
+    this.speedArc = $('#speedArc');
+    this.speedNeedle = $('#speedNeedle');
+    this.speedNum = $('#speedNum');
+    this.speedTop = $('#speedTop');
+    this.tankName = $('#tankName');
     this.armorFill = $('#armorFill');
     this.armorLabel = $('#armorLabel');
-    this.objectives = $('#objectives');
     this.statLine = $('#statLine');
     this.toast = $('#toast');
     this.currentRoom = null;
     this.toastT = 0;
-    this._buildObjectives();
     this.log = { dealt: [], taken: [] };
+    this.logFoot = 60;                     // px from the top: how far down the hit log and buttons reach
+    const measure = () => { this.logFoot = this.logPanel ? Math.max(60, this.logPanel.getBoundingClientRect().bottom) : 60; };
+    this._measure = measure;
+    addEventListener('resize', measure);
     this.logPanel = $('#hitLog');
     const btn = $('#logBtn');
     if (this.logPanel && btn) {
-      const show = (on) => { this.logPanel.classList.toggle('hidden', !on); btn.setAttribute('aria-pressed', String(on)); btn.classList.toggle('off', !on); };
+      const show = (on) => { this.logPanel.classList.toggle('hidden', !on); btn.setAttribute('aria-pressed', String(on)); btn.classList.toggle('off', !on); measure(); };
       show(!window.matchMedia('(max-width: 760px)').matches);        // on a phone it waits for a tap
       this.toggleLog = () => show(this.logPanel.classList.contains('hidden'));
       btn.addEventListener('click', () => { this.toggleLog(); btn.blur(); });
@@ -51,34 +57,7 @@ export class HUD {
       row('who', h.name); row('what', h.outcome); row('why', h.why);
       return li;
     }));
-  }
-
-  _buildObjectives() {
-    if (!this.objectives) { this.rows = new Map(); return; }
-    this.objectives.innerHTML = '';
-    this.rows = new Map();
-    for (const t of this.world.targets) {
-      const li = document.createElement('li');
-      li.className = 'obj' + (t.locked ? ' locked' : '') + (t.visited ? ' visited' : '');
-      li.innerHTML = `<span class="pip" style="--pip:${t.accent}"></span>
-        <span class="obj-name">${t.label}</span>
-        <span class="obj-state">${t.locked ? 'locked' : t.visited ? 'seen' : 'new'}</span>`;
-      if (t.href) {
-        li.tabIndex = 0;
-        li.title = 'Jump straight to ' + t.label;
-        li.addEventListener('click', () => { location.href = t.href; });
-        li.addEventListener('keydown', (e) => { if (e.key === 'Enter') { location.href = t.href; } });
-      }
-      this.objectives.appendChild(li);
-      this.rows.set(t.id, li);
-    }
-  }
-
-  markOpen(t) {
-    const li = this.rows.get(t.id);
-    if (!li) { return; }
-    li.classList.add('open');
-    li.querySelector('.obj-state').textContent = 'open';
+    this._measure();
   }
 
   showToast(title, sub) {
@@ -91,7 +70,7 @@ export class HUD {
   update(dt, state) {
     const { tank, world } = state;
     const room = world.roomAtPx(tank.x, tank.y);
-    const land = world.countryAt(tank.x, tank.y);
+    const land = world.inLair(tank) ? world.lair : world.countryAt(tank.x, tank.y);
     const place = room || (land && !(land.id === 'meadows' && tank.y < world.safeY) && land) || (world.isEast(tank) ? 'east' : tank.y > world.safeY ? 'rear' : tank.y > world.frontY + 80 ? 'outskirts' : 'front');
     if (place !== this.currentRoom) {
       this.currentRoom = place;
@@ -107,23 +86,22 @@ export class HUD {
       }
     }
 
-    const r = tank.reload > 0 ? 1 - tank.reload / tank.reloadSpan : 1;
-    if (this.reloadFill) {
-      this.reloadFill.style.transform = `scaleX(${r})`;
-      this.reloadFill.classList.toggle('ready', r >= 1);
-    }
-    const clip = tank.spec && tank.spec.clip;
-    text(this.reloadLabel, clip
-      ? (tank.clipRefill ? `NEW CLIP · ${tank.reloadLeft}` : `CLIP ${tank.clipLeft}/${clip.size} · ${r >= 1 ? 'READY' : tank.reloadLeft}`)
-      : (r >= 1 ? 'SHELL READY' : `RELOADING · ${tank.reloadLeft}`));
     const armor = tank.dead ? 0 : tank.hp / tank.maxHp;
     if (this.armorFill) {
       this.armorFill.style.transform = `scaleX(${armor})`;
       this.armorFill.classList.toggle('low', armor <= 0.4);
     }
-    const nm = tank.spec ? tank.spec.name.toUpperCase() + ' · ' : '';
-    text(this.armorLabel, nm + (tank.dead ? 'KNOCKED OUT' : tank.noteT > 0 ? tank.note : `${Math.ceil(tank.hp).toLocaleString('en-US')} / ${tank.maxHp.toLocaleString('en-US')} HP`));
-    if (this.speedFill) { this.speedFill.style.transform = `scaleX(${Math.min(1, tank.speed01)})`; }
+    if (this.tankName && tank.spec && this.shown !== tank.spec) {
+      this.shown = tank.spec;
+      text(this.tankName, tank.spec.name);
+      text(this.speedTop, Math.round(tank.spec.speed * KMH));
+    }
+    text(this.armorLabel, (tank.dead ? 'KNOCKED OUT' : tank.noteT > 0 ? tank.note : `${Math.ceil(tank.hp).toLocaleString('en-US')} / ${tank.maxHp.toLocaleString('en-US')} HP`));
+    // the dial: half a turn from standing still to this tank's top speed
+    const pace = tank.dead ? 0 : Math.min(1, tank.speed01), kmh = Math.round(tank.dead ? 0 : Math.abs(tank.speed) * KMH);
+    if (this.kmh !== kmh) { this.kmh = kmh; text(this.speedNum, kmh); }
+    if (this.speedArc) { this.speedArc.style.strokeDashoffset = 100 - pace * 100; }
+    if (this.speedNeedle) { this.speedNeedle.style.transform = `rotate(${pace * 180}deg)`; }
 
     if (this.toastT > 0) {
       this.toastT -= dt;
@@ -132,7 +110,7 @@ export class HUD {
 
     if (state.stats && this.statLine) {
       const acc = state.stats.shots ? Math.round((state.stats.hits / state.stats.shots) * 100) : 0;
-      const km = (state.stats.distance / TILE / 25).toFixed(2);
+      const km = (state.stats.distance / PX_KM).toFixed(2);
       text(this.statLine, `ACC ${acc}%  ·  ${state.stats.shots} FIRED  ·  ${km} KM`);
     }
   }

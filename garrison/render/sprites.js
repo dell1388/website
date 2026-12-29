@@ -1,9 +1,10 @@
 import { TRAIL } from '../entities/bullet.js';
+import { heat } from '../core/particles.js';
 import { P, FONT } from './palette.js';
 import { TAU } from '../core/rng.js';
 import { PAD_R, PAD_WAIT } from '../entities/target.js';
 
-/* Field-map look: flat fills, one ink outline weight, no gloss or glow. */
+/* Field-map look: flat fills, one ink outline weight, no gloss. Only fire glows. */
 
 const rr = (g, x, y, w, h, r) => {
   g.beginPath();
@@ -120,13 +121,26 @@ export function drawSign(g, x, y, text, accent) {
 
 export { rr as roundRect };
 
+/* A trail as it cools, by age (0 fresh, 1 gone): colour, strength. Yours burns gold, theirs red. */
+const BURNT = [84, 78, 70];
+const COOL = {
+  player: [[0, [255, 250, 222], 1], [0.07, [255, 205, 92], 0.95], [0.24, [246, 132, 40], 0.75], [0.5, [150, 84, 50], 0.42], [1, BURNT, 0]],
+  enemy: [[0, [255, 226, 196], 1], [0.07, [255, 122, 58], 0.95], [0.24, [214, 48, 26], 0.8], [0.5, [126, 52, 42], 0.45], [1, BURNT, 0]],
+};
+function cooled(ramp, age) {
+  const v = Math.max(0, Math.min(1, age));
+  let i = 1; while (i < ramp.length - 1 && ramp[i][0] < v) { i++; }
+  const [a, ca, sa] = ramp[i - 1], [b, cb, sb] = ramp[i], k = (v - a) / (b - a);
+  return `rgba(${ca.map((c, j) => Math.round(c + (cb[j] - c) * k)).join()},${(sa + (sb - sa) * k).toFixed(3)})`;
+}
+
 /**
  * A shell's trail (entities/bullet.js): every straight leg of its path is one tapered strip,
- * bright and thin at the shell, wider and fainter the longer ago it passed, so there is
+ * white hot and thin at the shell, then burning, then a smear of smoke, so there is
  * nothing in it to break up at speed.
  */
 export function drawTrail(g, q, now, view) {
-  const pts = [...q.pts, q.head], w0 = 0.9 + q.gun / 95, rgb = q.team === 'enemy' ? '214,88,46' : '250,246,234';
+  const pts = [...q.pts, q.head], w0 = 1.1 + q.gun / 80, ramp = COOL[q.team] || COOL.player;
   for (let i = 1; i < pts.length; i++) {
     let a = pts[i - 1];
     const b = pts[i];
@@ -139,10 +153,10 @@ export function drawTrail(g, q, now, view) {
     if (l < 0.5 || Math.max(a.x, b.x) < view.x0 - 20 || Math.min(a.x, b.x) > view.x1 + 20 || Math.max(a.y, b.y) < view.y0 - 20 || Math.min(a.y, b.y) > view.y1 + 20) { continue; }
     const nx = -dy / l, ny = dx / l;
     const age = (k) => (now - a.t - (b.t - a.t) * k) / TRAIL;         // 0 fresh, 1 gone
-    // a faint dark edge first, or it would be lost against the snow
-    for (const [c, strong, more] of [['44,40,32', 0.34, 1.5], [rgb, 0.85, 0]]) {
+    // a dark edge first, or the hot end would be lost against the snow
+    for (const [edge, more] of [[true, 1.5], [false, 0]]) {
       const fill = g.createLinearGradient(a.x, a.y, b.x, b.y);
-      for (const k of [0, 0.25, 0.5, 0.75, 1]) { fill.addColorStop(k, `rgba(${c},${(strong * Math.pow(Math.max(0, 1 - age(k)), 1.7)).toFixed(3)})`); }
+      for (const k of [0, 0.3, 0.55, 0.75, 0.88, 0.96, 1]) { fill.addColorStop(k, edge ? `rgba(92,34,18,${(0.42 * Math.pow(Math.max(0, 1 - age(k)), 1.8)).toFixed(3)})` : cooled(ramp, age(k))); }
       const wa = w0 * (0.8 + age(0) * 1.9) + more, wb = w0 * (0.8 + age(1) * 1.9) + more;
       g.fillStyle = fill;
       g.beginPath();
@@ -151,4 +165,19 @@ export function drawTrail(g, q, now, view) {
       g.closePath(); g.fill();
     }
   }
+}
+
+/** The shell itself: a hot slug in a flickering ball of its own flame. */
+export function drawShell(g, b) {
+  const k = 0.75 + b.gun / 240, r = (b.team === 'enemy' ? 15 : 13) * k * (0.88 + Math.random() * 0.24);
+  g.save();
+  g.translate(b.x, b.y);
+  g.globalAlpha = 0.9;
+  g.drawImage(heat(b.team === 'enemy' ? 2 : 1), -r, -r, r * 2, r * 2);
+  g.globalAlpha = 1;
+  g.rotate(b.angle + (b.twirl || 0));
+  g.scale(k, k);
+  rr(g, -6.5, -3, 13, 6, 3); g.fillStyle = b.team === 'enemy' ? '#7a1f10' : '#5a3412'; g.fill();
+  rr(g, -4.5, -1.7, 10, 3.4, 1.7); g.fillStyle = '#fff6d8'; g.fill();
+  g.restore();
 }

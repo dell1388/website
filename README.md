@@ -63,8 +63,8 @@ then connect it with a street in `ROADS` (a tile polyline, bent smoothly, `w` ti
 ```
 
 That gets you the room with broken walls round it, open where the street meets
-it, a pad that opens the page, chevrons along the street, a minimap pin and a HUD
-objective row. The ruins make way by themselves.
+it, a pad that opens the page, chevrons along the street, and a
+minimap pin. The ruins make way by themselves.
 
 The map is a ruined city on the west bank of a river (`RIVER`), which is also the
 border of Россия: two streets marked `border` get a bridge. The railway
@@ -93,28 +93,28 @@ everything: `world.isWallPx` (would a shell stop here?) and `world.isBlockedPx`
 
 Tanks: `content/tanks.js` holds the stats for your six (IS-7, HSTV-L,
 AMX 50 Surbaissé, Strv 103, OF-40, FV4005) and the seven German enemies (Panzer IV,
-Leopard 1, Panther, Tiger I, Jagdpanther, Tiger II, Leopard 2A4) and three
+Leopard 1, Panther, Tiger I, Jagdpanther, Tiger II, and the boss, a Leopard 2A7+) and three
 Soviet ones (IS-4, ISU-152 BL-10, Object 268);
 `render/models.js` and `models-enemy.js` draw each one top-down, traced from plan-view
 scale drawings and written in metres (8 px = 1 m). Your tanks
 park in `MOTOR_POOL` bays in the hub; shoot one to take it. Every tank is one
-role taken to an extreme, and `look` lets the Strv 103's camera lean toward the
-mouse. The bestiary (`B`, or the TANKS button) shows all of these numbers in the game.
+role taken to an extreme. The camera leans toward the mouse, up to `LOOK` px (`main.js`). The bestiary (`B`, or the TANKS button) shows all of these numbers in the game.
 `engine` and `voice` choose a tank's sound (`core/audio.js`).
 `hull` and `turret` are [front, sides, rear] plate in mm and `pen` what the gun goes
 through, War Thunder's figures (sources in that file). `entities/armor.js` has the rules, the same for both sides: a shell whose
 path crosses hull and turret hits either at random; angle, turned or sloped, makes
-plate count for more, and past 70° the shell skips off (up and over, off a nose that leans back); penetration varies by 25%
-either way; through is full damage, stopped is none. A shell that came over half cover can only
+plate count for more, and past 70° the shell skips off (up and over, off a nose that leans back); damage and
+penetration each roll within 10% of their figure (`ROLL`); through is that damage, stopped is none. A shell that came over half cover can only
 hit the turret or casemate; the Strv 103 has neither, so half of those miss it. The turret's box is `T` in its drawing.
 Each hull's collision box is its real footprint (`hullBox()` in `render/models.js`).
 
 Enemy tanks live in `ENEMIES` in `content/site.js` (each names a `model`):
 `patrol` ones drive a `route` of tile points, `guard` ones hold an `at` point
-on a short `leash`, and `hunter`s patrol but chase you anywhere on the front.
+on a short `leash`.
 `sniper` ones, the tank destroyers, have a list of firing `posts` (`SNIPER_POSTS`, `COUNTRY_POSTS`: x, y and
-the way they face) and move from one to the next: after two shots, a hit or a quiet spell,
-or to one that can see you once they hear where you are.
+the way they face), sit at one of them for as long as they live and come back at another.
+The boss guards its lair in the forest (`LAIR`, built in `world/wilds.js`). Shoot at anybody and it
+knows where you are from any distance, and so does every crew that can see it (`rouse`).
 The AI (`entities/enemy.js`, paths from `world/nav.js`) radios sightings to
 nearby crews, fights at each tank's preferred range (`ai` in `ENEMY_TANKS`),
 sees you when any part of your tank shows, leads its shots, misses by a little (`spread`),
@@ -162,15 +162,14 @@ label near a pad) and `stats` (accuracy and distance in the HUD).
 | mouse / `←` `→` / `Q` `E` | aim the turret |
 | mouse wheel | zoom in and out (remembered) |
 | `SPACE` or left click | fire |
-| `SHIFT` | boost |
 | `M` | mute |
 | `H` | hit log |
 | `B` | bestiary |
 | `ESC` or `P` | menu, with direct links to every page |
 
 Touch: drag the left half of the screen to drive, touch the right half to aim
-and fire. Every destination is also a plain link in the Esc menu, in the HUD
-list (the rows are clickable), in `classic.html` and in the `<noscript>` block,
+and fire. Every destination is also a plain link in the Esc menu,
+in `classic.html` and in the `<noscript>` block,
 so nobody is forced to play to get somewhere.
 
 If the game script fails to load or throws on startup, a fallback panel with

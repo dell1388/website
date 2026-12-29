@@ -22,7 +22,6 @@ export class Tank {
     this.recoil = 0;
     this.throttle = 0;
     this.turn = 0;
-    this.boost = 0;
     this.r = HULL_R;
     this.box = { f: HULL_R, b: HULL_R, hw: HULL_R * 0.75 };   // hull footprint, see hullBox()
     this.maxSpeed = 235;
@@ -76,13 +75,11 @@ export class Tank {
       const d = angleDelta(this.angle, Math.atan2(aimWorld.y - this.y, aimWorld.x - this.x));
       if (Math.abs(d) > 0.004) { turn = clamp(d * 5, -1, 1); laying = true; }
     }
-    const boosting = input.down('ShiftLeft') || input.down('ShiftRight');
-    this.boost += ((boosting ? 1 : 0) - this.boost) * Math.min(1, dt * 6);
     this.throttle = fwd;
     this.turn = turn;
 
-    const maxS = this.maxSpeed * (1 + this.boost * 0.42);
-    const accel = 720 * (1 + this.boost * 0.3) * Math.max(0.6, this.maxSpeed / 235);
+    const maxS = this.maxSpeed;
+    const accel = 720 * Math.max(0.6, this.maxSpeed / 235);
     if (fwd !== 0) {
       this.speed += fwd * accel * dt;
     } else {
@@ -92,7 +89,7 @@ export class Tank {
     this.speed = clamp(this.speed, -maxS * 0.55, maxS);
 
     // Tanks pivot in place, but turn faster when rolling.
-    const rate = (1.75 + Math.min(1, Math.abs(this.speed) / 170) * 0.9) * (1 - this.boost * 0.2) * this.turnMul;
+    const rate = (1.75 + Math.min(1, Math.abs(this.speed) / 170) * 0.9) * this.turnMul;
     const before = this.angle;
     this.angle += turn * rate * dt * (this.speed < -5 && !laying ? -1 : 1);
     this.angle = (this.angle + TAU * 2) % TAU;

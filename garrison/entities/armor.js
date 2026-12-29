@@ -10,8 +10,8 @@
  *      however thin the plate: from dead ahead the noses of the Strv 103 and HSTV-L do this;
  *   2. otherwise the plate counts as thickness / cos(angle);
  *      a HESH shell doesn't care, plate counts as its bare thickness;
- *   3. the gun's penetration varies by SPREAD either way, as in World of Tanks. More than
- *      the plate: full damage. Less: none.
+ *   3. the gun's penetration rolls within ROLL of its figure (content/tanks.js). More than the
+ *      plate: it is through, and does its damage, which rolls the same way. Less: nothing.
  *
  * Half cover (sandbags, low walls, logs) hides the hull of whoever is behind it: a shell that
  * came over some can only hit the turret, or the casemate of a tank destroyer, and otherwise
@@ -20,8 +20,9 @@
  * as if it weren't there.
  */
 
+import { ROLL } from '../content/tanks.js';
+
 export const RICOCHET = (70 * Math.PI) / 180;
-export const SPREAD = 0.25;
 export const PAD = 3;                 // px: a shell is not a point
 
 const LEAN = 90;                      // px from the muzzle: cover this close is what the gun leans on
@@ -101,9 +102,9 @@ export function strike(tk, b, rnd = Math.random) {
   const worth = b.hesh ? mm : p.worth, where = placeName(tk, hit.part);
   // a shell off a plate that leans back more than it is turned goes up and over the tank
   if (slant > RICOCHET) { return { ...hit, where, mm, slant, worth, hidden, result: 'ricochet', over: lean > hit.off, damage: 0 }; }
-  const roll = (b.pen || 0) * (1 - SPREAD + rnd() * SPREAD * 2);
+  const roll = (b.pen || 0) * (1 - ROLL + rnd() * ROLL * 2);
   const through = roll >= worth;
-  return { ...hit, where, mm, slant, worth, hidden, roll, result: through ? 'through' : 'stopped', damage: through ? b.damage || 1 : 0 };
+  return { ...hit, where, mm, slant, worth, hidden, roll, result: through ? 'through' : 'stopped', damage: through ? Math.max(1, Math.round((b.damage || 1) * (1 - ROLL + rnd() * ROLL * 2))) : 0 };
 }
 
 /** What to tell the player about a shell that did nothing. */

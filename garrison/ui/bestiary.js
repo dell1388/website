@@ -1,4 +1,4 @@
-import { PLAYER_TANKS, ENEMY_TANKS } from '../content/tanks.js';
+import { PLAYER_TANKS, ENEMY_TANKS, KMH, ROLL } from '../content/tanks.js';
 import { drawModel, hullBox } from '../render/models.js';
 import { plate, RICOCHET } from '../entities/armor.js';
 
@@ -72,19 +72,19 @@ export class Bestiary {
       rows.append(make('dt', '', name), dd);
     };
     row('Health', `${n(s.hp)} HP`, 'hp');
-    row('Damage', n(s.damage), 'damage', 'per shell that goes through');
+    row('Damage', n(s.damage), 'damage', `per shell that goes through, give or take ${ROLL * 100}%`);
     row('Reload', s.clip ? `${s.clip.size} shells, ${s.clip.gap} s apart` : `${s.reload} s`, null, s.clip ? `then ${s.reload} s for a new clip` : '');
     row('Damage a minute', n(perMinute(s)), 'dpm', 'if every shell goes through');
-    row('Penetration', `${s.pen} mm`, 'pen', s.hesh ? `${s.round}: the angle of the plate makes no difference` : `${s.round}, give or take a quarter`);
+    row('Penetration', `${s.pen} mm`, 'pen', s.hesh ? `${s.round}: the angle of the plate makes no difference` : `${s.round}, give or take ${ROLL * 100}%`);
     row('Gun', `${s.gun} mm`, null, `shells fly ${n(s.shell / PX)} m/s`);
     row('Hull', `${s.hull.join(' / ')} mm`, null, `front / side / rear, front ${front(s, 'hull')}`);
     if (s.turret) { row(casemate ? 'Casemate' : 'Turret', `${s.turret.join(' / ')} mm`, null, `front / side / rear, front ${front(s, 'turret')}`); }
     else { row('Turret', 'none', null, 'behind half cover, half the shells pass clean over it'); }
-    row('Top speed', `${n(s.speed / PX)} m/s`, 'speed', t.enemy ? '' : `${n((s.speed * 1.42) / PX)} m/s boosting`);
+    row('Top speed', `${n(s.speed * KMH)} km/h`, 'speed');
     if (t.enemy) {
       const mine = this.game.enemies.filter((e) => e.model === t.id), places = [...new Set(mine.map((e) => this._place(e)))];
-      const sight = Math.max(...mine.map((e) => e.ai.sight), s.ai.sight || 560);
-      row('Sees', `${n(sight / PX)} m`, null, `likes to fight from ${n(s.ai.range / PX)} m`);
+      const sight = Math.max(...mine.map((e) => e.ai.sight), s.ai.sight || 840);
+      row('Sees', `${n(sight / PX)} m`, null, s.ai.range ? `likes to fight from ${n(s.ai.range / PX)} m` : 'never leaves its post');
       row('Aim', `${(s.ai.spread * DEG).toFixed(1)}° off`, null, `a typical shot: ${(s.ai.spread * 100).toFixed(1)} m wide at 100 m`);
       row('On the map', `${mine.length}`, null, places.join(', '));
     }
@@ -98,6 +98,7 @@ export class Bestiary {
 
   _place(e) {
     const w = this.game.world, c = w.countryAt(e.home.x, e.home.y);
+    if (w.inLair(e.home)) { return 'the Lair'; }
     return c ? c.name.replace('The ', 'the ') : w.isEast(e.home) ? 'Россия' : 'the Ruins';
   }
 

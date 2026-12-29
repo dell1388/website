@@ -882,6 +882,31 @@ const DRAW = {
       for (let i = 0; i < 6; i++) { g.beginPath(); g.arc(rng.range(-0.42, 0.42) * w, rng.range(-0.3, 0.4) * h, rng.range(1.2, 2.6), 0, TAU); g.fillStyle = '#6a5b46'; g.fill(); }
     });
   },
+  /** The lair's floor: snow trodden to mud, rutted all over. */
+  den(g, a) {
+    const rng = seeded(a);
+    g.fillStyle = 'rgba(120,104,80,0.3)'; blob(g, { x: a.x, y: a.y, r: a.r * 1.04, seed: a.seed }, 15, 0.12); g.fill();
+    g.fillStyle = 'rgba(98,83,62,0.36)'; blob(g, { x: a.x, y: a.y, r: a.r * 0.8, seed: a.seed + 1 }, 13, 0.22); g.fill();
+    g.lineWidth = 6; g.strokeStyle = 'rgba(66,55,41,0.3)'; g.setLineDash([4, 5]);
+    for (let i = 0; i < 6; i++) {
+      const R = a.r * rng.range(0.25, 0.68), q = rng() * TAU, o = rng.range(-26, 26);
+      for (const k of [-11, 11]) { g.beginPath(); g.arc(a.x + o, a.y - o * 0.6, R + k, q, q + rng.range(1.2, 2.8)); g.stroke(); }
+    }
+    g.setLineDash([]);
+  },
+  /** Camouflage netting on poles. Only a picture: tanks stand on it. */
+  net(g, a) {
+    const rng = seeded(a), pts = [];
+    for (let i = 0; i < 8; i++) { const q = (i / 8) * TAU + 0.39; pts.push([a.x + Math.cos(q) * a.r * 1.08, a.y + Math.sin(q) * a.r * 0.8]); }
+    g.save(); trace(g, pts); g.fillStyle = 'rgba(94,100,70,0.55)'; g.fill(); g.clip();
+    for (let i = 0; i < 46; i++) {
+      g.fillStyle = rng.pick(['rgba(70,78,50,0.6)', 'rgba(132,118,86,0.55)', 'rgba(228,224,210,0.5)']);
+      blob(g, { x: a.x + rng.range(-1, 1) * a.r, y: a.y + rng.range(-0.8, 0.8) * a.r, r: rng.range(5, 12), seed: rng() }, 6, 0.4); g.fill();
+    }
+    g.restore();
+    trace(g, pts); ink(g, 1.2, 'rgba(38,42,29,0.6)');
+    for (const [x, y] of pts) { g.beginPath(); g.arc(x, y, 2.6, 0, TAU); g.fillStyle = '#5f4a33'; g.fill(); ink(g, 1); }
+  },
   mill(g, a) {
     g.save(); g.translate(a.x, a.y);
     g.beginPath(); g.arc(0, 0, 34, 0, TAU); g.fillStyle = TONES[3][0]; g.fill(); ink(g, 2);

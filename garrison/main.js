@@ -1,7 +1,7 @@
 import { buildWorld, TILE } from './world/world.js';
 import { buildTargets, markVisited, onPad, PAD_WAIT } from './entities/target.js';
 import { Tank } from './entities/tank.js';
-import { buildEnemies } from './entities/enemy.js';
+import { buildEnemies, clearLine } from './entities/enemy.js';
 import { PLAYER_TANKS, DEFAULT_TANK, REPLACED } from './content/tanks.js';
 import { MOTOR_POOL } from './content/site.js';
 import { load, save } from './core/storage.js';
@@ -10,6 +10,7 @@ import { strike, verdict, logLine } from './entities/armor.js';
 import { Input } from './core/input.js';
 import { Camera } from './core/camera.js';
 import { Particles } from './core/particles.js';
+import * as fx from './core/effects.js';
 import { Audio } from './core/audio.js';
 import { Renderer } from './render/renderer.js';
 import { hullBox } from './render/models.js';
@@ -20,11 +21,12 @@ import { HUD } from './ui/hud.js';
 import { Minimap } from './ui/minimap.js';
 import { Overlays } from './ui/overlays.js';
 import { Bestiary } from './ui/bestiary.js';
-import { clamp, angleDelta } from './core/rng.js';
+import { clamp, angleDelta, TAU } from './core/rng.js';
 import { P, FONT } from './render/palette.js';
 import { requireCanvas, el, showFallback, warnStale } from './core/dom.js';
 
 const ZOOM = { min: 0.55, max: 2.2 };       // how far the wheel goes either way from the usual view
+const LOOK = 480;                           // px the camera leans toward the mouse, at most
 const FAR = 2000;                           // px: farther than this from you, crews are run at a lower rate
 const EXPOSED = 8;                          // s after hitting an enemy that they will fire into the rear at you
 
@@ -47,7 +49,8 @@ class Game {
     }));
     this._park();
     this.swapT = 0;
-    this.look = { x: 0, y: 0 };    // how far the camera leans toward the mouse (spec.look)
+    this.look = { x: 0, y: 0 };    // how far the camera leans toward the mouse
+    this.fires = [];               // where a tank went up and still burns: { x, y, t }
     this.enemies = this.world.enemies;
     this.hurtT = 0;           // red flash after you take a hit
     this.bullets = new Bullets(this.world);
@@ -246,15 +249,20 @@ class Game {
         this.particles.burst(b.x, b.y, 6, { color: ['#a9a284', '#6f6d54'], speed: 70, life: 0.4, size: 3, drag: 0.85 });
         this.audio.thud(Math.max(0.1, 0.5 - Math.hypot(b.x - tank.x, b.y - tank.y) / 1200));
       },
-      onWall: (x, y) => {
-        this.particles.burst(x, y, 7, {
-          color: ['#cfc6a6', '#a9a284', '#6f6d54'], speed: 150, life: 0.4, size: 3.4, drag: 0.85,
-        });
+      onWall: (x, y, b) => {
+        fx.wall(this.particles, x, y, b.angle, b.gun);
         this.renderer.stamp(x, y, 7, 0.12);
         this.audio.thud(Math.max(0.12, 1 - Math.hypot(x - tank.x, y - tank.y) / 900));
         this.registry.emit('wall:hit', { x, y });
       },
     });
+
+    const seen = this.camera.view();
+    for (const b of this.bullets.list) {
+      if (!b.tumble && b.x > seen.x0 && b.x < seen.x1 && b.y > seen.y0 && b.y < seen.y1) { fx.shed(this.particles, b, Math.hypot(b.vx, b.vy) * dt); }
+    }
+    for (const f of this.fires) { f.t -= dt; fx.burn(this.particles, f.x, f.y, dt, clamp(f.t / 3, 0, 1)); }
+    this.fires = this.fires.filter((f) => f.t > 0);
 
     // tread marks
     this.treadT -= dt;
@@ -285,36 +293,39 @@ class Game {
     const spd = this.tank.speed01;
     this.camera.targetZoom = this.baseZoom * this.zoom * (1 - spd * 0.06);
     const lead = this.tank.speed * 0.28;
-    const look = this._lookAhead(dt);
-    this.camera.follow(
-      this.tank.x + Math.cos(this.tank.angle) * lead + look.x,
-      this.tank.y + Math.sin(this.tank.angle) * lead + look.y, dt);
+    const look = this._lookAhead(dt, Math.cos(this.tank.angle) * lead, Math.sin(this.tank.angle) * lead);
+    this.camera.follow(this.tank.x + look.x, this.tank.y + look.y, dt);
 
-    this.audio.engineState(spd, Math.abs(this.tank.throttle), this.tank.spec, tank.dead ? 0 : tank.boost);
+    this.audio.engineState(spd, Math.abs(this.tank.throttle), this.tank.spec);
     this.hud.update(dt, this);
   }
 
   /**
-   * The S tank's long sight: the camera leans toward the mouse, up to `spec.look` px
-   * and never so far that the tank leaves the screen or slides under the HUD.
+   * How far ahead of the tank the camera stands: a little the way it is driving (dx, dy), and up to
+   * LOOK px toward the mouse, but never so far that the tank leaves the screen or slides under a panel.
    */
-  _lookAhead(dt) {
-    const max = (!this.tank.dead && this.tank.spec.look) || 0, c = this.camera, m = this.input.mouse;
+  _lookAhead(dt, dx, dy) {
+    const c = this.camera, m = this.input.mouse, hw = c.viewW / 2, hh = c.viewH / 2;
     let wx = 0, wy = 0;
-    if (max && this.input.aimMode === 'mouse' && !this.input.touchEnded) {
-      const hw = c.viewW / 2, hh = c.viewH / 2;
-      // nothing happens near the middle; full lean at the edge of the screen
-      const ease = (v) => Math.sign(v) * clamp((Math.abs(v) - 0.12) / 0.78, 0, 1);
-      // leaning right moves the tank left, and so on: keep it clear of the panels on that side
-      const wide = c.viewW > 900, room = (half, panel) => Math.min(max, Math.max(0, (half - panel) / c.zoom));
-      const ex = ease((m.x - hw) / hw), ey = ease((m.y - hh) / hh);
-      wx = ex * room(hw, ex > 0 && wide ? 320 : 90);
-      wy = ey * room(hh, ey < 0 ? (wide ? 190 : 150) : 120);
+    if (!this.tank.dead && this.input.aimMode === 'mouse' && !this.input.touchEnded) {
+      // nothing happens near the middle; full lean toward the edge of the screen
+      const ease = (v) => Math.sign(v) * clamp((Math.abs(v) - 0.1) / 0.75, 0, 1);
+      wx = ease((m.x - hw) / hw) * LOOK; wy = ease((m.y - hh) / hh) * LOOK;
     }
     const k = 1 - Math.pow(0.02, dt);
     this.look.x += (wx - this.look.x) * k;
     this.look.y += (wy - this.look.y) * k;
-    return this.look;
+    // Leaning right moves the tank left, and so on: with its way on added, keep it on the screen...
+    const z = c.zoom, wide = c.viewW > 900, edge = (v, near, half) => clamp(v, -(half - near) / z, (half - near) / z);
+    let x = edge(this.look.x + dx, 90, hw), y = edge(this.look.y + dy, wide ? 90 : 150, hh);
+    if (wide) {
+      // ...and out from under the panels in the corners
+      const px = hw - x * z, py = () => hh - y * z;                      // where that puts the tank
+      if ((px < 330 || px > c.viewW - 330) && py() > c.viewH - 245) { y = (245 - hh) / z; }
+      if (px < 350 && py() < 140) { y = (hh - 140) / z; }
+      if (px > c.viewW - 315 && py() < this.hud.logFoot + 35) { x = (315 - hw) / z; }
+    }
+    return { x, y };
   }
 
   /** Stand every tank but yours in its bay: solid, and there to be shot at. */
@@ -377,25 +388,13 @@ class Game {
     // a big gun kicks, an autocannon taps
     this.camera.kick(t.spec.gun > 150 ? 18 : t.spec.gun > 90 ? 8 : 2);
     this.audio.fire(t.spec);
-    const ca = Math.cos(m.angle), sa = Math.sin(m.angle);
-    this.particles.burst(m.x + ca * 6, m.y + sa * 6, 14, {
-      color: ['#fff3c4', '#ffd47a', '#ff9d4d'], speed: 260, life: 0.32, size: 5,
-      vx: ca * 130, vy: sa * 130, drag: 0.82, glow: 12, shape: 'spark',
-    });
-    this.particles.burst(m.x, m.y, 8, {
-      color: 'rgba(214,208,188,0.75)', speed: 70, life: 0.9, size: 6,
-      vx: ca * 40, vy: sa * 40, shape: 'smoke', drag: 0.9, fade: 0.5,
-    });
+    fx.muzzle(this.particles, m.x, m.y, m.angle, t.spec.gun);
     this.registry.emit('fire', m);
   }
 
   _enemyFire(e, shot) {
-    this.bullets.spawn(shot.x, shot.y, shot.angle, { team: 'enemy', speed: shot.speed, damage: shot.damage, pen: shot.pen, gun: e.spec.gun, from: e.spec.name });
-    const ca = Math.cos(shot.angle), sa = Math.sin(shot.angle);
-    this.particles.burst(shot.x + ca * 4, shot.y + sa * 4, 8, {
-      color: ['#fff3c4', '#ffd47a', '#ff9d4d'], speed: 200, life: 0.25, size: 4,
-      vx: ca * 100, vy: sa * 100, drag: 0.82, shape: 'spark',
-    });
+    this.bullets.spawn(shot.x, shot.y, shot.angle, { team: 'enemy', speed: shot.speed, damage: shot.damage, pen: shot.pen, gun: e.spec.gun, from: e.spec.name, life: shot.life });
+    fx.muzzle(this.particles, shot.x, shot.y, shot.angle, e.spec.gun);
     const d = Math.hypot(e.x - this.tank.x, e.y - this.tank.y);
     this.audio.enemyFire(e.spec, d);
     this.registry.emit('enemy:fire', e);
@@ -421,17 +420,14 @@ class Game {
   _hitEnemy(e, b) {
     const hit = strike(e, b);
     if (!hit) { return null; }
+    this.tank.exposedT = EXPOSED;                       // from here on the rear is no shelter for a while
+    this._alarm(e);
     if (hit.result === 'over') { e.note = verdict(hit); e.noteT = 1.1; return hit; }
     const x = hit.x, y = hit.y, hurt = hit.damage > 0;
     this._plate(e, hit, x, y, b);
     this.camera.kick(hurt ? 5 : 3);
-    if (hurt) {
-      this.particles.burst(x, y, 12, {
-        color: ['#efe9d6', '#c8532d', '#4a4e47'], speed: 200, life: 0.45, size: 4, drag: 0.86,
-      });
-    }
+    if (hurt) { fx.pierce(this.particles, x, y, b.angle, b.gun); }
     this.registry.emit('enemy:hit', e);
-    this.tank.exposedT = EXPOSED;                       // from here on the rear is no shelter for a while
     const dead = e.hurt(hit.damage);
     this.hud.logHit('dealt', logLine(hit, e.spec.name, dead));
     if (dead) {
@@ -442,6 +438,13 @@ class Game {
     return hit;
   }
 
+  /** You shot at `e`: it knows where from, however far that is, and so does every crew that can see it. */
+  _alarm(e) {
+    for (const a of this.enemies) {
+      if (a === e || (!a.dead && Math.hypot(a.x - e.x, a.y - e.y) < a.ai.sight && clearLine(this.world, a.x, a.y, e.x, e.y))) { a.rouse(this.tank); }
+    }
+  }
+
   /** The sound, sparks and note of a shell on plate, whoever's plate it is. */
   _plate(tk, hit, x, y, b) {
     const d = Math.hypot(x - this.tank.x, y - this.tank.y), near = Math.max(0.25, 1 - d / 1100);
@@ -450,14 +453,11 @@ class Game {
     if (note) { tk.note = note; tk.noteT = 1.1; this._sparks(x, y, hit, b); }
   }
 
-  /** A shell the plate kept out: bright sparks flying off it. */
+  /** A shell the plate kept out: sparks on along the plate, or straight back off it. */
   _sparks(x, y, hit, b) {
-    const glance = hit.result === 'ricochet' ? 1 : -1;       // on along the plate, or straight back
-    this.particles.burst(x, y, 14, {
-      color: ['#ffffff', '#fff3c4', '#ffd47a'], speed: 170, life: 0.32, size: 3,
-      vx: (hit.nx || 0) * 90 + Math.cos(b.angle) * 150 * glance, vy: (hit.ny || 0) * 90 + Math.sin(b.angle) * 150 * glance,
-      drag: 0.84, shape: 'spark',
-    });
+    const on = hit.result === 'ricochet' ? 1 : -1;
+    const away = Math.atan2((hit.ny || 0) * 0.6 + Math.sin(b.angle) * on, (hit.nx || 0) * 0.6 + Math.cos(b.angle) * on);
+    fx.glance(this.particles, x, y, away, b.gun, on < 0);
   }
 
   _hurtPlayer(b) {
@@ -472,9 +472,7 @@ class Game {
     this.registry.emit('player:hit', tank);
     this.hud.logHit('taken', logLine(hit, b.from, tank.hp - hit.damage < 1));
     if (!hit.damage) { this.camera.kick(6); return hit; }
-    this.particles.burst(x, y, 12, {
-      color: ['#fff3c4', '#c8532d', '#5f6b3c'], speed: 200, life: 0.45, size: 4, drag: 0.86,
-    });
+    fx.pierce(this.particles, x, y, b.angle, b.gun);
     tank.hp -= hit.damage;
     this.hurtT = 0.35;
     this.camera.kick(10);
@@ -494,12 +492,8 @@ class Game {
     this.camera.kick(14);
     this.audio.boom(Math.hypot(x - this.tank.x, y - this.tank.y));
     this.renderer.stamp(x, y, 26, 0.22);
-    this.particles.burst(x, y, 34, {
-      color: ['#fff3c4', '#ffd47a', '#c8532d', '#262a1d'], speed: 300, life: 0.8, size: 6, drag: 0.88,
-    });
-    this.particles.burst(x, y, 16, {
-      color: 'rgba(80,82,70,0.6)', speed: 110, life: 1.6, size: 12, shape: 'smoke', drag: 0.93, fade: 0.4,
-    });
+    fx.blow(this.particles, x, y);
+    this.fires.push({ x, y, t: 6 });
   }
 
   _respawn() {
@@ -534,7 +528,6 @@ class Game {
   _open(t) {
     t.state = 'done'; t.spent = true;
     markVisited(t);
-    this.hud.markOpen(t);
     this.camera.kick(8);
     this.audio.fanfare();
     this.particles.burst(t.x, t.y, 40, {
@@ -545,23 +538,44 @@ class Game {
   }
 
   /**
-   * Seconds to the next shell, where you are looking: beside the crosshair, or under the
-   * tank when there is no mouse. The autocannon's gap is too short to read, so it has none.
+   * The ring round the reticle: full when there is a shell in, filling up while there isn't, with the
+   * seconds left under it. An autoloader's ring is cut into one piece a round. The mouse has a
+   * cross of its own; aiming by keys or touch, one is drawn out along the gun.
    */
-  _drawReload(g) {
-    const t = this.tank;
-    if (t.dead || t.reload <= 0 || t.reloadSpan < 1) { return; }
-    const m = this.input.mouse, c = this.camera, mouse = this.input.aimMode === 'mouse' && !this.input.finger;
-    const x = mouse ? m.x + 16 : (t.x - c.x) * c.zoom + c.viewW / 2 - 24;
-    const y = mouse ? m.y + 14 : (t.y - c.y) * c.zoom + c.viewH / 2 + 36 * c.zoom;
-    const full = 48, k = 1 - t.reload / t.reloadSpan;
+  _drawReticle(g) {
+    const t = this.tank, c = this.camera, i = this.input;
+    if (t.dead || this.paused) { return; }
+    const mouse = i.aimMode === 'mouse' && !i.finger, touch = i.finger && !i.touchEnded;
+    const out = Math.min(230, Math.min(c.viewW, c.viewH) * 0.34 / c.zoom);
+    const x = mouse || touch ? i.mouse.x : (t.x + Math.cos(t.turret) * out - c.x) * c.zoom + c.viewW / 2;
+    const y = mouse || touch ? i.mouse.y : (t.y + Math.sin(t.turret) * out - c.y) * c.zoom + c.viewH / 2;
+    const R = touch ? 40 : 19, top = -Math.PI / 2, clip = t.spec.clip, ready = t.reload <= 0;
+    const arc = (from, to, color, width) => { if (to - from < 0.01) { return; } g.strokeStyle = color; g.lineWidth = width; g.beginPath(); g.arc(x, y, R, from, to); g.stroke(); };
     g.save();
-    g.globalAlpha = 0.9;
-    g.fillStyle = P.ink; g.fillRect(x, y, full, 21);
-    g.fillStyle = P.red; g.fillRect(x, y + 18, full * k, 3);
-    g.fillStyle = P.cream; g.font = `600 13px ${FONT.body}`;
-    g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText(t.reloadLeft, x + full / 2, y + 10);
+    g.lineCap = 'butt';
+    if (!mouse) {
+      for (const [w, color] of [[3.4, P.ink], [1.4, P.cream]]) {
+        g.strokeStyle = color; g.lineWidth = w; g.beginPath();
+        g.moveTo(x - 7, y); g.lineTo(x + 7, y); g.moveTo(x, y - 7); g.lineTo(x, y + 7); g.stroke();
+      }
+    }
+    const k = clamp(1 - t.reload / t.reloadSpan, 0, 1), LIVE = '#f3ecd6', BUSY = '#ff8a3c';
+    if (clip) {
+      const n = clip.size, gap = 0.16, step = TAU / n;
+      for (let q = 0; q < n; q++) {
+        const a = top + q * step + gap / 2, b = a + step - gap;
+        arc(a - 0.04, b + 0.04, 'rgba(38,42,29,0.72)', 6.5);
+        if (t.clipRefill) { arc(a, a + (b - a) * clamp(k * n - q, 0, 1), BUSY, 3.2); } else if (q < t.clipLeft) { arc(a, b, LIVE, 3.2); }
+      }
+    } else {
+      arc(top, top + TAU, 'rgba(38,42,29,0.72)', 6.5);
+      arc(top, top + TAU * k, ready ? LIVE : BUSY, 3.2);
+    }
+    if (!ready && t.reloadSpan >= 1) {
+      g.font = `600 12px ${FONT.body}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillStyle = 'rgba(38,42,29,0.8)'; g.fillRect(x - 19, y + R + 7, 38, 16);
+      g.fillStyle = P.cream; g.fillText(t.reloadLeft, x, y + R + 15.5);
+    }
     g.restore();
   }
 
@@ -589,7 +603,7 @@ class Game {
     }
 
     this.registry.drawUI(g);
-    this._drawReload(g);
+    this._drawReticle(g);
     if (this.minimap) { this.minimap.draw(this, dt); }
   }
 }
@@ -599,7 +613,7 @@ class Game {
  * fonts arrive late they simply appear - nothing needs to wait for them,
  * and a font CDN that never answers can no longer hold the game hostage.
  */
-export const VERSION = '2026.12.29-6';
+export const VERSION = '2026.12.29-7';
 
 const boot = () => {
   try {
