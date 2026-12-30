@@ -45,7 +45,7 @@ export class Garage {
     this.world.parked = out.map((bay) => {
       const { f, b, hw } = Object.fromEntries(Object.entries(this.models[bay.model].d.foot).map(([k, v]) => [k, v * M])), c = Math.cos(bay.angle), s = Math.sin(bay.angle), o = (f - b) / 2, poly = rectPoly(bay.x + c * o, bay.y + s * o, f + b, hw * 2, bay.angle);
       const m = this.models[bay.model], x = bay.x / M, z = bay.y / M;
-      m.renew(); m.root.position.set(x, this.block.ground.height(x, z), z); m.root.rotation.set(0, -bay.angle, 0); m.body.rotation.set(0, 0, 0); m.root.visible = true; m.outline('#262a1d', 1.3); m.settle();
+      m.renew(); m.root.position.set(x, this.block.ground.height(x, z), z); m.root.rotation.set(0, -bay.angle, 0); m.body.rotation.set(0, 0, 0); if (m.d.tips) { m.tilt(0, 0); } m.root.visible = true; m.outline('#262a1d', 1.3); m.settle();
       return { bay, poly, ...bbox(poly) };
     });
   }

@@ -15,6 +15,7 @@ import { Vector3 } from './vendor/three.js';
 
 const G = 9.81;
 const DOWN = (-8 * Math.PI) / 180, UP = (20 * Math.PI) / 180;         // how far a gun dips and lifts
+const TIPS = [(-10 * Math.PI) / 180, (12 * Math.PI) / 180];           // and the Strv 103, which does it with its suspension: the real one's figures
 /** Shells fly this much faster than on the flat map: the same sums at eye level felt like lobbing. */
 const SHELL = 2;
 
@@ -62,7 +63,7 @@ const Bodied = (Base) => class extends Base {
     for (let i = 0; i < 2; i++) { this.rockV[i] += ((want[i] - this.rock[i]) * 95 - this.rockV[i] * 9) * dt; this.rock[i] = clamp(this.rock[i] + this.rockV[i] * dt, -0.12, 0.12); }
     m.root.position.set(x, this.high, z);
     m.root.rotation.set(this.lean, -this.angle, this.tip, 'YZX');
-    m.body.rotation.set(this.rock[1], 0, this.rock[0] + (m.d.tips ? this.lift : 0), 'YZX');
+    if (m.d.tips) { m.tilt(this.lift + this.rock[0] * 0.5, this.rock[1]); } else { m.body.rotation.set(this.rock[1], 0, this.rock[0], 'YZX'); }
     if (!this.blown) {
       if (m.d.tips) { /* the gun is part of the hull, which has just been tipped */ } else if (m.d.fixed) { m.gun.rotation.set(0, -this.yaw, this.lift, 'YZX'); } else { m.turret.rotation.y = -this.yaw; m.gun.rotation.z = this.lift; if (m.rocker) { m.rocker.rotation.z = this.lift; } }
       this.kickT = Math.max(0, this.kickT - dt * 2.4);
@@ -72,6 +73,19 @@ const Bodied = (Base) => class extends Base {
     m.run((v + spin) * dt, (v - spin) * dt);
     this.hitFlash3 = Math.max(0, (this.hitFlash3 || 0) - dt * 6); m.look.flash.value = this.hitFlash3 * 0.7;
     m.settle();
+  }
+
+  /** With a track off it goes on the way it was going, brakes locked, and swings round to the side that drags. */
+  skid(dt) {
+    const c = Math.cos(this.angle), s = Math.sin(this.angle), t = this.inside.track;
+    if (!this.slide) { this.slide = [c * this.speed, s * this.speed]; }
+    const v = Math.hypot(...this.slide), k = v > 0 ? Math.max(0, v - BREAK.slide.drag * M * dt) / v : 0, side = (t[1] > 0 ? 1 : 0) - (t[0] > 0 ? 1 : 0);
+    this.slide = this.slide.map((q) => q * k); this.skids = v * k;
+    if (this.skids < 1) { this.speed = 0; this.vx = this.vy = 0; return; }
+    const before = this.angle; this.angle = (this.angle + side * Math.sign(this.slide[0] * c + this.slide[1] * s) * BREAK.slide.yaw * (this.skids / M) * dt + TAU * 2) % TAU; this._unturnIfBlocked(before);
+    const [dx, dy] = this.slide.map((q) => q * dt), x = this.x, y = this.y;
+    if (this._move(dx, dy) && ((this.x - x) * dx + (this.y - y) * dy) / (dx * dx + dy * dy) < 0.35) { this.slide = this.slide.map((q) => q * 0.3); }
+    [this.vx, this.vy] = this.slide; this.speed = this.vx * Math.cos(this.angle) + this.vy * Math.sin(this.angle);
   }
 
   /** The way the gun points, from its base, where the shell starts, to its tip: a barrel that reaches past a tank or into a wall still hits it. */
@@ -99,7 +113,7 @@ const Bodied = (Base) => class extends Base {
 
   /** Swing the turret and lift the gun toward a direction (world), at `rate` rad/s. The turret holds its aim as the hull turns under it. */
   swing(d, rate, dt) {
-    const tips = this.model3.d.tips, v = d.clone().transformDirection(this.model3.inv.hull), ask = Math.atan2(v.z, v.x), want = tips ? 0 : this.spec.fixedTurret ? clamp(ask, -TRAIN, TRAIN) : ask, up = clamp(Math.asin(clamp(v.y, -1, 1)) + (tips ? this.lift : 0), DOWN, UP);
+    const tips = this.model3.d.tips, v = d.clone().transformDirection(this.model3.inv.hull), ask = Math.atan2(v.z, v.x), want = tips ? 0 : this.spec.fixedTurret ? clamp(ask, -TRAIN, TRAIN) : ask, up = clamp(Math.asin(clamp(v.y, -1, 1)) + (tips ? this.lift : 0), tips ? TIPS[0] : DOWN, tips ? TIPS[1] : UP);
     this.yaw = angleDelta(0, this.yaw - (this.turnedBy || 0));
     const e = angleDelta(this.yaw, want), step = Math.min(rate, Math.abs(e) * 9 + 0.05) * dt;
     this.yaw += clamp(e, -step, step);
@@ -124,7 +138,7 @@ const Bodied = (Base) => class extends Base {
   }
 
   /** Rest the wreck: the turret comes off in its own time (main.js throws it). */
-  renew() { this.model3.renew(); this.inside.clear(); this.blown = null; this.rock = [0, 0]; this.rockV = [0, 0]; this.lift = 0; this.wasV = 0; this.wasA = this.angle; }
+  renew() { this.model3.renew(); this.slide = null; this.skids = 0; this.inside.clear(); this.blown = null; this.rock = [0, 0]; this.rockV = [0, 0]; this.lift = 0; this.wasV = 0; this.wasA = this.angle; }
 };
 
 /* ------------------------------------------------------------------ you */
@@ -208,7 +222,7 @@ export class Player extends Bodied(Tank) {
 
     this.vx = Math.cos(this.angle) * this.speed; this.vy = Math.sin(this.angle) * this.speed;
     const was = Math.abs(this.speed), b = this.bumped;
-    this._move(this.vx * dt, this.vy * dt);
+    if (lame) { this.skid(dt); } else { this.slide = null; this.skids = 0; this._move(this.vx * dt, this.vy * dt); }
     this.thump = this.bumped > b && was > 30 ? was / this.maxSpeed : 0;
     if (this.bumped > 0) { this.bumped -= dt; }
 
@@ -257,8 +271,8 @@ export class Foe extends Bodied(Enemy) {
     this.time3 = (this.time3 || 0) + dt; this.others = crews;
     const shot = this.think(dt, { player, world: this.world, enemies: crews });
     this._giveWay(dt, crews);
-    if (lame) { this.x = x0; this.y = y0; this.speed = 0; this.stuckT = 0; this.angle = a0 + angleDelta(a0, this.angle) * BREAK.track.turn; }
-    this.speed = clamp(this.speed, v0 - 5 * M * dt, v0 + this.heft[2] * M * dt);
+    if (lame) { this.x = x0; this.y = y0; this.speed = v0; this.stuckT = 0; this.angle = a0 + angleDelta(a0, this.angle) * BREAK.track.turn; this.skid(dt); }
+    else { this.slide = null; this.skids = 0; this.speed = clamp(this.speed, v0 - 5 * M * dt, v0 + this.heft[2] * M * dt); }
     this.turnedBy = angleDelta(a0, this.angle);
     const wants = angleDelta(t0, this.turret);
     this.turret = t0;

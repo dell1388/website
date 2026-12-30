@@ -10,8 +10,9 @@ import { Vector3 } from './vendor/three.js';
 /** All that can be tuned. Chances are per hit, times in seconds. */
 export const BREAK = {
   track: { run: 0.4, wheel: 0.7, big: 150, small: 0.5, time: 7, turn: 0.22 },     // on the run, by the driving or the leading wheel; a gun this big always does; an autocannon half as often; how fast it still turns
+  slide: { drag: 8, yaw: 0.035 },                                                         // a tank that throws a track on the move: m/s it loses a second, rad/s it swings round to that side for each m/s
   rack: { chance: 0.4, more: 0.5, slow: 1.5, time: 12 },                              // half as much damage again, and loading takes half as long again for a while
-  fire: { petrol: 0.45, diesel: 0.25, turbine: 0.35, time: 8, part: 0.025, tick: 0.5 },    // share of its full hit points lost a second
+  fire: { petrol: 0.45, diesel: 0.25, turbine: 0.35, time: 8, whole: 0.2, tick: 0.5 },     // share of its full hit points a whole fire takes: most of it at first (burnt)
   kits: { full: 3, back: 45 },                                                            // seconds to a new one
 };
 
@@ -35,6 +36,8 @@ const INSIDE = {
   hstvl: { rack: [['turret', -0.8, 0.1, 1.55, 1.85, -0.2, 0.7]], engine: ['hull', -2.8, -1.3, 0.6, 1.45, 0, 0.9], fuel: 'turbine' },
 };
 
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
 /** Does a line from p along v pass through the box within `far` m? A box that starts off the middle stands on both sides, unless its first width is below zero: then it is where it says. */
 function through([, x0, x1, y0, y1, w0, w1], ring, p, v, far) {
   const q = [p.x + ring[0], p.y + ring[1], p.z + ring[2]], d = [v.x, v.y, v.z];
@@ -43,13 +46,15 @@ function through([, x0, x1, y0, y1, w0, w1], ring, p, v, far) {
 }
 
 const NONE = [0, 0, 0];
+/** How much of its harm a fire has done after a share `u` of its time: half in the first fifth, and it tails off. */
+const burnt = (u) => 1 - (1 - u) ** 3;
 
 /** The state of one tank's insides. Times left, s: 0 is whole. */
 export class Modules {
   constructor(tank) { this.tank = tank; this.track = [0, 0]; this.rack = 0; this.fire = 0; this.kits = BREAK.kits.full; this.kitT = 0; this.clear(); }
 
   /** All whole again. */
-  clear() { this.track[0] = this.track[1] = 0; this.rack = 0; this.fire = 0; this.tickT = 0; this.by = null; this.shell = null; this.out(); }
+  clear() { this.track[0] = this.track[1] = 0; this.rack = 0; this.fire = 0; this.tickT = 0; this.lost = 0; this.by = null; this.shell = null; this.out(); }
   out() { this.fire = 0; if (this.flame) { this.flame.left = 0; this.flame = null; } }
 
   get lame() { return this.track[0] > 0 || this.track[1] > 0; }
@@ -73,7 +78,7 @@ export class Modules {
     if (r.damage) {
       const inn = INSIDE[this.tank.model], cross = (q) => { const part = q[0] === 'turret' && m.d.armor.turret.length ? 'turret' : 'hull', inv = m.inv[part]; return through(q, part === 'turret' ? m.d.ring : NONE, p.clone().applyMatrix4(inv), new Vector3(d.x, d.y, d.z).transformDirection(inv), 4.5); };
       if (inn.rack.some(cross) && rnd() < BREAK.rack.chance) { this.rack = BREAK.rack.time; out.broke.push('rack'); out.more = Math.round(r.damage * BREAK.rack.more); }
-      if (!this.fire && cross(inn.engine) && rnd() < BREAK.fire[inn.fuel]) { this.fire = BREAK.fire.time; this.tickT = BREAK.fire.tick; this.by = b.by; this.shell = b; out.broke.push('fire'); }
+      if (!this.fire && cross(inn.engine) && rnd() < BREAK.fire[inn.fuel]) { this.fire = BREAK.fire.time; this.tickT = BREAK.fire.tick; this.lost = 0; this.by = b.by; this.shell = b; out.broke.push('fire'); }
     }
     return out;
   }
@@ -83,8 +88,10 @@ export class Modules {
     for (const i of [0, 1]) { this.track[i] = Math.max(0, this.track[i] - dt); } this.rack = Math.max(0, this.rack - dt);
     if (this.kits < BREAK.kits.full) { this.kitT += dt; if (this.kitT >= BREAK.kits.back) { this.kitT = 0; this.kits++; } } else { this.kitT = 0; }
     if (!this.fire) { return 0; }
+    const F = BREAK.fire, full = this.tank.maxHp * F.whole, done = () => Math.round(full * burnt(clamp(1 - this.fire / F.time, 0, 1)));
     this.fire = Math.max(0, this.fire - dt); this.tickT -= dt; let n = 0;
-    if (this.tickT <= 0) { this.tickT += BREAK.fire.tick; n = Math.max(1, Math.round(this.tank.maxHp * BREAK.fire.part * BREAK.fire.tick)); }
+    if (this.tickT <= 0 || !this.fire) { this.tickT += F.tick; n = Math.max(0, done() - this.lost); this.lost += n; }
+    if (this.flame) { this.flame.k = 0.4 + 0.65 * (this.fire / F.time); }
     if (!this.fire) { this.out(); }
     return n;
   }

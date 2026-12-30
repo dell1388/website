@@ -397,6 +397,10 @@ class Game {
   _dust(tk, dt) {
     tk.dustT = (tk.dustT || 0) - dt * (Math.abs(tk.speed) / M + Math.abs(tk.turnedBy || 0) / Math.max(dt, 1e-4) * 2);
     if (tk.dustT < 0) { tk.dustT = 1.1; const k = Math.random() < 0.5 ? -1 : 1, s = Math.sign(tk.speed) || 1, u = -3 * s, v = 1.4 * k, c = Math.cos(tk.angle), n = Math.sin(tk.angle); this.fx.dust(tk.x / M + u * c - v * n, tk.high || 0, tk.y / M + u * n + v * c, clamp(Math.abs(tk.speed) / tk.maxSpeed + 0.3, 0, 1)); }
+    if (tk.skids > 24) {
+      // the bare wheels plough and spark
+      tk.skidT = (tk.skidT || 0) - dt; if (tk.skidT < 0) { tk.skidT = 0.045; const v = tk.inside.track[0] > 0 ? -1.4 : 1.4, u = Math.random() * 3.4 - 1.7, c = Math.cos(tk.angle), n = Math.sin(tk.angle), p = new Vector3(tk.x / M + u * c - v * n, (tk.high || 0) + 0.1, tk.y / M + u * n + v * c), k = clamp(tk.skids / 130, 0.2, 1); this.fx.dust(p.x, p.y, p.z, k); if (Math.random() < 0.5) { this.fx.sparks(p, new Vector3(tk.vx, 40, tk.vy).normalize(), 3, 7); } }
+    }
     tk.puffT = (tk.puffT || 0) - dt;
     if (tk.puffT < 0 && !(tk === this.me && this.inScope)) { const w = Math.abs(tk.throttle || 0); tk.puffT = 0.24 - w * 0.12; this.fx.exhaust(tk.model3.point('body', [-3.4, 1.7, Math.random() < 0.5 ? 1.1 : -1.1]), w); }
   }

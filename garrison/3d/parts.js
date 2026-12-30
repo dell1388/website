@@ -205,7 +205,7 @@ function wheelMesh(s, c, far) {
   const m = new Mesher(), n = far ? 10 : s.n || 18, w = s.w / 2, T = s.tyre ?? 0.07, R = s.r - T, d = s.dish ?? 0.5, dark = shade(c, 0.72), rim = T ? RUBBER : STEEL;
   if (far) { turned(m, [[0, -w], [s.r, -w], [s.r, w], [R, w], [0, w * 0.7, c]], n, rim); return m; }
   const zf = w * (1 - 2 * d), H = s.hub;
-  turned(m, [[H, -w * 0.9], [R, -w * 0.9, dark], [s.r, -w], [s.r, w * 0.92], [s.r - 0.012, w], [R, w], ...(T ? [[R, w * 0.94, c], [R - 0.03, w * 0.94, c]] : [[R - 0.04, w, c]]), [R - 0.045, zf, dark], [H * 1.3, zf + w * 0.12 * d, c], [H, w * 0.95, c], [H * 0.72, w * 1.04, c], [0, w * 1.08, shade(c, 1.08)]], n, rim);
+  turned(m, [[0, -w * 0.96], [H, -w * 0.96, dark], [H, -w * 0.9, dark], [R, -w * 0.9, dark], [s.r, -w], [s.r, w * 0.92], [s.r - 0.012, w], [R, w], ...(T ? [[R, w * 0.94, c], [R - 0.03, w * 0.94, c]] : [[R - 0.04, w, c]]), [R - 0.045, zf, dark], [H * 1.3, zf + w * 0.12 * d, c], [H, w * 0.95, c], [H * 0.72, w * 1.04, c], [0, w * 1.08, shade(c, 1.08)]], n, rim);
   if (s.bolts) { dots(m, s.bolts, s.boltR || H * 1.55, 0.017, (s.boltR || 0) > R - 0.06 ? w * 0.95 + 0.004 : zf + w * 0.12 + 0.012, STEEL); }
   if (s.holes) { dots(m, s.holes, s.holeAt || (R + H * 1.3) / 2, s.holeR || 0.05, zf + w * 0.06 + 0.012, BLACK, 7, 0.5); }
   for (let i = 0; i < (s.spokes || 0); i++) { spoke(m, (i / s.spokes) * TAU, H * 0.9, R - 0.02, (s.spokeW || 0.05) * 0.6, (s.spokeW || 0.05) * 0.45, zf - 0.02, w * 0.84, c); }
@@ -248,14 +248,32 @@ export function gear(d, far) {
     if (small) { for (const [x, y, r] of t.rollers) { add(small, x, y, z, r, k); } }
     links(line, t, k, far, P, N, C, H, G);
   }
+  // the arms between hull and wheels, where they move: they belong to neither
+  if (d.arms) { for (const k of [-1, 1]) { const m = new Mesher(); d.arms(m, k); const g = m.geometry(), [p, n, q] = ['position', 'normal', 'color'].map((e) => g.attributes[e].array); for (let i = 0; i < p.length; i += 3) { P.push(p[i], p[i + 1], p[i + 2]); N.push(n[i], n[i + 1], n[i + 2]); C.push(q[i], q[i + 1], q[i + 2]); H.push(0, 0, 1e-6, k); G.push(0, 0); } } }
   const g = new BufferGeometry();
   for (const [name, a, n] of [['position', P, 3], ['normal', N, 3], ['color', C, 3], ['hub', H, 4], ['go', G, 2]]) { g.setAttribute(name, new Float32BufferAttribute(a, n)); }
   g.computeBoundingSphere();
-  return { g, pitch: line.pitch };
+  return { g, pitch: line.pitch, count: Math.round(line.len / line.pitch) };
+}
+
+/**
+ * Running gear for a hull that tips on its suspension (the Strv 103): the road wheels stay on the ground, and the sprocket,
+ * the idler and the rollers go with the hull, so the track runs another way at every angle. It is worked out at a few of
+ * them (KEYS, rad); between two the shader goes from one to the next.
+ */
+export const KEYS = Array.from({ length: 9 }, (_, i) => ((i - 4) * 3.5 * Math.PI) / 180);
+export const PIVOT = 0.8, RISE = 0.5;                                                  // m: the height it tips about, and how far it lifts itself for each radian to clear its wheels
+export const tipped = (q) => { const c = Math.cos(q), s = Math.sin(q); return ([x, y, ...more]) => [x * c - (y - PIVOT) * s, PIVOT + RISE * Math.abs(q) + x * s + (y - PIVOT) * c, ...more]; };
+export function tippedDesign(d, q, count) { const f = tipped(q), t = d.track; return { ...d, arms: (m, k) => d.arm(m, k, f), track: { ...t, count, front: f(t.front), back: f(t.back), rest: t.rest.map(f), rollers: t.rollers?.map(f) } }; }
+export function gears(d, far) {
+  const flat = gear(tippedDesign(d, 0), far), at = KEYS.map((q) => (q ? gear(tippedDesign(d, q, flat.count), far).g : flat.g));
+  // pairs of neighbours, sharing what they hold
+  const pairs = at.slice(1).map((b, i) => { const g = new BufferGeometry(); for (const [n, v] of Object.entries(at[i].attributes)) { g.setAttribute(n, v); } for (const n of ['position', 'hub', 'go']) { g.setAttribute(`${n}B`, b.attributes[n]); } g.boundingSphere = b.boundingSphere; return g; });
+  return { ...flat, at, pairs };
 }
 
 function links(line, t, k, far, P, N, C, H, G) {
-  const n = Math.round(line.len / (t.pitch || 0.15)), pitch = line.pitch = line.len / n, W = t.w / 2, z = t.z * k, m = new Mesher();
+  const n = t.count || Math.round(line.len / (t.pitch || 0.15)), pitch = line.pitch = line.len / n, W = t.w / 2, z = t.z * k, m = new Mesher();
   const place = (s, v) => { const p = line.at(s), a = line.at(s - 0.03), b = line.at(s + 0.03), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [p[0] - ((b[1] - a[1]) / l) * v, p[1] + ((b[0] - a[0]) / l) * v]; };   // outward is to the left of the way it runs
   const push = (geo, s0) => { const p = geo.attributes.position.array, nn = geo.attributes.normal.array, q = geo.attributes.color.array; for (let i = 0; i < p.length; i += 3) { const a = place(s0 + p[i], p[i + 1]), b = place(s0 + p[i] + pitch, p[i + 1]), e = 0.02, f = place(s0 + p[i] + e, p[i + 1]), l = Math.hypot(f[0] - a[0], f[1] - a[1]) || 1, tx = (f[0] - a[0]) / l, ty = (f[1] - a[1]) / l; P.push(a[0], a[1], p[i + 2] + z); N.push(nn[i] * tx - nn[i + 1] * ty, nn[i] * ty + nn[i + 1] * tx, nn[i + 2]); C.push(q[i], q[i + 1], q[i + 2]); H.push(0, 0, 0, k); G.push(b[0] - a[0], b[1] - a[1]); } };
   // u along, v out, z across: in the belt's own flat world

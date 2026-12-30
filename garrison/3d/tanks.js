@@ -11,7 +11,7 @@ import {
   Group, Mesh, LineSegments, BufferGeometry, Float32BufferAttribute, MeshLambertMaterial, LineBasicMaterial,
   ShaderMaterial, BackSide, Matrix4, Color, Vector2, Vector3, NotEqualStencilFunc, AlwaysStencilFunc, ReplaceStencilOp,
 } from './vendor/three.js';
-import { gear, shift } from './parts.js';
+import { gear, gears, shift, tipped, tippedDesign, trackZones, KEYS } from './parts.js';
 import * as axis from './axis.js';
 import * as east from './east.js';
 import * as west from './west.js';
@@ -69,7 +69,7 @@ function design(id) {
     d.plates = armored(id, d);
     d.muzzle -= p[0]; d.sight = (d.sight || p).map((v, i) => v - r[i]); d.trunnion = p.map((v, i) => v - r[i]);
     d.shapes = [d.hull, d.turret, d.gun, ...(d.rock ? [d.rock] : [])].map((m) => { const g = m.geometry(); return { g, edge: m.edges(28), rim: smooth(g) }; });
-    d.near = gear(d); d.far = gear(d, true); d.foot = footprint(d);
+    if (d.tips) { d.near = gears(d); d.far = gears(d, true); d.trackPlates = KEYS.map((q) => armored(id, { ...d, armor: { ...d.armor, hull: [...d.armor.hull.slice(0, -2), ...trackZones(tippedDesign(d, q).track, d.wheels)] } }).filter((s) => s.track)); } else { d.near = gear(d); d.far = gear(d, true); } d.foot = footprint(d);
     built.set(id, d);
   }
   return built.get(id);
@@ -122,9 +122,19 @@ export class Model {
     this.root.traverse((o) => { if (o.isMesh && o.material !== this.rim && o !== this.cast) { Object.assign(o.material, { stencilWrite: true, stencilRef: ref, stencilFunc: AlwaysStencilFunc, stencilZPass: ReplaceStencilOp }); } });
     this.due = [0, 0];
     this.marks = [];
-    this.inv = { hull: new Matrix4(), turret: new Matrix4() };
+    this.inv = { hull: new Matrix4(), turret: new Matrix4(), gear: new Matrix4() };
+    if (d.tips) { this.tilt(0, 0); }
     this.rest = { ring: this.turret.position.clone() };
   }
+
+  /** The Strv 103 lays its gun with its suspension: the hull tips and leans, the wheels stay down, the tracks go round both. */
+  tilt(pitch, roll) {
+    const q = clamp(pitch, KEYS[0] + 1e-4, KEYS[KEYS.length - 1] - 1e-4), [x, y] = tipped(q)([0, 0]), u = (q - KEYS[0]) / (KEYS[1] - KEYS[0]);
+    this.body.rotation.set(roll, 0, q, 'YZX'); this.body.position.set(x, y, 0);
+    this.key = Math.floor(u); this.ran.uKey.value = u - this.key; this.near = Math.round(u); this._gear();
+  }
+
+  _gear() { const g = this.fine === false ? this.d.far : this.d.near; this.gear.geometry = this.d.tips ? g.pairs[this.key] : g.g; if (this.d.tips) { this.cast.geometry = this.d.far.at[this.near]; } }
 
   /** Camouflage, wear, mud to the knees, and what is left after a fire: all worked out in the shader. */
   _paint(camo, mud) {
@@ -155,15 +165,17 @@ export class Model {
 
   /** Wheels turn about their axles and links slide on by one, by how far each track has run. */
   _gearPaint() {
-    const m = new MeshLambertMaterial({ vertexColors: true }), look = this.look; this.ran = { uRoll: { value: new Vector2() }, uRun: { value: new Vector2() }, uOff: { value: new Vector2() } };
-    m.customProgramCacheKey = () => 'tank gear';
+    const m = new MeshLambertMaterial({ vertexColors: true }), look = this.look; this.ran = { uRoll: { value: new Vector2() }, uRun: { value: new Vector2() }, uOff: { value: new Vector2() }, uKey: { value: 0 } }; const tips = this.d.tips;
+    m.customProgramCacheKey = () => `tank gear ${!!tips}`;
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, this.ran, { uChar: look.char });
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
+          ${tips ? 'attribute vec3 positionB; attribute vec4 hubB; attribute vec2 goB; uniform float uKey;' : ''}
           attribute vec4 hub; attribute vec2 go; uniform vec2 uRoll, uRun, uOff; varying float vLow, vGone;
           mat2 spin(){ float a = -(hub.w < 0.0 ? uRoll.x : uRoll.y) * hub.z, c = cos(a), s = sin(a); return mat2(c, s, -s, c); }`)
         .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nif (hub.z > 0.0) { objectNormal.xy = spin() * objectNormal.xy; }')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nif (hub.z > 0.0) { transformed.xy = hub.xy + spin() * (position.xy - hub.xy); } else { transformed.xy += go * (hub.w < 0.0 ? uRun.x : uRun.y); } vLow = transformed.y; vGone = hub.z > 0.0 ? 0.0 : (hub.w < 0.0 ? uOff.x : uOff.y);');
+        .replace('#include <begin_vertex>', `#include <begin_vertex>\n${tips ? 'vec2 hubAt = mix(hub.xy, hubB.xy, uKey), goAt = mix(go, goB, uKey); transformed = mix(position, positionB, uKey);' : 'vec2 hubAt = hub.xy, goAt = go;'}
+          if (hub.z > 0.0) { transformed.xy = hubAt + spin() * (transformed.xy - hubAt); } else { transformed.xy += goAt * (hub.w < 0.0 ? uRun.x : uRun.y); } vLow = transformed.y; vGone = hub.z > 0.0 ? 0.0 : (hub.w < 0.0 ? uOff.x : uOff.y);`);
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vLow, vGone; uniform float uChar;')
         .replace('#include <color_fragment>', `#include <color_fragment>
           if (vGone > 0.5 && vLow > 0.16) discard;                                                     // a thrown track lies on the ground
@@ -194,7 +206,7 @@ export class Model {
   /** Call once posed: where everything now is, and the way back from it for the shells. */
   settle() {
     this.root.updateMatrixWorld(true);
-    this.inv.hull.copy(this.body.matrixWorld).invert(); this.inv.turret.copy(this.turret.matrixWorld).invert();
+    this.inv.hull.copy(this.body.matrixWorld).invert(); if (this.d.tips) { this.inv.gear.copy(this.root.matrixWorld).invert(); } this.inv.turret.copy(this.turret.matrixWorld).invert();
   }
 
   point(part, [x, y, z]) { return new Vector3(x, y, z).applyMatrix4(this[part].matrixWorld); }
@@ -207,10 +219,11 @@ export class Model {
    */
   plateAt(o, d) {
     let best = null; const thin = [];
-    for (const part of ['hull', 'turret']) {
-      const inv = this.inv[part], p = new Vector3(o.x, o.y, o.z).applyMatrix4(inv), v = new Vector3(d.x, d.y, d.z).transformDirection(inv);
-      for (const s of this.d.plates) {
-        if (s.part !== part) { continue; }
+    for (const where of this.d.tips ? ['hull', 'gear'] : ['hull', 'turret']) {
+      const part = where === 'gear' ? 'hull' : where;                                  // tracks that stay down while the hull tips
+      const inv = this.inv[where], p = new Vector3(o.x, o.y, o.z).applyMatrix4(inv), v = new Vector3(d.x, d.y, d.z).transformDirection(inv);
+      for (const s of where === 'gear' ? this.d.trackPlates[this.near] : this.d.plates) {
+        if (s.part !== part || (this.d.tips && !!s.track !== (where === 'gear'))) { continue; }
         const e = enter(s.faces, p, v); if (!e || e.t < 0) { continue; }
         const hit = { t: e.t, part, face: e.f.face, name: e.f.plate.name, mm: e.f.plate.mm, off: Math.acos(Math.min(1, Math.abs(e.f.n[0] * v.x + e.f.n[1] * v.y + e.f.n[2] * v.z))), at: e.f.n, track: s.track };
         if (s.thin) { thin.push(hit); } else if (!best || e.t < best.t) { best = hit; }
@@ -235,13 +248,14 @@ export class Model {
 
   /** As it left the factory. */
   renew() {
+    if (this.d.tips) { this.tilt(0, 0); }
     for (const m of this.marks) { m.parent.remove(m); m.geometry.dispose(); }
     this.marks = []; this.look.char.value = 0; this.look.flash.value = 0;
     this.turret.position.copy(this.rest.ring); this.turret.rotation.set(0, 0, 0); this.gun.position.set(...this.d.trunnion); this.gun.rotation.set(0, 0, 0); this.rocker?.rotation.set(0, 0, 0);
   }
 
   /** Thin ink lines and single links only close to: far off the lines would turn a tank black. */
-  fineLines(on, links = on) { for (const e of this.mass) { e.visible = on; } this.gear.geometry = (links ? this.d.near : this.d.far).g; }
+  fineLines(on, links = on) { for (const e of this.mass) { e.visible = on; } this.fine = links; this._gear(); }
 
   outline(color, px) { this.rim.uniforms.color.value.set(color); this.rim.uniforms.px.value = px; }
 }
