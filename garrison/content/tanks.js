@@ -87,7 +87,7 @@ export const PLAYER_TANKS = {
   of40: {
     name: 'OF-40', nation: 'Italy', kind: 'Medium', role: 'Main battle tank · 105 mm',
     tip: 'Quick, with a turret and a gun that goes through nearly anything. Keep moving: its armor is thin.',
-    hp: 1800, speed: 290, turn: 1.3, reload: 3.2, damage: 480, r: 17, muzzle: 47, shell: 2300, traverse: 5,
+    hp: 1800, speed: 290, turn: 1.3, reload: 3.2, damage: 550, r: 17, muzzle: 47, shell: 2300, traverse: 5,
     hull: [70, 35, 25], turret: [68, 47, 30], slope: { hull: 55 }, gun: 105, pen: 347, round: 'M392A2 APDS',
     engine: { cyl: 10, idle: 680, max: 2300 },
   },

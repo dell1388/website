@@ -103,10 +103,11 @@ const Bodied = (Base) => class extends Base {
 /**
  * How the numbers of content/tanks.js feel from behind the turret. On the flat map the OF-40 does 130 km/h
  * and swings its turret round in a second; on a street this size that is a crash. So the paces are drawn
- * together (IS-7 38 km/h, OF-40 65, HSTV-L 80) in the order they had, and turrets have weight.
+ * together (IS-7 38 km/h, OF-40 75, HSTV-L 80) in the order they had, and turrets have weight.
  */
-const handling = (s) => {
-  const top = 14.5 + 0.388 * s.speed * KMH;                                                          // km/h
+const QUICKER = { of40: 1.155 };                                                                        // the owner wanted more of it (December 2026)
+const handling = (s, id) => {
+  const top = (14.5 + 0.388 * s.speed * KMH) * (QUICKER[id] || 1);                                                          // km/h
   return { top: top / KMH, pull: 7.4 * (top / 65) ** 0.75, pivot: 0.98 * (s.turn / 1.3) ** 0.8, traverse: 1.5 * ((s.traverse ?? 6.2) / 5) ** 0.6 };
 };
 
@@ -121,7 +122,7 @@ export class Player extends Bodied(Tank) {
   /** Climb into another tank: full armor, a full clip. */
   become(id, spec, model) {
     this.applySpec(id, spec);
-    this.feel = handling(spec); this.maxSpeed = this.feel.top;
+    this.feel = handling(spec, id); this.maxSpeed = this.feel.top;
     this.dress(this.block, model);
   }
 
