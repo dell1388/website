@@ -277,7 +277,7 @@ export class Enemy extends Tank {
         return { ...this.route[best], mode: 'go', speed: 0.85 };
       }
       case 'engage': {
-        if (this.mode === 'sniper') { return { mode: 'hold' }; }
+        if (this.mode === 'sniper') { return { mode: 'hold', face: Math.atan2(player.y - this.y, player.x - this.x) }; }        // one with a turret turns its front to you
         const r = this.blockT > 0.8 ? 130 : this.ai.range;         // it sees you but the gun can't reach: come round
         const face = Math.atan2(player.y - this.y, player.x - this.x);
         if (!this._mySide(this) || (this.mode === 'guard' && this._leashed(this))) { return { ...this.home, mode: 'go', speed: 0.7 }; }
