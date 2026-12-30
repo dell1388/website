@@ -60,18 +60,34 @@ export class Finder {
       || (q.length > 3 && norm(reg).startsWith(q));
   }
 
-  /** { ids, guess }: cities the text could mean, best first; `guess` when only a typo away. Takes "Springfield, Ohio". */
+  /**
+   * Of the cities found for `key`, those that count at once: every one listed under it, and those that have it as another
+   * name and are nearly called that (Odessa and Odesa, Santiago and Santiago de Cuba). With none listed, the biggest leads.
+   * The rest (Canton for Guangzhou) need the country after it.
+   */
+  _together(ids, key) {
+    const listed = this.by.get(key) || [], lead = ids.some((i) => listed.includes(i)) ? -1 : ids[0];
+    return ids.filter((i) => i === lead || listed.includes(i) || this._nearly(i, key));
+  }
+  _nearly(i, key) {
+    const k = this.keys[i];
+    if (key.length >= 5 && Math.abs(k.length - key.length) === 1 && distance(k, key, 2) === 1) { return true; }
+    const words = this.c.name[i].split(/[^\p{L}\p{N}\p{M}'’.]+/u).map(norm);
+    return words.some((_, a) => { let t = ''; for (let b = a; b < words.length && t.length < key.length; b++) { t += words[b]; } return t === key; });
+  }
+
+  /** { ids, away, guess }: every city the text names, best first; `away` when all are outside the region; `guess` when only a typo away. Takes "Springfield, Ohio". */
   find(text, allowed) {
-    const cut = text.indexOf(','), key = norm(cut < 0 ? text : text.slice(0, cut)), where = cut < 0 ? '' : norm(text.slice(cut + 1));
+    const cut = text.indexOf(','); let key = norm(cut < 0 ? text : text.slice(0, cut)); const where = cut < 0 ? '' : norm(text.slice(cut + 1));
     if (key.length < 2 && !this.by.has(key)) { return { ids: [], away: [], guess: false }; }
     let ids = this.named(key);
-    if (!ids.length && cut >= 0) { ids = this.named(norm(text)); }
+    if (!ids.length && cut >= 0) { key = norm(text); ids = this.named(key); if (ids.length) { return this._answer(ids, key, allowed); } }
     if (where) { ids = ids.filter((i) => this._in(i, where)); }
-    const here = ids.filter(allowed);
-    if (here.length || ids.length || where) { return { ids: here, away: ids, guess: false }; }
-    const near = this._near(key, allowed);
-    return { ids: near < 0 ? [] : [near], away: [], guess: near >= 0 };
+    if (ids.length || where) { return this._answer(ids, key, allowed); }
+    const near = this._near(key, allowed), same = near < 0 ? [] : this.by.get(this.keys[near]).filter(allowed);
+    return { ids: same, away: [], guess: near >= 0 };
   }
+  _answer(ids, key, allowed) { const here = ids.filter(allowed); return { ids: this._together(here, key), away: ids, guess: false }; }
 
   _near(s, allowed) {
     const max = s.length >= 9 ? 2 : s.length >= 5 ? 1 : 0;

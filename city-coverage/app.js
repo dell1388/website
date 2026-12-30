@@ -1,6 +1,6 @@
 import { Region } from './core.js?v=1';
-import { Finder } from './match.js?v=1';
-import { WorldMap, px, py } from './map.js?v=2';
+import { Finder } from './match.js?v=2';
+import { WorldMap, px, py } from './map.js?v=3';
 
 const $ = (id) => document.getElementById(id);
 const box = $('box'), say = $('say'), size = $('size'), own = $('own'), list = $('list');
@@ -60,20 +60,25 @@ function enter(name) {
   hint();
 }
 
-const fresh = (hold) => ({ hold, typed: [], ms: 0, over: false, lit: new Uint8Array(0), people: 0, cities: 0, rows: [] });
+const fresh = (hold) => ({ hold, typed: [], turns: [], ms: 0, over: false, lit: new Uint8Array(0), people: 0, cities: 0, rows: [] });
 
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem(KEY + where));
     if (!s || !Array.isArray(s.typed)) { return null; }
     const g = fresh(Math.max(1, +s.hold || REGIONS[where].hold));
-    g.typed = [...new Set(s.typed.map((k) => cities.at.get(k)))].filter((i) => i !== undefined && R.at.has(i));
+    for (const t of s.typed) {                         // one guess: the cities it named (older games kept one city, not a list)
+      const ids = [...new Set([t].flat().map((k) => cities.at.get(k)))].filter((i) => i !== undefined && R.at.has(i) && !g.typed.includes(i));
+      if (ids.length) { g.typed.push(...ids); g.turns.push(ids.length); }
+    }
     g.ms = +s.ms || 0; g.over = !!s.over;
     return g;
   } catch (e) { return null; }
 }
+/** The cities typed, guess by guess. */
+function guesses() { let at = 0; return G.turns.map((n) => G.typed.slice(at, at += n)); }
 function save() {
-  try { localStorage.setItem(KEY + where, JSON.stringify({ hold: G.hold, typed: G.typed.map((i) => cities.key[i]), ms: Math.round(G.ms), over: G.over })); } catch (e) { /* private mode */ }
+  try { localStorage.setItem(KEY + where, JSON.stringify({ hold: G.hold, typed: guesses().map((g) => g.map((i) => cities.key[i])), ms: Math.round(G.ms), over: G.over })); } catch (e) { /* private mode */ }
 }
 
 /** Count one city's circle in. Returns { id, km, people, count, added, full, fresh: [[id, km]] }. */
@@ -95,20 +100,20 @@ function recount() {
   for (const id of G.typed) { for (const [i] of cover(id).news) { lit.push(i); } }
   G.rows.forEach((r) => { r.news = null; });
   map.over = G.over;
-  map.circles(G.rows, lit);
+  map.circles(G.rows, lit, G.turns.at(-1));
 }
 
-function add(id, note) {
-  G.typed.push(id);
-  const r = cover(id);
-  map.add(id, r.km, r.news, still());
-  r.news = null;
-  const more = finder.by.get(finder.keys[id]).some((i) => R.at.has(i) && !G.typed.includes(i));
-  const out = [note, bold(place(id)), '. '];
+/** One guess: a circle for every city it named. */
+function add(ids, note) {
+  G.typed.push(...ids); G.turns.push(ids.length);
+  const before = [G.people, G.cities], rows = ids.map(cover), r = rows[0], one = ids.length === 1;
+  map.add(rows.map(({ id, km, news }) => ({ id, km, steps: news })), still());
+  rows.forEach((o) => { o.news = null; });
+  const out = one ? [note, bold(place(ids[0])), '. '] : [note, bold(cities.name[ids[0]]), `: ${ids.length} cities, a circle for each. `];
   if (!r.full) { out.push(`All of ${REGIONS[where].of} is fewer people than that, so the circle takes in everyone.`); }
+  else if (!one) { out.push(`${plural(G.cities - before[1], 'new city', 'new cities')}, ${people(G.people - before[0])} people.`); }
   else if (r.count === 1) { out.push(`It has ${people(r.people)} people, enough alone, so it covers only itself.`); }
   else { out.push(`${people(r.people)} people within ${far(r.km)}: ${plural(r.count, 'city', 'cities')}, ${r.added.toLocaleString('en-US')} new.`); }
-  if (more) { out.push(` Type it again for the next ${cities.name[id]}.`); }
   tell(...out);
   if (G.cities === R.n) { finish(); }
   paint(); save();
@@ -117,8 +122,8 @@ function add(id, note) {
 function finish() {
   G.over = true; map.over = true; box.disabled = true; tab = 'missed';
   map.whole(); paint(); save();
-  if (G.cities === R.n) { tab = 'mine'; paint(); tell(bold('Every city is lit.'), ` ${plural(G.typed.length, 'circle', 'circles')} in ${clock()}.`); }
-  else { tell('Covered ', bold(share(G.people, R.people)), ` of ${REGIONS[where].of}'s city people with ${plural(G.typed.length, 'circle', 'circles')}. What you missed is red.`); }
+  if (G.cities === R.n) { tab = 'mine'; paint(); tell(bold('Every city is lit.'), ` ${plural(G.turns.length, 'guess', 'guesses')} in ${clock()}.`); }
+  else { tell('Covered ', bold(share(G.people, R.people)), ` of ${REGIONS[where].of}'s city people with ${plural(G.turns.length, 'guess', 'guesses')}. What you missed is red.`); }
 }
 
 /* ---------------------------------------------------------------- typing */
@@ -126,15 +131,14 @@ $('form').addEventListener('submit', (e) => {
   e.preventDefault();
   const text = box.value.trim();
   if (!text || !R || G.over) { return; }
-  const inside = (i) => R.at.has(i), { ids, away, guess } = finder.find(text, inside);
-  const id = ids.find((i) => !G.typed.includes(i));
-  if (id !== undefined) {
+  const inside = (i) => R.at.has(i), { ids, away, guess } = finder.find(text, inside), go = ids.filter((i) => !G.typed.includes(i));
+  if (go.length) {
     if (!last) { last = performance.now(); }
     box.value = '';
-    add(id, guess ? `Read “${text}” as ` : '');
+    add(go, guess ? `Read “${text}” as ` : '');
     return;
   }
-  if (ids.length) { tell('Already on the map: ', bold(place(ids[0])), '.'); map.look([ids[0]]); }
+  if (ids.length) { tell('Already on the map: ', bold(ids.length > 1 ? cities.name[ids[0]] : place(ids[0])), '.'); map.look(ids); }
   else if (away.length) { tell(bold(place(away[0])), ` is outside ${REGIONS[where].name}.`); }
   else { tell('No city of 10,000 or more found for ', bold(text), '.'); }
   box.classList.remove('no'); void box.offsetWidth; box.classList.add('no');
@@ -167,7 +171,7 @@ function showHold() {
 /* ---------------------------------------------------------------- buttons */
 document.querySelectorAll('[data-region]').forEach((b) => b.addEventListener('click', () => { if (R && b.dataset.region !== where) { save(); map.finish(); enter(b.dataset.region); back(); } }));
 document.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => { tab = b.dataset.tab; paint(); }));
-$('undo').addEventListener('click', () => { const id = G.typed.pop(); if (id === undefined) { return; } recount(); paint(); save(); tell('Took back ', bold(place(id)), '.'); back(); });
+$('undo').addEventListener('click', () => { const n = G.turns.pop(); if (!n) { return; } const ids = G.typed.splice(-n); recount(); paint(); save(); tell('Took back ', bold(n > 1 ? `${cities.name[ids[0]]} and ${plural(n - 1, 'namesake', 'namesakes')}` : place(ids[0])), '.'); back(); });
 $('dots').addEventListener('click', () => {
   map.showDark = !map.showDark; map.redraw();
   $('dots').textContent = map.showDark ? 'Hide unlit' : 'Show unlit';
@@ -223,7 +227,7 @@ function clock() {
   return h ? `${h}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}` : `${Math.floor(s / 60)}:${two(s % 60)}`;
 }
 function hint() {
-  if (G.over) { tell(`Finished: ${share(G.people, R.people)} covered with ${plural(G.typed.length, 'circle', 'circles')}. Start over for a new game.`); return; }
+  if (G.over) { tell(`Finished: ${share(G.people, R.people)} covered with ${plural(G.turns.length, 'guess', 'guesses')}. Start over for a new game.`); return; }
   if (G.hold >= R.people) { tell(`That is more than the ${people(R.people)} people in all of ${REGIONS[where].of}'s cities, so any city covers everything.`); return; }
   tell(G.typed.length ? `Every circle now holds ${people(G.hold)} people.` : `Name any of ${R.n.toLocaleString('en-US')} cities. Its circle grows until ${people(G.hold)} people are inside.`);
 }
@@ -257,6 +261,7 @@ function none(t) { const li = document.createElement('li'); li.className = 'none
 function mine() {
   list.replaceChildren(...(G.rows.length ? G.rows.map((r) => item({ city: r.id }, place(r.id), r.km ? far(r.km) : 'only itself', [`${people(r.people)} people`, `${r.added.toLocaleString('en-US')} new of ${r.count.toLocaleString('en-US')}`])).reverse() : [none('No circles yet.')]));
 }
+/** Unfinished countries first, the closest to finished on top; then the finished ones. */
 function lands() {
   const by = new Map();
   for (let j = 0; j < R.n; j++) {
@@ -264,7 +269,8 @@ function lands() {
     if (!o) { by.set(cc, o = { cc, n: 0, got: 0, all: 0, in: 0 }); }
     o.n++; o.all += R.pop[j]; if (G.lit[j]) { o.got++; o.in += R.pop[j]; }
   }
-  list.replaceChildren(...[...by.values()].sort((a, b) => b.all - a.all).map((o) => item({ land: o.cc }, countries[o.cc], share(o.in, o.all), [`${o.got.toLocaleString('en-US')} of ${plural(o.n, 'city', 'cities')}`, `${people(o.all)}`], o.in / o.all)));
+  const done = (o) => o.got === o.n;
+  list.replaceChildren(...[...by.values()].sort((a, b) => done(a) - done(b) || (done(a) ? 0 : b.in / b.all - a.in / a.all) || b.all - a.all).map((o) => item({ land: o.cc }, countries[o.cc], share(o.in, o.all), [`${o.got.toLocaleString('en-US')} of ${plural(o.n, 'city', 'cities')}`, `${people(o.all)}`], o.in / o.all)));
 }
 function missed() {
   const out = [];
@@ -272,13 +278,13 @@ function missed() {
   list.replaceChildren(...(out.length ? out.map((i) => item({ city: i }, place(i), people(cities.pop[i]))) : [none('Nothing: every city is lit.')]));
 }
 
-/** What a tapped dot is. An unlit one keeps its name to itself while the game is on. */
+/** What a tapped dot is. Only the cities typed show their names while the game is on. */
 function tip(id) {
   const t = $('tip');
   clearTimeout(tipOff);
   if (id < 0) { t.hidden = true; return; }
-  const lit = G.lit[R.at.get(id)] || G.over;
-  t.replaceChildren(...(lit ? [bold(place(id)), `: ${cities.pop[id].toLocaleString('en-US')} people`] : [`Not covered yet: ${cities.pop[id].toLocaleString('en-US')} people, ${countries[places[cities.reg[id]][0]]}`]));
+  const lit = G.lit[R.at.get(id)], named = G.typed.includes(id) || G.over;
+  t.replaceChildren(...(named ? [bold(place(id)), `: ${cities.pop[id].toLocaleString('en-US')} people`] : [`${lit ? 'Covered' : 'Not covered yet'}: ${cities.pop[id].toLocaleString('en-US')} people, ${countries[places[cities.reg[id]][0]]}`]));
   t.hidden = false;
   tipOff = setTimeout(() => { t.hidden = true; }, 6000);
 }

@@ -220,7 +220,9 @@ Static, no backend; the game is kept in `localStorage`.
 
 - `core.js`: the rule. A city's neighbors are sorted by distance with running
   totals the first time it is typed, and the radius is a binary search in them.
-- `match.js`: names, other names, accents and small typos. `map.js`: the map.
+- `match.js`: names, other names, accents and small typos. A guess counts every
+  city of that name, each with its own circle. `map.js`: the map; until the game
+  is over it names only the cities typed.
 - `data/`: the cities and the land, gzipped; `SOURCES.txt` has the sources,
   licenses and known gaps. `build/keys.mjs` and `build/land.mjs` pack them.
 - A new region (North America next) is a filter on the same list of cities.

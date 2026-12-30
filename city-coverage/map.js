@@ -64,7 +64,7 @@ export class WorldMap {
     this.mask = document.createElement('canvas'); this.shot = document.createElement('canvas');
     this.cost = 0; this.full = 0; this.busy = 0; this.touch = matchMedia('(pointer: coarse)').matches;
     this.pad = { top: 0, right: 0, bottom: 0, left: 0 };
-    this.moves = []; this.dirty = false; this.fly = null; this.grow = null; this.tip = null;
+    this.moves = []; this.dirty = false; this.fly = null; this.grow = null; this.fresh = 1; this.tip = null;
     this.onTap = null;
     this._hands();
     new ResizeObserver(() => this.resize()).observe(canvas);
@@ -75,33 +75,37 @@ export class WorldMap {
   /** Another region: its cities, and the part of the world you can move about in. */
   region(ids, home) { this.ids = ids; this.home = home; this.rings = []; this.typed = []; this.state.fill(0); this.over = false; this.whole(); }
   light(ids) { for (const i of ids) { this.state[i] = 1; } this.redraw(); }
-  /** Start over with these circles: [{ id, km }]. */
-  circles(list, lit) {
+  /** Start over with these circles: [{ id, km }]; the last `fresh` came from one guess. */
+  circles(list, lit, fresh = 1) {
     this.state.fill(0); for (const i of lit) { this.state[i] = 1; }
     this.typed = list.map((c) => c.id);
     this.rings = list.map((c) => (c.km ? ringPath(this.c.lat[c.id], this.c.lon[c.id], c.km) : null));
-    this.grow = null;
+    this.grow = null; this.fresh = fresh;
     this.redraw();
   }
 
-  /** A new circle, growing from its city until it stops; `steps`: [id, km] of the cities it reaches, nearest first. */
-  add(id, km, steps, still) {
+  /** One guess's new circles, [{ id, km, steps }], growing together until they stop; `steps`: [id, km] of the cities each reaches, nearest first. */
+  add(list, still) {
     this.finish();
-    this.typed.push(id);
-    const ring = km ? ringPath(this.c.lat[id], this.c.lon[id], km) : null;
-    this.rings.push(null);
-    const g = { id, km, ring, steps, at: 0, t0: performance.now(), ms: still || !km ? 0 : Math.min(1400, 420 + km * 0.7), slot: this.rings.length - 1 };
-    this.grow = g;
-    this._show(id, km, ring);
-    if (!g.ms) { this.finish(); }
+    const ms = still ? 0 : Math.max(...list.map((c) => (c.km ? Math.min(1400, 420 + c.km * 0.7) : 0)));
+    this.fresh = list.length;
+    this.grow = { t0: performance.now(), ms, all: list.map(({ id, km, steps }) => {
+      this.typed.push(id);
+      const ring = km ? ringPath(this.c.lat[id], this.c.lon[id], km) : null;
+      this.rings.push(null);
+      return { id, km, ring, steps, at: 0, slot: this.rings.length - 1 };
+    }) };
+    this._show(this.grow.all);
+    if (!ms) { this.finish(); }
     this.redraw();
   }
 
   finish() {
-    const g = this.grow;
-    if (!g) { return; }
-    this.rings[g.slot] = g.ring;
-    for (; g.at < g.steps.length; g.at++) { this.state[g.steps[g.at][0]] = 1; }
+    if (!this.grow) { return; }
+    for (const g of this.grow.all) {
+      this.rings[g.slot] = g.ring;
+      for (; g.at < g.steps.length; g.at++) { this.state[g.steps[g.at][0]] = 1; }
+    }
     this.grow = null;
   }
 
@@ -145,10 +149,14 @@ export class WorldMap {
     this.fly = null; this.atHome = false; this._clamp(); this.busy = performance.now(); this.turn();
   }
 
-  /** Move only as far as it takes to see the new circle whole, where it fits. */
-  _show(id, km, ring) {
+  /** Move only as far as it takes to see the new circles whole, where they fit. */
+  _show(list) {
     const r = this._room(), v = this.view, m = 26;
-    let [x0, y0, x1, y1] = ring ? ring.box : [this.x[id], this.y[id], this.x[id], this.y[id]];
+    let x0 = 9, y0 = 9, x1 = -9, y1 = -9;
+    for (const { id, ring } of list) {
+      const k = this.home.wrap ? Math.round(this.x[id] - this.x[list[0].id]) : 0, b = ring ? ring.box : [this.x[id], this.y[id], this.x[id], this.y[id]];
+      x0 = Math.min(x0, b[0] - k); y0 = Math.min(y0, b[1]); x1 = Math.max(x1, b[2] - k); y1 = Math.max(y1, b[3]);
+    }
     y0 = Math.max(y0, this.home.y0); y1 = Math.min(y1, this.home.y1);
     const fit = Math.min((r.w - m * 2) / Math.max(1e-6, x1 - x0), (r.h - m * 2) / Math.max(1e-6, y1 - y0));
     let s = Math.min(v.s, Math.max(fit, this._min()));
@@ -272,12 +280,14 @@ export class WorldMap {
     return true;
   }
 
-  /** The new circle on its way out, over the finished picture. */
+  /** The new circles on their way out, over the finished picture. */
   _growing(now) {
-    const o = this.grow, k = Math.min(1, Math.max(0, now - o.t0) / o.ms), km = o.km * (1 - (1 - k) ** 3);
-    while (o.at < o.steps.length && o.steps[o.at][1] <= km) { this.state[o.steps[o.at][0]] = 1; o.at++; }
+    const part = 1 - (1 - Math.min(1, Math.max(0, now - this.grow.t0) / this.grow.ms)) ** 3;
     const g = this.g, d = this.d, v = this.view, W = this.w, H = this.h, L = v.x - W / 2 / v.s, R = v.x + W / 2 / v.s, T = v.y - H / 2 / v.s;
-    if (km > 0.01) {
+    for (const o of this.grow.all) {
+      const km = o.km * part;
+      while (o.at < o.steps.length && o.steps[o.at][1] <= km) { this.state[o.steps[o.at][0]] = 1; o.at++; }
+      if (km <= 0.01) { continue; }
       const r = ringPath(this.c.lat[o.id], this.c.lon[o.id], km);
       for (let n = this.home.wrap ? Math.floor(L) - 1 : 0; n <= (this.home.wrap ? Math.ceil(R) : 0); n++) {
         if (r.box[0] + n > R || r.box[2] + n < L) { continue; }
@@ -288,10 +298,10 @@ export class WorldMap {
     }
     g.setTransform(d, 0, 0, d, 0, 0);
     const lit = [];
-    for (let i = 0; i < o.at; i++) {
+    for (const o of this.grow.all) { for (let i = 0; i < o.at; i++) {
       const id = o.steps[i][0]; let x = this.x[id]; if (this.home.wrap) { x += Math.ceil(L - x); }
       for (; x < R; x += 1) { lit.push(id, (x - L) * v.s, (this.y[id] - T) * v.s); if (!this.home.wrap) { break; } }
-    }
+    } }
     g.fillStyle = INK.lit; blobs(g, lit, this.size, this._scale());
   }
 
@@ -320,10 +330,10 @@ export class WorldMap {
       m.fillStyle = INK.fill;
       for (const k of copies) { place(m, k); for (const r of all) { if (r && seen(r.box, k)) { m.fill(r.fill, 'evenodd'); } } }
       g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 0.34; g.drawImage(this.mask, 0, 0); g.globalAlpha = 1;
-      const last = all.length - 1;
+      const last = all.length - this.fresh;            // the newest guess's circles stand out
       all.forEach((r, i) => {
         if (!r) { return; }
-        g.strokeStyle = i === last ? INK.last : INK.ring; g.globalAlpha = i === last ? 0.95 : 0.4; g.lineWidth = (i === last ? 1.8 : 1) / v.s;
+        g.strokeStyle = i >= last ? INK.last : INK.ring; g.globalAlpha = i >= last ? 0.95 : 0.4; g.lineWidth = (i >= last ? 1.8 : 1) / v.s;
         for (const k of copies) { if (seen(r.box, k)) { place(g, k); g.stroke(r.line); } }
       });
       g.globalAlpha = 1;
@@ -366,11 +376,11 @@ export class WorldMap {
     g.stroke();
   }
 
-  /** Names of the biggest lit cities that have room; when the game is over, of missed ones too. */
+  /** Names of the cities typed, where there is room. The others stay unnamed until the game is over, so nobody can go from name to name. */
   _names(L, R, T, B) {
     const g = this.g, st = this.state, max = this.w < 640 ? 22 : 60, taken = [];
     const typed = new Set(this.typed), want = [], k = this._scale();
-    this._each(L, R, T, B, (i, x, y) => { if (st[i] || this.over) { want.push([typed.has(i) ? this.c.pop[i] * 3 + 1e6 : this.c.pop[i], i, x, y]); } });
+    this._each(L, R, T, B, (i, x, y) => { if (typed.has(i) || this.over) { want.push([typed.has(i) ? this.c.pop[i] * 3 + 1e6 : this.c.pop[i], i, x, y]); } });
     if (want.length > 1500) { want.length = 1500; }        // ids run from big to small, so these are the biggest
     want.sort((a, b) => b[0] - a[0]);
     const p = this.pad;
