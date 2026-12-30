@@ -10,31 +10,31 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Saira+Stencil+One&family=Oswald:wght@400;600&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet" />
   <link rel="icon" href="/favicon.ico" sizes="48x48" />
-  <link rel="stylesheet" href="/garrison/3d/style.css?v=29" />
+  <link rel="stylesheet" href="/garrison/3d/style.css?v=30" />
   <!-- As on the main page: every module with a version, so that no browser mixes old and new.
        The 2D game's files carry a number of this page's own. Changed one of them, or one here? Bump them all. -->
   <script type="importmap">
   { "imports": {
-    "/garrison/3d/axis.js": "/garrison/3d/axis.js?v=29",
-    "/garrison/3d/east.js": "/garrison/3d/east.js?v=29",
-    "/garrison/3d/parts.js": "/garrison/3d/parts.js?v=29",
-    "/garrison/3d/west.js": "/garrison/3d/west.js?v=29",
-    "/garrison/3d/beasts.js": "/garrison/3d/beasts.js?v=29",
-    "/garrison/3d/block.js": "/garrison/3d/block.js?v=29",
-    "/garrison/3d/controls.js": "/garrison/3d/controls.js?v=29",
-    "/garrison/3d/crews.js": "/garrison/3d/crews.js?v=29",
-    "/garrison/3d/fx.js": "/garrison/3d/fx.js?v=29",
-    "/garrison/3d/garage.js": "/garrison/3d/garage.js?v=29",
-    "/garrison/3d/mesh.js": "/garrison/3d/mesh.js?v=29",
-    "/garrison/3d/solid.js": "/garrison/3d/solid.js?v=29",
-    "/garrison/3d/plates.js": "/garrison/3d/plates.js?v=29",
-    "/garrison/3d/country.js": "/garrison/3d/country.js?v=29",
-    "/garrison/3d/modules.js": "/garrison/3d/modules.js?v=29",
-    "/garrison/3d/range.js": "/garrison/3d/range.js?v=29",
-    "/garrison/3d/pads.js": "/garrison/3d/pads.js?v=29",
-    "/garrison/3d/tanks.js": "/garrison/3d/tanks.js?v=29",
-    "/garrison/3d/trace.js": "/garrison/3d/trace.js?v=29",
-    "/garrison/3d/vendor/three.js": "/garrison/3d/vendor/three.js?v=29",
+    "/garrison/3d/axis.js": "/garrison/3d/axis.js?v=30",
+    "/garrison/3d/east.js": "/garrison/3d/east.js?v=30",
+    "/garrison/3d/parts.js": "/garrison/3d/parts.js?v=30",
+    "/garrison/3d/west.js": "/garrison/3d/west.js?v=30",
+    "/garrison/3d/beasts.js": "/garrison/3d/beasts.js?v=30",
+    "/garrison/3d/block.js": "/garrison/3d/block.js?v=30",
+    "/garrison/3d/controls.js": "/garrison/3d/controls.js?v=30",
+    "/garrison/3d/crews.js": "/garrison/3d/crews.js?v=30",
+    "/garrison/3d/fx.js": "/garrison/3d/fx.js?v=30",
+    "/garrison/3d/garage.js": "/garrison/3d/garage.js?v=30",
+    "/garrison/3d/mesh.js": "/garrison/3d/mesh.js?v=30",
+    "/garrison/3d/solid.js": "/garrison/3d/solid.js?v=30",
+    "/garrison/3d/plates.js": "/garrison/3d/plates.js?v=30",
+    "/garrison/3d/country.js": "/garrison/3d/country.js?v=30",
+    "/garrison/3d/modules.js": "/garrison/3d/modules.js?v=30",
+    "/garrison/3d/range.js": "/garrison/3d/range.js?v=30",
+    "/garrison/3d/pads.js": "/garrison/3d/pads.js?v=30",
+    "/garrison/3d/tanks.js": "/garrison/3d/tanks.js?v=30",
+    "/garrison/3d/trace.js": "/garrison/3d/trace.js?v=30",
+    "/garrison/3d/vendor/three.js": "/garrison/3d/vendor/three.js?v=30",
     "/garrison/content/site.js": "/garrison/content/site.js?v=3d9",
     "/garrison/content/tanks.js": "/garrison/content/tanks.js?v=3d6",
     "/garrison/core/audio.js": "/garrison/core/audio.js?v=3d6",
@@ -63,11 +63,13 @@
 
   <div id="scope" aria-hidden="true">
     <svg viewBox="-500 -500 1000 1000">
-      <g fill="none" stroke="#11130c" stroke-width="2.2">
-        <path d="M-470 0H-60M60 0H470M0 60V470" /><path d="M0 -60V-300" stroke-width="1.2" />
+      <!-- dark lines with a pale edge, to be read on snow and on a shadow alike -->
+      <defs><g id="mil" fill="none">
+        <path d="M-470 0H-60M60 0H470M0 60V470M0 -60V-300" />
         <path d="M-300 -14V14M-240 -9V9M-180 -14V14M-120 -9V9M120 -9V9M180 -14V14M240 -9V9M300 -14V14" />
         <path d="M-14 120H14M-9 180H9M-14 240H14M-9 300H9" />
-      </g>
+      </g></defs>
+      <use href="#mil" stroke="#efe9d6" stroke-opacity="0.55" stroke-width="5.4" /><use href="#mil" stroke="#11130c" stroke-width="2.2" />
     </svg>
     <span id="power">5×</span>
   </div>
@@ -142,6 +144,6 @@
     </div>
   </div>
 
-  <script type="module" src="/garrison/3d/main.js?v=29"></script>
+  <script type="module" src="/garrison/3d/main.js?v=30"></script>
 </body>
 </html>

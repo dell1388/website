@@ -66,9 +66,9 @@ body { background: #c9c1b1; color: var(--ink); font: 14px/1.4 var(--body); -webk
 #red { inset: 0; opacity: 0; background: radial-gradient(ellipse at center, transparent 45%, rgba(170, 32, 8, 0.75)); }
 
 #scope { position: fixed; inset: 0; display: none; pointer-events: none; }
-.scoped.playing #scope { display: block; background: radial-gradient(circle at center, transparent min(46vh, 46vw), rgba(12, 13, 8, 0.72) min(46.6vh, 46.6vw), rgba(8, 9, 6, 0.94) min(70vh, 70vw)); }
+.scoped.playing #scope { display: block; }
 #scope svg { position: absolute; left: 50%; top: 50%; width: min(92vh, 92vw); height: min(92vh, 92vw); transform: translate(-50%, -50%); }
-#power { position: absolute; left: 50%; bottom: 7vh; transform: translateX(-50%); font: 600 15px var(--label); color: #11130c; }
+#power { position: absolute; left: 50%; bottom: 7vh; transform: translateX(10px); font: 600 15px var(--label); color: #11130c; text-shadow: 0 0 3px #efe9d6, 0 0 3px #efe9d6, 0 0 5px #efe9d6; }
 .scoped #cross i:nth-child(-n+3) { display: none; }
 
 #curtain { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(38, 42, 29, 0.35); padding: 14px; overflow: auto; } .playing #curtain { display: none; }
