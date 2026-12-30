@@ -140,40 +140,73 @@ body {
   text-align: center;
 }
 
-/* hit log, under the buttons */
+/* hit log, under the buttons: small, the same as Garrison's. Each hit shows with the mouse on a line; the gun
+   stays where it was meanwhile, as the canvas hears nothing of it. */
 .log-panel {
   position: absolute;
   top: 62px;
   right: 14px;
   z-index: 2;
-  width: 272px;
-  max-height: calc(100vh - 292px);
-  overflow-y: auto;
+  width: 148px;
+  opacity: 0.95;
+  box-shadow: 2px 2px 0 rgba(38, 42, 29, 0.35);
   pointer-events: auto;
+  cursor: default;
 }
 .log-panel.hidden { display: none; }
+.log-panel .eyebrow { font-size: 8.5px; padding: 1px 6px 2px; letter-spacing: 0.1em; }
 .log-panel ul { list-style: none; }
 .log-panel li {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 2px 8px;
-  padding: 5px 10px;
-  font-size: 12px;
-  line-height: 1.15;
-  border-bottom: 1px solid var(--rule);
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  padding: 0 6px 0 8px;
+  font: 600 11px/16px var(--font-label);
+  -webkit-user-select: none;
+  user-select: none;
 }
-.log-panel li:last-child { border-bottom: 0; }
-.log-panel li.none { color: var(--ink-soft); }
-.log-panel .what {
-  font-family: var(--font-label);
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--ink-soft);
+.log-panel i { font-style: normal; }
+.log-panel b { font-weight: 600; white-space: nowrap; }
+.log-panel u { text-decoration: none; margin-right: 4px; }
+.log-panel small { font-size: 9px; font-weight: 400; margin-left: 4px; opacity: 0.8; }
+.log-panel li.none { color: var(--ink-soft); font-weight: 400; }
+.log-panel li.out { box-shadow: inset 3px 0 #b4b2a6; color: #6b695f; }
+#logDealt li.in { background: #dfe8c4; box-shadow: inset 3px 0 #5c9a26; color: #3f7a12; }
+#logTaken li.in { background: #f3d3c4; box-shadow: inset 3px 0 #cc2f12; color: #b3230b; }
+#logDealt li.dead { background: #457d19; color: #fff; box-shadow: none; }
+#logTaken li.dead { background: #c22a10; color: #fff; box-shadow: none; }
+
+/* every hit of a line, with the plate it met */
+.log-panel .more {
+  display: none;
+  position: absolute;
+  right: calc(100% + 6px);
+  top: -4px;
+  width: max-content;
+  grid-template-columns: repeat(6, auto);
+  gap: 1px 12px;
+  padding: 5px 9px 6px;
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+  font: 400 12px/1.35 var(--font-label);
+  pointer-events: none;                     /* it covers the field, and you may have to shoot there */
 }
-.log-panel li.in .what { color: var(--signal); }
-.log-panel .why { grid-column: 1 / -1; font-size: 10.5px; color: var(--ink-soft); }
+.log-panel li.open .more { display: grid; }
+@media (hover: hover) { .log-panel li:hover .more { display: grid; } }
+.log-panel .more span, .log-panel .more em { color: var(--ink-soft); font-size: 10px; }
+.log-panel .more em { grid-column: 1 / -1; font-style: normal; padding-top: 2px; }
+.log-panel .more .out { color: #6b695f; }
+.log-panel .more i:nth-child(6n + 1) { font-weight: 600; }
+#logDealt .more i.in:nth-child(6n + 1) { color: #3f7a12; }
+#logTaken .more i.in:nth-child(6n + 1) { color: #b3230b; }
+
+/* for a finger: lines it can hit */
+@media (pointer: coarse) {
+  .log-panel { width: 176px; }
+  .log-panel li { font-size: 12.5px; line-height: 26px; border-bottom: 1px solid var(--rule); }
+}
 
 /* health and speed, bottom left */
 .gauge-panel { width: 290px; display: grid; gap: 7px; padding-bottom: 9px; }
@@ -514,7 +547,9 @@ kbd.wide { min-width: 56px; }
   .tl { grid-column: 1; grid-row: 1; min-width: 0; }
   .tr { grid-column: 2; grid-row: 1; }
   .br { display: none; }
-  .log-panel { top: 56px; right: 8px; max-height: calc(100vh - 200px); }
+  .log-panel { top: 56px; right: 8px; }
+  .log-panel li { position: static; }                          /* the details go under the list, not beside it */
+  .log-panel .more { top: calc(100% + 6px); right: -2px; gap: 1px 9px; max-width: calc(100vw - 16px); font-size: 11px; }
   #toast { grid-column: 1 / -1; grid-row: 2; align-self: start; max-width: 92vw; }
   .bl { grid-column: 1 / -1; grid-row: 3; justify-self: stretch; }
 

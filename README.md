@@ -198,7 +198,7 @@ label near a pad) and `stats` (accuracy and distance in the HUD).
 | mouse wheel | zoom in and out (remembered) |
 | `SPACE` or left click | fire |
 | `M` | mute |
-| `H` | hit log |
+| `H` | hit log: point at a line (or tap it) for each hit, the plate and the penetration |
 | `B` | bestiary |
 | `ESC` or `P` | menu, with direct links to every page |
 

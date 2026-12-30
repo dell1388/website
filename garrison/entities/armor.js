@@ -114,14 +114,3 @@ export function verdict(h) {
   if (h.result === 'stopped') { return `BLOCKED · ${h.where.toUpperCase()} ${h.face.toUpperCase()} ${Math.round(h.mm)} MM`; }
   return '';
 }
-
-/** One hit as a line of the hit log: what became of it, and why. */
-export function logLine(h, name, dead) {
-  const mm = Math.round, spot = `${h.hidden ? 'over cover, ' : ''}${h.where} ${h.face}`;
-  const lost = h.damage >= 1 ? ` −${Math.round(h.damage)}` : '';
-  const outcome = dead ? 'destroyed' : h.result === 'ricochet' ? 'ricochet' : h.result === 'stopped' ? 'blocked' : `through${lost}`;
-  let why;
-  if (h.result === 'ricochet') { why = `${spot}, ${mm(h.mm)} mm at ${mm((h.slant * 180) / Math.PI)}°`; }
-  else { why = `${spot}, ${mm(h.mm)}${mm(h.worth) > mm(h.mm) ? `→${mm(h.worth)}` : ''} mm, shell ${mm(h.roll)}`; }
-  return { name, outcome, why, tone: dead || h.damage > 0 ? 'in' : 'out' };
-}

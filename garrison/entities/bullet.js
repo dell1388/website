@@ -16,13 +16,13 @@ export const TRAIL = 0.5;            // s a shell's trail hangs in the air
 export class Bullets {
   constructor(world) { this.world = world; this.list = []; this.trails = []; this.t = 0; }
 
-  spawn(x, y, angle, { team = 'player', speed = SPEED, damage = 1, pen = 100, hesh = false, gun = 88, from = '', life = LIFE } = {}) {
+  spawn(x, y, angle, { team = 'player', speed = SPEED, damage = 1, pen = 100, hesh = false, gun = 88, by = null, life = LIFE } = {}) {
     const tr = { team, gun, pts: [{ x, y, t: this.t }], head: { x, y, t: this.t } };
     this.trails.push(tr);
     this.list.push({
       x, y, x0: x, y0: y, tr, cover: null,
       vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
-      angle, life, team, damage, pen, hesh, from, gun,
+      angle, life, team, damage, pen, hesh, by, gun,
     });
   }
 

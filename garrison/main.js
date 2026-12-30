@@ -2,11 +2,11 @@ import { buildWorld, TILE } from './world/world.js';
 import { buildTargets, markVisited, onPad, PAD_WAIT } from './entities/target.js';
 import { Tank } from './entities/tank.js';
 import { buildEnemies, clearLine } from './entities/enemy.js';
-import { PLAYER_TANKS, DEFAULT_TANK, REPLACED } from './content/tanks.js';
+import { PLAYER_TANKS, DEFAULT_TANK, REPLACED, KMH } from './content/tanks.js';
 import { MOTOR_POOL } from './content/site.js';
 import { load, save } from './core/storage.js';
 import { Bullets } from './entities/bullet.js';
-import { strike, verdict, logLine } from './entities/armor.js';
+import { strike, verdict } from './entities/armor.js';
 import { Input } from './core/input.js';
 import { Camera } from './core/camera.js';
 import { Particles } from './core/particles.js';
@@ -323,7 +323,8 @@ class Game {
       const px = hw - x * z, py = () => hh - y * z;                      // where that puts the tank
       if ((px < 330 || px > c.viewW - 330) && py() > c.viewH - 245) { y = (245 - hh) / z; }
       if (px < 350 && py() < 140) { y = (hh - 140) / z; }
-      if (px > c.viewW - 315 && py() < this.hud.logFoot + 35) { x = (315 - hw) / z; }
+      if (px > c.viewW - 315 && py() < 95) { x = (315 - hw) / z; }                    // the buttons
+      if (px > c.viewW - 200 && py() < this.hud.logFoot + 35) { x = (200 - hw) / z; }  // the hit log
     }
     return { x, y };
   }
@@ -384,7 +385,7 @@ class Game {
       const x = t.x + Math.cos(m.angle) * d, y = t.y + Math.sin(m.angle) * d;
       if (this.world.isWallPx(x, y)) { m.x = x - Math.cos(m.angle) * 5; m.y = y - Math.sin(m.angle) * 5; break; }
     }
-    this.bullets.spawn(m.x, m.y, m.angle, { damage: t.damage, pen: t.pen, hesh: t.spec.hesh, speed: t.spec.shell, gun: t.spec.gun });
+    this.bullets.spawn(m.x, m.y, m.angle, { damage: t.damage, pen: t.pen, hesh: t.spec.hesh, speed: t.spec.shell, gun: t.spec.gun, by: t });
     // a big gun kicks, an autocannon taps
     this.camera.kick(t.spec.gun > 150 ? 18 : t.spec.gun > 90 ? 8 : 2);
     this.audio.fire(t.spec);
@@ -393,7 +394,7 @@ class Game {
   }
 
   _enemyFire(e, shot) {
-    this.bullets.spawn(shot.x, shot.y, shot.angle, { team: 'enemy', speed: shot.speed, damage: shot.damage, pen: shot.pen, gun: e.spec.gun, from: e.spec.name, life: shot.life });
+    this.bullets.spawn(shot.x, shot.y, shot.angle, { team: 'enemy', speed: shot.speed, damage: shot.damage, pen: shot.pen, gun: e.spec.gun, by: e, life: shot.life });
     fx.muzzle(this.particles, shot.x, shot.y, shot.angle, e.spec.gun);
     const d = Math.hypot(e.x - this.tank.x, e.y - this.tank.y);
     this.audio.enemyFire(e.spec, d);
@@ -429,13 +430,19 @@ class Game {
     if (hurt) { fx.pierce(this.particles, x, y, b.angle, b.gun); }
     this.registry.emit('enemy:hit', e);
     const dead = e.hurt(hit.damage);
-    this.hud.logHit('dealt', logLine(hit, e.spec.name, dead));
+    this.hud.logHit('dealt', e, this._entry(hit, b, dead));
     if (dead) {
       this._explode(e.x, e.y);
       this.hud.showToast(`${e.spec.name} destroyed`, `back in ${Math.round(e.away / 60)} minutes`);
       this.registry.emit('enemy:destroyed', e);
     }
     return hit;
+  }
+
+  /** A hit as the hit log keeps it: what the shell met, whose it was and from how far. */
+  _entry(hit, b, dead) {
+    const s = b.by.spec;
+    return { ...hit, dead, pen: b.pen, gun: `${s.gun} mm ${s.round}`, far: (Math.hypot(hit.x - b.x0, hit.y - b.y0) * KMH) / 3.6 };
   }
 
   /** You shot at `e`: it knows where from, however far that is, and so does every crew that can see it. */
@@ -470,7 +477,7 @@ class Game {
     this._plate(tank, hit, x, y, b);
     tank.calm = 0;
     this.registry.emit('player:hit', tank);
-    this.hud.logHit('taken', logLine(hit, b.from, tank.hp - hit.damage < 1));
+    this.hud.logHit('taken', b.by, this._entry(hit, b, tank.hp - hit.damage < 1));
     if (!hit.damage) { this.camera.kick(6); return hit; }
     fx.pierce(this.particles, x, y, b.angle, b.gun);
     tank.hp -= hit.damage;
@@ -613,7 +620,7 @@ class Game {
  * fonts arrive late they simply appear - nothing needs to wait for them,
  * and a font CDN that never answers can no longer hold the game hostage.
  */
-export const VERSION = '2026.12.30-1';
+export const VERSION = '2026.12.30-2';
 
 const boot = () => {
   try {

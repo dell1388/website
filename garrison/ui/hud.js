@@ -45,19 +45,47 @@ export class HUD {
     }
   }
 
-  /** Newest first, five a side. `side`: 'dealt' or 'taken'; `line` from logLine(). */
-  logHit(side, line) {
-    const list = this.log[side], ul = $(side === 'dealt' ? '#logDealt' : '#logTaken');
-    list.unshift(line);
-    list.length = Math.min(list.length, 5);
-    if (!ul) { return; }
-    ul.replaceChildren(...list.map((h) => {
-      const li = document.createElement('li'), row = (cls, value) => { const s = document.createElement('span'); s.className = cls; s.textContent = value; li.append(s); };
-      li.className = h.tone;
-      row('who', h.name); row('what', h.outcome); row('why', h.why);
-      return li;
-    }));
+  /**
+   * Newest first, five a side (`side`: 'dealt' or 'taken'), as in Garrison: a tank and the damage. Hits in a row on
+   * one tank (or from one) share a line, until another comes between them or somebody is destroyed. Each hit, with the
+   * plate it met, shows with the mouse on the line, or at a tap on it.
+   */
+  logHit(side, tank, hit) {
+    const list = this.log[side], last = list[0];
+    if (last && last.tank === tank && !last.hits[0].dead) { last.hits.unshift(hit); } else { list.unshift({ tank, name: tank.spec.name, hits: [hit] }); list.length = Math.min(5, list.length); }
+    this._list(side);
     this._measure();
+  }
+
+  _list(side) {
+    const ul = $(side === 'dealt' ? '#logDealt' : '#logTaken');
+    if (ul) { ul.replaceChildren(...this.log[side].map((line) => this._line(line))); }
+  }
+
+  _line(line) {
+    const { name, hits } = line, sum = hits.reduce((s, h) => s + h.damage, 0);
+    const el = (tag, value, cls = '') => { const e = document.createElement(tag); e.textContent = value; e.className = cls; return e; };
+    const n = Math.round, num = (v) => n(v).toLocaleString('en-US');
+    const li = el('li', '', hits[0].dead ? 'in dead' : sum ? 'in' : 'out'), who = el('b', name), more = el('div', '', 'more');
+    if (hits.length > 1) { who.append(el('small', `×${hits.length}`)); }
+    if (hits[0].dead) { who.prepend(el('u', '✕')); }
+    for (const t of ['damage', 'hit', 'armor', 'angle', 'worth', 'shell']) { more.append(el('span', t)); }
+    for (const h of hits.slice(0, 12)) {
+      const skip = h.result === 'ricochet', what = h.damage ? `${num(h.damage)}${h.dead ? ', destroyed' : ''}` : skip ? 'ricochet' : 'blocked';
+      const row = [what, `${h.where} ${h.face}${h.hidden ? ', over cover' : ''}`, `${n(h.mm)} mm`, `${n((h.slant * 180) / Math.PI)}°`, skip ? 'too steep' : `${num(h.worth)} mm`, `${n(h.roll || h.pen)} mm`];
+      for (const t of row) { more.append(el('i', t, h.damage ? 'in' : 'out')); }
+    }
+    more.append(el('em', `${hits[0].gun}, from ${n(hits[0].far)} m`));
+    li.append(who, el('i', num(sum)), more);
+    li.classList.toggle('open', Boolean(line.open));
+    li.addEventListener('pointerup', (e) => {
+      if (e.pointerType === 'mouse') { return; }                     // the mouse only has to point
+      const open = !line.open;
+      for (const q of [...this.log.dealt, ...this.log.taken]) { q.open = false; }
+      line.open = open;
+      this._list('dealt'); this._list('taken');
+    });
+    return li;
   }
 
   showToast(title, sub) {
