@@ -10,7 +10,8 @@
  *   garage.js    your six tanks in the Motor Pool
  *   pads.js      the pads that open pages       beasts.js    the bestiary
  *   trace.js     tracks, scorch marks, trails, snow
- *   crews.js     driving, gun laying, the enemy, shell against plate
+ *   crews.js     driving, gun laying, the enemy
+ *   shells.js    the kinds of shell, and shell against plate
  *   fx.js        smoke, fire, sparks       controls.js   keys, mouse, touch
  *   vendor/three.js   the 3D library, cut down to what is used (see README.md)
  */
@@ -22,7 +23,8 @@ import { Audio } from './base/core/audio.js';
 import { clearLine } from './base/entities/enemy.js';
 import { clamp, angleDelta } from './base/core/rng.js';
 import { buildBlock, planOf, ray, M } from './block.js';
-import { Player, Foe, flight, leg, odds, strike3, G } from './crews.js';
+import { Player, Foe, flight, leg, G } from './crews.js';
+import { KINDS, rounds, odds, strike3, blast, reach } from './shells.js';
 import { BREAK } from './modules.js';
 import { press } from './hulls.js';
 import { Rams, touch } from './base/entities/ram.js';
@@ -88,7 +90,7 @@ class Game {
     this.rams = new Rams(RAM); this.aim = new Vector3(); this.layTo = new Vector3(); this.time = 0; this.score = [0, 0]; this.state = 'ready'; this.reachM = small ? 250 : SEE; this.scene.fog.far = this.reachM + 10; this.showT = 0; this.stats = { fired: 0, hit: 0, px: 0, opened: 0, ...loadJSON('garrison3d.stats') }; this.logs = { dealt: [], taken: [] }; this.swapT = 0;
     this.plan = planOf(this.block, small ? 1.5 : 2); this.map = $('map'); this.map.width = this.map.height = 400; this.chart = $('chart');
     this.controls = new Controls(this.view, {
-      playing: () => this.state === 'play', pause: () => this.pause(), mute: () => this.mute(), reset: () => { this.me.home(); this.look.yaw = this.start.angle; }, chart: () => this.unfold(), loose: (on) => document.body.classList.toggle('loose', on), beasts: () => this.beasts.toggle(!this.beasts.open), log: () => $('log').classList.toggle('shut'), mend: () => this._mend(),
+      playing: () => this.state === 'play', pause: () => this.pause(), mute: () => this.mute(), reset: () => { this.me.home(); this.look.yaw = this.start.angle; }, chart: () => this.unfold(), loose: (on) => document.body.classList.toggle('loose', on), beasts: () => this.beasts.toggle(!this.beasts.open), log: () => $('log').classList.toggle('shut'), mend: () => this._mend(), shell: (i) => this._arm(i),
     });
     for (const id of ['go', 'curtain']) { $(id).addEventListener('click', (e) => { if (id === 'go' || e.target === $('curtain')) { e.stopPropagation(); this.play(); } }); }
     this.beasts = new Beasts(this); $('beastsGo').addEventListener('click', (e) => { e.stopPropagation(); this.beasts.toggle(true); }); $('logGo').addEventListener('click', () => $('log').classList.toggle('shut'));
@@ -416,7 +418,7 @@ class Game {
     if (this.wasLoading && me.reload <= 0 && !me.dead) { breech(this.audio); } this.wasLoading = me.reload > 0 && me.reloadSpan > 1; this._bites(me, dt);
     this._shells(dt); this._turrets(dt);
     // where a shell fired now would end up
-    if (!me.dead) { const { o, d } = me.bore(); this.lands = flight(this.block, o, d.multiplyScalar(me.shellSpeed3), [...foes.filter((f) => f.near), ...this.garage.list.filter((f) => f.near)], 2, 0.08); this.lands.odds = this.lands.tank && !this.lands.tank.parked && !this.lands.tank.dead ? odds(this.lands.plate, me.spec) : null; }
+    if (!me.dead) { const { o, d } = me.bore(); this.lands = flight(this.block, o, d.multiplyScalar(me.shellSpeed3), [...foes.filter((f) => f.near), ...this.garage.list.filter((f) => f.near)], 2, 0.08); this.lands.odds = this.lands.tank && !this.lands.tank.parked && !this.lands.tank.dead ? odds(this.lands.plate, me.round) : null; }
     this._reads(dt);
   }
 
@@ -470,7 +472,7 @@ class Game {
     const l = this.lands, me = this.me, g = me.model3.point('gun', [0, 0, 0]); if (me.dead || !l) { this.reach3 = null; this.word = null; return; }
     this.reach3 = this._glide(this.reach3, clamp(l.p.distanceTo(g), 1, 330), !!l.tank, dt);
     const o = l.odds, parked = l.tank && l.tank.parked, short = !l.tank && !l.sky && this.aim.distanceTo(g) - l.p.distanceTo(g) > 6 && me.off < 0.03;
-    const now = { say: o ? o.say : parked ? 'mine' : short ? 'short' : '', plate: o ? l.plate.name : parked ? l.tank.spec.name : '', mm: o ? Math.round(o.worth) : 0 }, w = this.word ||= { ...now, t: 0, u: 0 };
+    const now = { say: o ? o.say : parked ? 'mine' : short ? 'short' : '', plate: o ? l.plate.name : parked ? l.tank.spec.name : '', mm: o ? Math.round(o.say === 'burst' ? o.harm : o.worth) : 0 }, w = this.word ||= { ...now, t: 0, u: 0 };
     w.u -= dt;
     if (now.say === w.say && now.plate === w.plate) { w.t = 0; if (now.mm !== w.mm && w.u <= 0) { w.mm = now.mm; w.u = 0.15; } }
     else { w.t += dt; if (w.t > (w.say && !now.say ? 0.12 : 0.06)) { Object.assign(w, now, { t: 0, u: 0.15 }); } }
@@ -539,7 +541,7 @@ class Game {
   }
 
   /** The name on the panel, and a ring cut into as many pieces as there are rounds in the clip. */
-  _named() { $('mine').textContent = this.me.spec.name; $('mine').title = this.me.spec.tip; }
+  _named() { $('mine').textContent = this.me.spec.name; $('mine').title = this.me.spec.tip; this._armed(); }
 
   /* ------------------------------------------------------------------ shells */
 
@@ -572,7 +574,7 @@ class Game {
       if (b.spent) { fx.puff(hit.p, 3, { spread: 1, size: 0.4, grow: 1.4, life: 0.8, c: [0.6, 0.55, 0.47], a: 0.35 }); this.audio.thud(Math.max(0.08, 0.4 - this._px(hit.p) / 1400)); return false; }
       if (!b.spent) {
         if (!hit.plate) { this.marks.scorch(hit.p, [w.nx, w.ny, w.nz], 0.5 + b.gun / 130); }
-        fx.wall(w, hit.d, b.gun, col);
+        fx.wall(w, hit.d, b.gun, col); if (b.ammo === 'he') { this._burst(hit.p, b); }
         const d = this._px(hit.p); this.audio.thud(clamp(1 - d / 1100, 0.15, 1) * 1.4); this.shake += clamp(1.6 - d / 200, 0, 1.6);
         if (b.team === 'player') { for (const f of foes) { if (!f.dead && Math.hypot(f.x / M - hit.p.x, f.y / M - hit.p.z) < 14) { f.rouse(me); } } }
       }
@@ -584,7 +586,7 @@ class Game {
     const { fx, me } = this, foe = tk, mine = tk !== me;
     let r = strike3(hit.plate, b);
     if (!mine && me.shield > 0) { r = { ...r, result: 'stopped', damage: 0 }; }
-    fx.plate(hit.p, hit.plate.n, hit.d, r.result, b.gun); tk.model3.mark(hit.plate.skin, hit.p, hit.plate.n, r.damage > 0);
+    fx.plate(hit.p, hit.plate.n, hit.d, r.result, b.gun); if (b.ammo === 'he' && r.result !== 'ricochet') { this._burst(hit.p, b, tk); } tk.model3.mark(hit.plate.skin, hit.p, hit.plate.n, r.damage > 0);
     const near = clamp(1 - this._px(hit.p) / 1100, 0.3, 1);
     if (r.result === 'ricochet') { this.audio.ricochet(near, r.over); } else if (r.damage) { this.audio.hit(near); } else { this.audio.clang(near); }
     // the whole tank takes the blow
@@ -594,7 +596,7 @@ class Game {
     const crit = me.shield > 0 && !mine ? { broke: [], more: 0 } : tk.inside.take(hit.plate, r, hit.p, hit.d, b);
     if (crit.more) { r = { ...r, damage: r.damage + crit.more }; }
     const dead = tk.hp - r.damage < 1;
-    this._log(mine ? 'dealt' : 'taken', mine ? tk : b.by, mine ? tk.spec.name : b.spec.name, { ...r, broke: crit.broke, dead, pen: b.pen, gun: `${b.spec.gun} mm ${b.spec.round}`, far: Math.hypot(hit.p.x - b.from.x, hit.p.z - b.from.z) });
+    this._log(mine ? 'dealt' : 'taken', mine ? tk : b.by, mine ? tk.spec.name : b.spec.name, { ...r, broke: crit.broke, dead, pen: b.pen, gun: `${b.spec.gun} mm ${KINDS[b.ammo].name} ${b.round}`, far: Math.hypot(hit.p.x - b.from.x, hit.p.z - b.from.z) });
     if (!dead) { this._broke(tk, crit.broke, hit); }
     const tail = dead ? '' : crit.broke.map((q) => ` · ${CRIT[q]}`).join('');
     if (mine) {
@@ -607,6 +609,20 @@ class Game {
     }
     this._harm(tk, r.damage, hit.d);
     return r;
+  }
+
+  /** An HE shell goes off at `p`: a bang, and whoever stands close by feels it. `but`: the one it hit has had its share. */
+  _burst(p, b, but) {
+    const k = b.gun / 105; this.fx.light(p, 600 * k, '#ff9a3c'); this.fx.sparks(p, new Vector3(0, 1, 0), Math.round(26 * k), 15); this.fx.puff(p, Math.ceil(9 * k), { v: [0, 3, 0], spread: 3.4 * k, size: 1.1 * k, grow: 3 * k, life: 1.9, c: [0.2, 0.18, 0.16], a: 0.55, rise: 0.8 });
+    if (b.by.reloadTime > 1) { this.audio.thud(clamp(1.3 - this._px(p) / 1200, 0.15, 1.3)); }
+    const far = reach(b.gun);
+    for (const t of b.team === 'player' ? this.foes : [this.me]) {
+      if (t === but || t.dead || Math.hypot(t.x / M - p.x, t.y / M - p.z) > far + 6 || (t === this.me && t.shield > 0)) { continue; }
+      const q = p.clone().applyMatrix4(t.model3.inv.hull), { f, b: r, hw } = t.model3.d.foot, d = Math.hypot(Math.max(0, q.x - f, -r - q.x), Math.max(0, Math.abs(q.z) - hw), Math.max(0, q.y - 2)), n = blast(b, t, d); if (n < 1) { continue; }
+      const mine = t !== this.me, dead = t.hp - n < 1, row = { blast: true, damage: n, dead, thin: [], gun: `${b.spec.gun} mm ${KINDS[b.ammo].name} ${b.round}`, far: Math.hypot(p.x - b.from.x, p.z - b.from.z) };
+      this._log(mine ? 'dealt' : 'taken', mine ? t : b.by, mine ? t.spec.name : b.spec.name, row); this._note(mine ? 'note' : 'ouch', `${n} · BLAST`, mine ? (dead ? 'dealt kill' : 'dealt') : 'taken');
+      if (mine && !t.dummy) { this.me.exposedT = EXPOSED; this._alarm(t); } this._harm(t, n, new Vector3(0, 1, 0));
+    }
   }
 
   /** Take `n` off a tank; if that is the end of it, it goes up. */
@@ -632,6 +648,20 @@ class Game {
     if (tk === this.me && what.length && !this.toldKit) { this.toldKit = true; this.say(`${what.map((q) => CRIT[q].toLowerCase()).join(', ')}`.replace(/^./, (c) => c.toUpperCase()), 'the crew is mending it · F uses a repair kit'); }
   }
 
+  /** 1 to 4, or the next one round: what goes into the gun. */
+  _arm(i) {
+    const { me } = this, all = rounds(me.spec); if (me.dead) { return; } if (i < 0) { i = (all.indexOf(me.round) + 1) % all.length; }
+    if (me.arm(i)) { const r = me.round, K = KINDS[r.ammo]; this.audio.ui(); if (!(this.toldShell ||= {})[r.ammo]) { this.toldShell[r.ammo] = true; this.say(`${K.name} ${r.round}`, K.say); } }
+    this._armed();
+  }
+
+  /** The row of shells on the panel. */
+  _armed() {
+    const { me } = this, all = rounds(me.spec);
+    $('shells').replaceChildren(...all.map((r, i) => { const b = document.createElement('button'), K = KINDS[r.ammo]; b.type = 'button'; b.innerHTML = `<kbd>${i + 1}</kbd> ${K.name}`; b.title = `${K.long}: ${K.say}`; b.classList.toggle('on', r === me.round); b.addEventListener('click', () => this._arm(i)); return b; }));
+    const r = me.round; $('round').textContent = `${r.round} · ${r.pen} mm · ${r.damage.toLocaleString('en-US')} damage`; $('tShell').textContent = KINDS[r.ammo].name; $('tShell').classList.toggle('one', all.length < 2);
+  }
+
   /** F: a repair kit. */
   _mend() {
     const { me } = this, slow = me.inside.load; if (me.dead) { return; }
@@ -642,7 +672,7 @@ class Game {
   _within(tk, dt) {
     const m = tk.inside, n = m.step(dt); if (!n) { return; }
     const mine = tk !== this.me, dead = tk.hp - n < 1, list = this.logs[mine ? 'dealt' : 'taken'], by = mine ? tk : m.by, last = list[0] && list[0].tank === by && list[0].hits[0], b = m.shell;
-    if (last && last.fire) { last.damage += n; last.dead = dead; this._list(mine ? 'dealt' : 'taken'); } else { this._log(mine ? 'dealt' : 'taken', by, mine ? tk.spec.name : b.spec.name, { fire: true, damage: n, dead, thin: [], gun: `${b.spec.gun} mm ${b.spec.round}`, far: Math.hypot(tk.x - b.by.x, tk.y - b.by.y) / M }); }
+    if (last && last.fire) { last.damage += n; last.dead = dead; this._list(mine ? 'dealt' : 'taken'); } else { this._log(mine ? 'dealt' : 'taken', by, mine ? tk.spec.name : b.spec.name, { fire: true, damage: n, dead, thin: [], gun: `${b.spec.gun} mm ${KINDS[b.ammo].name} ${b.round}`, far: Math.hypot(tk.x - b.by.x, tk.y - b.by.y) / M }); }
     if (!mine) { this.me.calm = 0; } if (dead) { this._note(mine ? 'note' : 'ouch', 'BURNT OUT', mine ? 'dealt kill' : 'taken'); }
     this._harm(tk, n, new Vector3(0, 1, 0));
   }
@@ -696,10 +726,10 @@ class Game {
       for (const h of hits.slice(0, 12)) {
         const skip = h.result === 'ricochet', c = h.damage ? 'in' : 'out', broke = (h.broke || []).map((q) => `, ${CRIT[q].toLowerCase()}`).join('');
         if (h.ram) { const wide = el('i', `rammed at ${n(h.speed)} km/h, ${n(h.tons[0])} t into ${n(h.tons[1])} t`, 'in wide'); more.append(el('i', `${num(h.damage)}${h.dead ? ', destroyed' : ''}`, 'in'), wide, ...[1, 2, 3, 4].map(() => el('i', '', 'gone'))); continue; }
-        if (h.fire) { for (const t of [`${num(h.damage)}${h.dead ? ', destroyed' : ''}`, 'fire', '', '', '', '']) { more.append(el('i', t, 'in')); } continue; }
+        if (h.fire || h.blast) { for (const t of [`${num(h.damage)}${h.dead ? ', destroyed' : ''}`, h.fire ? 'fire' : 'blast beside it', '', '', '', '']) { more.append(el('i', t, 'in')); } continue; }
         for (const t of [h.damage ? `${num(h.damage)}${h.dead ? ', destroyed' : ''}` : skip ? 'ricochet' : 'blocked', (h.thin.length && h.mm ? `${h.name}, ${h.thin[0].name}` : h.name) + broke, h.spaced && h.mm ? `${n(h.mm)} + ${n(h.thin.reduce((q, t) => q + t.mm, 0))} mm` : `${n(h.mm || h.thin[0].mm)} mm`, `${n((h.slant * 180) / Math.PI)}°`, skip ? 'too steep' : `${num(h.worth)} mm`, `${n(h.roll || h.pen)} mm`]) { more.append(el('i', t, c)); }
       }
-      const shell = hits.find((h) => h.gun); if (shell) { more.append(el('em', `${shell.gun}, from ${n(shell.far)} m`)); }
+      const shell = hits.find((h) => h.gun); if (shell) { more.append(el('em', `${[...new Set(hits.map((h) => h.gun).filter(Boolean))].join(' and ')}, from ${n(shell.far)} m`)); }
       if (hits[0].dead) { b.prepend(el('u', '✕')); }
       li.append(b, el('i', num(sum)), more); return li;
     }));
@@ -723,14 +753,14 @@ class Game {
     const at3 = playing && l && !me.dead && this.reach3 ? this._mark() : null, at = at3 && this._screen(at3.p), w = this.word, plate = $('plate');
     put(mark, at);
     const say = at3 && w ? w.say : '';
-    mark.dataset.odds = say === 'mine' ? 'through' : say === 'short' ? '' : say; mark.dataset.ready = me.reload <= 0 ? '1' : '';
+    mark.dataset.odds = say === 'mine' ? 'through' : say === 'short' ? '' : say === 'burst' ? 'maybe' : say; mark.dataset.ready = me.reload <= 0 ? '1' : '';
     // the circle every shell lands in: to scale in a strong sight, drawn larger where to scale it would be too small to see
     this.bloom = me.dead ? 1 : (this.bloom || 1) + (me.bloom - (this.bloom || 1)) * (1 - Math.exp((me.bloom > this.bloom ? -30 : -22) * dt));
     const f = innerHeight / 2 / Math.tan((this.cam.fov * Math.PI) / 360), sp = $('spread'), wide = at ? (Math.tan((me.spread / me.bloom) * this.bloom) * at3.l * f * Math.max(CIRCLE.least, (CIRCLE.tall * innerHeight) / (CIRCLE.of * f))) / Math.max(1, at3.p.distanceTo(this.cam.position)) : 0;
     put(sp, at && [at[0] - wide, at[1] - wide]); if (at) { sp.style.width = sp.style.height = `${(wide * 2).toFixed(1)}px`; }
     mark.classList.toggle('short', say === 'short');
-    const text = say === 'mine' ? `${w.plate} · shoot to take it` : say === 'short' ? 'something in the way' : say ? `${w.plate} · ${w.mm} mm · ${{ track: 'nothing behind it', through: 'goes through', maybe: 'might go through', no: 'too thick', skip: 'will skip off' }[say]}` : ''; if (plate.textContent !== text) { plate.textContent = text; }
-    plate.dataset.odds = say === 'mine' ? 'through' : say === 'short' ? 'no' : say;
+    const text = say === 'mine' ? `${w.plate} · shoot to take it` : say === 'short' ? 'something in the way' : say === 'burst' ? `${w.plate} · bursts on it · about ${w.mm} damage` : say ? `${w.plate} · ${w.mm} mm · ${{ track: 'nothing behind it', through: 'goes through', maybe: 'might go through', no: 'too thick', skip: 'will skip off' }[say]}` : ''; if (plate.textContent !== text) { plate.textContent = text; }
+    plate.dataset.odds = say === 'mine' ? 'through' : say === 'short' ? 'no' : say === 'burst' ? 'maybe' : say;
     this._ring(); this._insides();
     const span = me.reloadSpan, clip = me.spec.clip, ready = me.reload <= 0 || (span < 1 && !me.clipRefill); $('load').textContent = ready ? (clip ? `${me.clipLeft} READY` : 'READY') : me.reloadLeft; $('load').classList.toggle('ready', ready);
     $('hp').style.transform = `scaleX(${clamp(me.hp / me.maxHp, 0, 1)})`; $('hpn').textContent = me.dead ? 'KNOCKED OUT' : `${Math.ceil(me.hp).toLocaleString('en-US')} / ${me.maxHp.toLocaleString('en-US')} HP`; $('hp').classList.toggle('low', me.hp <= me.maxHp * 0.4);

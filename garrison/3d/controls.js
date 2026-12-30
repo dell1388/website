@@ -19,6 +19,8 @@ export class Controls {
       if (e.code === 'KeyB') { on.beasts(); }
       if (e.code === 'KeyH' && on.playing()) { on.log(); }
       if (e.code === 'KeyF' && on.playing()) { on.mend(); }
+      if (/^Digit[1-4]$/.test(e.code) && on.playing()) { on.shell(+e.code[5] - 1); }
+      if (e.code === 'KeyQ' && on.playing()) { on.shell(-1); }
       if (e.code === 'KeyM') { on.mute(); }
       if (e.code === 'KeyR' && on.playing()) { on.reset(); }
       if ((e.code === 'Escape' || e.code === 'KeyP') && !this.locked) { on.pause(); }
@@ -103,6 +105,7 @@ export class Controls {
     for (const k of ['touchend', 'touchcancel']) { fire.addEventListener(k, () => { this.firing = false; slide = null; }); }
     for (const id of ['map', 'chart']) { document.getElementById(id).addEventListener('touchstart', (e) => { e.preventDefault(); this.touch = true; this.on.chart(); }, { passive: false }); }
     document.getElementById('tMend').addEventListener('touchstart', (e) => { e.preventDefault(); this.on.mend(); }, { passive: false });
+    document.getElementById('tShell').addEventListener('touchstart', (e) => { e.preventDefault(); this.on.shell(-1); }, { passive: false });
     scope.addEventListener('touchstart', (e) => { e.preventDefault(); this.toggled = !this.toggled; }, { passive: false });
   }
 

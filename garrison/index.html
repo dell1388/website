@@ -10,56 +10,57 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Saira+Stencil+One&family=Oswald:wght@400;600&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet" />
   <link rel="icon" href="/favicon.ico" sizes="48x48" />
-  <link rel="stylesheet" href="/garrison/3d/style.css?v=35" />
+  <link rel="stylesheet" href="/garrison/3d/style.css?v=37" />
   <!-- As on the main page: every module with a version, so that no browser mixes old and new.
        Changed one? Bump them all (node ops/bump-garrison.mjs). Nothing here is shared with the main page. -->
   <script type="importmap">
   { "imports": {
-    "/garrison/3d/axis.js": "/garrison/3d/axis.js?v=35",
-    "/garrison/3d/base/content/site.js": "/garrison/3d/base/content/site.js?v=35",
-    "/garrison/3d/base/content/tanks.js": "/garrison/3d/base/content/tanks.js?v=35",
-    "/garrison/3d/base/core/audio.js": "/garrison/3d/base/core/audio.js?v=35",
-    "/garrison/3d/base/core/rng.js": "/garrison/3d/base/core/rng.js?v=35",
-    "/garrison/3d/base/core/storage.js": "/garrison/3d/base/core/storage.js?v=35",
-    "/garrison/3d/base/entities/armor.js": "/garrison/3d/base/entities/armor.js?v=35",
-    "/garrison/3d/base/entities/enemy.js": "/garrison/3d/base/entities/enemy.js?v=35",
-    "/garrison/3d/base/entities/ram.js": "/garrison/3d/base/entities/ram.js?v=35",
-    "/garrison/3d/base/entities/tank.js": "/garrison/3d/base/entities/tank.js?v=35",
-    "/garrison/3d/base/entities/target.js": "/garrison/3d/base/entities/target.js?v=35",
-    "/garrison/3d/base/render/brush.js": "/garrison/3d/base/render/brush.js?v=35",
-    "/garrison/3d/base/render/ground.js": "/garrison/3d/base/render/ground.js?v=35",
-    "/garrison/3d/base/render/models-enemy.js": "/garrison/3d/base/render/models-enemy.js?v=35",
-    "/garrison/3d/base/render/models.js": "/garrison/3d/base/render/models.js?v=35",
-    "/garrison/3d/base/render/palette.js": "/garrison/3d/base/render/palette.js?v=35",
-    "/garrison/3d/base/ui/bestiary.js": "/garrison/3d/base/ui/bestiary.js?v=35",
-    "/garrison/3d/base/world/city.js": "/garrison/3d/base/world/city.js?v=35",
-    "/garrison/3d/base/world/geom.js": "/garrison/3d/base/world/geom.js?v=35",
-    "/garrison/3d/base/world/nav.js": "/garrison/3d/base/world/nav.js?v=35",
-    "/garrison/3d/base/world/wilds.js": "/garrison/3d/base/world/wilds.js?v=35",
-    "/garrison/3d/base/world/world.js": "/garrison/3d/base/world/world.js?v=35",
-    "/garrison/3d/beasts.js": "/garrison/3d/beasts.js?v=35",
-    "/garrison/3d/block.js": "/garrison/3d/block.js?v=35",
-    "/garrison/3d/controls.js": "/garrison/3d/controls.js?v=35",
-    "/garrison/3d/country.js": "/garrison/3d/country.js?v=35",
-    "/garrison/3d/crews.js": "/garrison/3d/crews.js?v=35",
-    "/garrison/3d/east.js": "/garrison/3d/east.js?v=35",
-    "/garrison/3d/feel.js": "/garrison/3d/feel.js?v=35",
-    "/garrison/3d/fx.js": "/garrison/3d/fx.js?v=35",
-    "/garrison/3d/garage.js": "/garrison/3d/garage.js?v=35",
-    "/garrison/3d/hills.js": "/garrison/3d/hills.js?v=35",
-    "/garrison/3d/hulls.js": "/garrison/3d/hulls.js?v=35",
-    "/garrison/3d/main.js": "/garrison/3d/main.js?v=35",
-    "/garrison/3d/mesh.js": "/garrison/3d/mesh.js?v=35",
-    "/garrison/3d/modules.js": "/garrison/3d/modules.js?v=35",
-    "/garrison/3d/pads.js": "/garrison/3d/pads.js?v=35",
-    "/garrison/3d/parts.js": "/garrison/3d/parts.js?v=35",
-    "/garrison/3d/plates.js": "/garrison/3d/plates.js?v=35",
-    "/garrison/3d/range.js": "/garrison/3d/range.js?v=35",
-    "/garrison/3d/solid.js": "/garrison/3d/solid.js?v=35",
-    "/garrison/3d/tanks.js": "/garrison/3d/tanks.js?v=35",
-    "/garrison/3d/trace.js": "/garrison/3d/trace.js?v=35",
-    "/garrison/3d/vendor/three.js": "/garrison/3d/vendor/three.js?v=35",
-    "/garrison/3d/west.js": "/garrison/3d/west.js?v=35"
+    "/garrison/3d/axis.js": "/garrison/3d/axis.js?v=37",
+    "/garrison/3d/base/content/site.js": "/garrison/3d/base/content/site.js?v=37",
+    "/garrison/3d/base/content/tanks.js": "/garrison/3d/base/content/tanks.js?v=37",
+    "/garrison/3d/base/core/audio.js": "/garrison/3d/base/core/audio.js?v=37",
+    "/garrison/3d/base/core/rng.js": "/garrison/3d/base/core/rng.js?v=37",
+    "/garrison/3d/base/core/storage.js": "/garrison/3d/base/core/storage.js?v=37",
+    "/garrison/3d/base/entities/armor.js": "/garrison/3d/base/entities/armor.js?v=37",
+    "/garrison/3d/base/entities/enemy.js": "/garrison/3d/base/entities/enemy.js?v=37",
+    "/garrison/3d/base/entities/ram.js": "/garrison/3d/base/entities/ram.js?v=37",
+    "/garrison/3d/base/entities/tank.js": "/garrison/3d/base/entities/tank.js?v=37",
+    "/garrison/3d/base/entities/target.js": "/garrison/3d/base/entities/target.js?v=37",
+    "/garrison/3d/base/render/brush.js": "/garrison/3d/base/render/brush.js?v=37",
+    "/garrison/3d/base/render/ground.js": "/garrison/3d/base/render/ground.js?v=37",
+    "/garrison/3d/base/render/models-enemy.js": "/garrison/3d/base/render/models-enemy.js?v=37",
+    "/garrison/3d/base/render/models.js": "/garrison/3d/base/render/models.js?v=37",
+    "/garrison/3d/base/render/palette.js": "/garrison/3d/base/render/palette.js?v=37",
+    "/garrison/3d/base/ui/bestiary.js": "/garrison/3d/base/ui/bestiary.js?v=37",
+    "/garrison/3d/base/world/city.js": "/garrison/3d/base/world/city.js?v=37",
+    "/garrison/3d/base/world/geom.js": "/garrison/3d/base/world/geom.js?v=37",
+    "/garrison/3d/base/world/nav.js": "/garrison/3d/base/world/nav.js?v=37",
+    "/garrison/3d/base/world/wilds.js": "/garrison/3d/base/world/wilds.js?v=37",
+    "/garrison/3d/base/world/world.js": "/garrison/3d/base/world/world.js?v=37",
+    "/garrison/3d/beasts.js": "/garrison/3d/beasts.js?v=37",
+    "/garrison/3d/block.js": "/garrison/3d/block.js?v=37",
+    "/garrison/3d/controls.js": "/garrison/3d/controls.js?v=37",
+    "/garrison/3d/country.js": "/garrison/3d/country.js?v=37",
+    "/garrison/3d/crews.js": "/garrison/3d/crews.js?v=37",
+    "/garrison/3d/east.js": "/garrison/3d/east.js?v=37",
+    "/garrison/3d/feel.js": "/garrison/3d/feel.js?v=37",
+    "/garrison/3d/fx.js": "/garrison/3d/fx.js?v=37",
+    "/garrison/3d/garage.js": "/garrison/3d/garage.js?v=37",
+    "/garrison/3d/hills.js": "/garrison/3d/hills.js?v=37",
+    "/garrison/3d/hulls.js": "/garrison/3d/hulls.js?v=37",
+    "/garrison/3d/main.js": "/garrison/3d/main.js?v=37",
+    "/garrison/3d/mesh.js": "/garrison/3d/mesh.js?v=37",
+    "/garrison/3d/modules.js": "/garrison/3d/modules.js?v=37",
+    "/garrison/3d/pads.js": "/garrison/3d/pads.js?v=37",
+    "/garrison/3d/parts.js": "/garrison/3d/parts.js?v=37",
+    "/garrison/3d/plates.js": "/garrison/3d/plates.js?v=37",
+    "/garrison/3d/range.js": "/garrison/3d/range.js?v=37",
+    "/garrison/3d/shells.js": "/garrison/3d/shells.js?v=37",
+    "/garrison/3d/solid.js": "/garrison/3d/solid.js?v=37",
+    "/garrison/3d/tanks.js": "/garrison/3d/tanks.js?v=37",
+    "/garrison/3d/trace.js": "/garrison/3d/trace.js?v=37",
+    "/garrison/3d/vendor/three.js": "/garrison/3d/vendor/three.js?v=37",
+    "/garrison/3d/west.js": "/garrison/3d/west.js?v=37"
   } }
   </script>
 </head>
@@ -102,12 +103,15 @@
       <span class="eyebrow" id="mine">OF-40</span>
       <div class="hp"><i id="hp"></i><b id="hpn">1800</b></div>
       <div class="row"><span><b id="kmh">0</b> km/h</span><span><b id="range"></b></span><b id="load" class="ready">READY</b></div>
+      <div id="shells"></div>
+      <div id="round"></div>
       <div id="crit"></div>
       <div id="tally"></div>
     </div>
     <div class="br panel"><canvas id="map"></canvas></div>
     <div id="pad"><i id="nub"></i></div>
     <button id="tScope" class="round">SIGHT</button>
+    <button id="tShell" class="round">AP</button>
     <button id="tMend" class="round">FIX</button>
     <button id="tFire" class="round">FIRE</button>
   </div>
@@ -128,6 +132,7 @@
         <li><kbd>WHEEL</kbd><span>sight power, or camera distance</span></li>
         <li><kbd>C</kbd><span>hold to look round, gun stays put</span></li>
         <li><kbd>X</kbd><span>hold to free the mouse</span></li>
+        <li><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><span>pick a shell (Q: the next one)</span></li>
         <li><kbd>F</kbd><span>repair kit: tracks, ammo rack, fire</span></li>
         <li><kbd>TAB</kbd><span>the big map</span></li>
         <li><kbd>B</kbd><span>bestiary: every tank's numbers</span></li>
@@ -135,7 +140,7 @@
         <li><kbd>R</kbd><span>back to the start</span></li>
         <li><kbd>ESC</kbd><span>pause</span></li>
       </ul>
-      <p class="keysTouch">Drag on the left to drive, on the right to aim. FIRE and SIGHT are on the right. Tap the map to open it. Turn the phone sideways.</p>
+      <p class="keysTouch">Drag on the left to drive, on the right to aim. FIRE and SIGHT are on the right, and the button over SIGHT changes the shell. Tap the map to open it. Turn the phone sideways.</p>
       <div class="go"><button id="go" disabled>…</button><button id="beastsGo" type="button">TANKS</button><a href="/">the main page</a></div>
       <p class="links"><a href="/clockwords/">Word War 3</a> <a href="/wizardgame/">Aetherfall</a> <a href="/vehicle-spotter/">Vehicle Spotter</a> <a href="/russian/">Россия</a> <a href="/baby-names/">Name Nursery</a> <a href="/city-coverage/">City Coverage</a> <a href="/classic.html">Field Notes</a></p>
       <p id="wait">Building the city…</p>
@@ -149,6 +154,6 @@
     </div>
   </div>
 
-  <script type="module" src="/garrison/3d/main.js?v=35"></script>
+  <script type="module" src="/garrison/3d/main.js?v=37"></script>
 </body>
 </html>

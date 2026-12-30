@@ -11,6 +11,7 @@ import { rectPoly, bbox } from './base/world/geom.js';
 import { load, save } from './base/core/storage.js';
 import { Model } from './tanks.js';
 import { M } from './block.js';
+import { rounds, KINDS } from './shells.js';
 import { Mesh, BufferGeometry, Float32BufferAttribute, MeshLambertMaterial, CanvasTexture, SRGBColorSpace, Vector3 } from './vendor/three.js';
 
 const KEY = 'garrison3d.tank';
@@ -31,7 +32,7 @@ export class Garage {
       // what a shell or the gun's mark needs to know of it: near enough a tank
       b.parked = { bay: b, model3: m, spec: b.spec, parked: true };
       const el = b.el = document.createElement('div'), s = b.spec; el.className = 'sign bay'; el.innerHTML = '<b></b><span></span><em></em>'; labels.append(el);
-      el.children[0].textContent = s.name; el.children[1].textContent = `${s.nation} · ${s.kind}`; el.children[2].textContent = `${s.hp.toLocaleString('en-US')} HP · ${s.damage.toLocaleString('en-US')} damage · pierces ${s.pen} mm${s.hesh ? ' at any angle' : ''}`;
+      el.children[0].textContent = s.name; el.children[1].textContent = `${s.nation} · ${s.kind}`; el.children[2].textContent = `${s.hp.toLocaleString('en-US')} HP · ${s.damage.toLocaleString('en-US')} damage · ${rounds(s).map((r) => KINDS[r.ammo].name).join(', ')}`;
       b.at = new Vector3(b.x / M, m.d.roof + 1.5, b.y / M);
     }
     this._paint(scene);

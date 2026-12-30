@@ -16,7 +16,8 @@
  *   hull, turret   [front, sides, rear] plate in mm; no `turret` means there isn't one; on a tank with fixedTurret it is the casemate
  *   slope    { hull, turret }: degrees the front plate leans back from upright
  *   gun      caliber, mm (how it sounds)   pen   mm of plate it goes through
- *   round    the shell that figure is for   hesh   goes through the same plate at any angle
+ *   round    the shell that figure is for   ammo   what kind it is (shells.js KINDS), AP if not given
+ *   also     what else it carries: { ammo, round, pen, damage, shell }, as the real gun did
  *
  * Damage and penetration are the middle of a range: every shell rolls each within ROLL of it.
  *
@@ -61,26 +62,30 @@ export const PLAYER_TANKS = {
     tip: 'A wall from the front, thick even at the side. Nothing about it is quick.',
     hp: 2500, speed: 130, turn: 0.6, reload: 4.5, damage: 490, r: 18, muzzle: 62, shell: 1700, traverse: 2.6,
     hull: [150, 150, 60], turret: [320, 203, 99], slope: { hull: 65 }, gun: 130, pen: 309, round: 'BR-482B',
+    also: [{ ammo: 'he', round: 'OF-482M', pen: 46, damage: 620, shell: 1650 }],
     engine: { cyl: 12, idle: 560, max: 1850, rough: 1.15 },
   },
   hstvl: {
     name: 'HSTV-L', nation: 'USA', kind: 'Light', role: 'Light tank · 75 mm autocannon',
     tip: 'Very fast, never stops firing, made of foil. Get round behind them.',
     hp: 1500, speed: 370, turn: 1.6, reload: 0.35, damage: 300, r: 15, muzzle: 44, shell: 2400, traverse: 9, turbine: true,
-    hull: [38, 38, 25], turret: [25, 25, 25], slope: { hull: 80 }, gun: 75, pen: 273, round: 'XM885 dart',
+    hull: [38, 38, 25], turret: [25, 25, 25], slope: { hull: 80 }, gun: 75, pen: 273, round: 'XM885', ammo: 'apfsds',
+    also: [{ ammo: 'he', round: 'XM884', pen: 18, damage: 330, shell: 1500 }],
   },
   amx50: {
     name: 'AMX 50 Surbaissé', nation: 'France', kind: 'Autoloader', role: 'Heavy tank · 120 mm autoloader',
     tip: 'Four big rounds in one second, then six seconds with nothing. Its armor stops very little.',
     hp: 2000, speed: 215, turn: 0.95, reload: 6, clip: { size: 4, gap: 0.33 }, damage: 400, r: 17, muzzle: 61, shell: 1900,
     hull: [60, 30, 30], turret: [90, 60, 40], slope: { hull: 50, turret: 48 }, gun: 120, pen: 320, round: 'AP shell',
+    also: [{ ammo: 'he', round: 'HE shell', pen: 40, damage: 520, shell: 1600 }],
     engine: { cyl: 12, idle: 720, max: 2600, rough: 0.8 },
   },
   strv103: {
     name: 'Strv 103', nation: 'Sweden', kind: 'Sniper', role: 'Turretless tank · 105 mm',
     tip: 'Shells skip off its nose, but its sides stop nothing and two hits finish it. Keep it pointed at them.',
     hp: 1000, speed: 230, turn: 1.25, reload: 2.5, damage: 450, r: 17, muzzle: 43, shell: 2700, fixedTurret: true,
-    hull: [40, 30, 30], slope: { hull: 78 }, gun: 105, pen: 336, round: 'm/80 dart',
+    hull: [40, 30, 30], slope: { hull: 78 }, gun: 105, pen: 336, round: 'slpprj m/80', ammo: 'apfsds',
+    also: [{ ammo: 'hesh', round: 'slspgr m/61', pen: 127, damage: 580, shell: 1350 }, { ammo: 'he', round: 'slsgr m/61A', pen: 25, damage: 560, shell: 1250 }],
     engine: { cyl: 12, idle: 640, max: 2500, rough: 0.7 },
     voice: 'long105',
   },
@@ -88,14 +93,15 @@ export const PLAYER_TANKS = {
     name: 'OF-40', nation: 'Italy', kind: 'Medium', role: 'Main battle tank · 105 mm',
     tip: 'Quick, with a turret and a gun that goes through nearly anything. Keep moving: its armor is thin.',
     hp: 1800, speed: 290, turn: 1.3, reload: 3.2, damage: 625, r: 17, muzzle: 47, shell: 2300, traverse: 5,
-    hull: [70, 35, 25], turret: [68, 47, 30], slope: { hull: 55 }, gun: 105, pen: 347, round: 'M392A2 APDS',
+    hull: [70, 35, 25], turret: [68, 47, 30], slope: { hull: 55 }, gun: 105, pen: 347, round: 'M392A2', ammo: 'apds',
+    also: [{ ammo: 'apfsds', round: 'DM33', pen: 404, damage: 500, shell: 2450 }, { ammo: 'hesh', round: 'M393A2', pen: 127, damage: 780, shell: 1150 }],
     engine: { cyl: 10, idle: 680, max: 2300 },
   },
   fv4005: {
     name: 'FV4005', nation: 'UK', kind: 'Heavy hitter', role: 'Tank destroyer · 183 mm',
     tip: 'If it goes through, it kills. Then seven seconds of hiding behind a tin turret.',
     hp: 1850, speed: 150, turn: 0.7, reload: 7, damage: 3000, r: 18, muzzle: 62, shell: 1500, traverse: 1.1,
-    hull: [76, 51, 38], turret: [14, 14, 14], slope: { hull: 57 }, gun: 183, pen: 228, round: 'L1 HESH', hesh: true,
+    hull: [76, 51, 38], turret: [14, 14, 14], slope: { hull: 57 }, gun: 183, pen: 228, round: 'L1', ammo: 'hesh',
     engine: { cyl: 12, idle: 640, max: 2350, rough: 0.9 },
   },
 };
@@ -124,7 +130,7 @@ export const ENEMY_TANKS = {
     name: 'Leopard 1', nation: 'Germany', kind: 'Medium',
     tip: 'Fast, with a gun that goes through anything you drive. It circles, so lead it.',
     hp: 1000, speed: 215, reload: 1.5, damage: 280, r: 17, muzzle: 51, shell: 1450,
-    hull: [70, 35, 25], turret: [65, 45, 52], slope: { hull: 55 }, gun: 105, pen: 347, round: 'DM13',
+    hull: [70, 35, 25], turret: [65, 45, 52], slope: { hull: 55 }, gun: 105, pen: 347, round: 'DM13', ammo: 'apds',
     ai: { range: 320, retreat: 0.34, spread: 0.0225, strafe: true },
   },
   panther: {
@@ -168,7 +174,7 @@ export const ENEMY_TANKS = {
     name: 'Leopard 2A7+', nation: 'Germany', kind: 'Boss', role: 'Boss · main battle tank',
     tip: 'Nothing you have goes through its front. Get it to turn, stay close, and shoot its sides or its back.',
     hp: 2500, speed: 180, reload: 3.6, damage: 500, r: 18, muzzle: 56, shell: 1750, boss: true,
-    hull: [600, 35, 20], turret: [750, 80, 25], gun: 120, pen: 650, round: 'DM53 dart',
+    hull: [600, 35, 20], turret: [750, 80, 25], gun: 120, pen: 650, round: 'DM53', ammo: 'apfsds',
     ai: { range: 360, retreat: 0.12, spread: 0.014, strafe: true },
   },
   // Soviet: slower, thicker-skinned and bigger-gunned still
@@ -183,7 +189,7 @@ export const ENEMY_TANKS = {
     name: 'ISU-152 BL-10', nation: 'USSR', kind: 'Assault gun',
     tip: 'If it goes through, you are gone. Six seconds to reload: cross the open then.',
     hp: 1100, speed: 65, reload: 6.5, damage: 2800, r: 17, muzzle: 66, shell: 1450, fixedTurret: true,
-    hull: [90, 90, 60], turret: [90, 75, 60], gun: 152, pen: 250, round: 'BP-540 HEAT',
+    hull: [90, 90, 60], turret: [90, 75, 60], gun: 152, pen: 250, round: 'BP-540', ammo: 'heat',
     ai: { sight: 1950, spread: 0.009 },
   },
   obj268: {

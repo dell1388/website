@@ -6,6 +6,7 @@
  * The same rules for both sides. Nothing is broken for good: the crew mends it, or you use a repair kit (F).
  */
 import { Vector3 } from './vendor/three.js';
+import { KINDS } from './shells.js';
 
 /** All that can be tuned. Chances are per hit, times in seconds. */
 export const BREAK = {
@@ -72,14 +73,14 @@ export class Modules {
     for (const q of hit.thin) {
       if (!q.track) { continue; }
       const at = p.clone().addScaledVector(d, Math.max(0, q.t - hit.t)).applyMatrix4(m.inv.hull), end = at.x > W.x[0] + 0.1 || at.x < W.x[W.x.length - 1] - 0.1 || at.x > T.front[0] - 0.4;
-      const chance = b.gun >= BREAK.track.big ? 1 : (end ? BREAK.track.wheel : BREAK.track.run) * (quick ? BREAK.track.small : 1), i = q.track < 0 ? 0 : 1;
+      const chance = b.gun >= BREAK.track.big || (b.ammo === 'he' && !quick) ? 1 : (end ? BREAK.track.wheel : BREAK.track.run) * (quick ? BREAK.track.small : 1), i = q.track < 0 ? 0 : 1;
       if (!this.track[i] && rnd() < chance) { this.track[i] = BREAK.track.time; out.broke.push('track'); }
       break;
     }
-    if (r.damage) {
-      const inn = INSIDE[this.tank.model], cross = (q) => { const part = q[0] === 'turret' && m.d.armor.turret.length ? 'turret' : 'hull', inv = m.inv[part]; return through(q, part === 'turret' ? m.d.ring : NONE, p.clone().applyMatrix4(inv), new Vector3(d.x, d.y, d.z).transformDirection(inv), 4.5); };
-      if (inn.rack.some(cross) && rnd() < BREAK.rack.chance) { this.rack = BREAK.rack.time; out.broke.push('rack'); out.more = Math.round(r.damage * BREAK.rack.more); }
-      if (!this.fire && cross(inn.engine) && rnd() < BREAK.fire[inn.fuel]) { this.fire = BREAK.fire.time; this.tickT = BREAK.fire.tick; this.lost = 0; this.by = b.by; this.shell = b; out.broke.push('fire'); }
+    if (r.result === 'through') {
+      const k = KINDS[b.ammo]?.inside ?? 1, inn = INSIDE[this.tank.model], cross = (q) => { const part = q[0] === 'turret' && m.d.armor.turret.length ? 'turret' : 'hull', inv = m.inv[part]; return through(q, part === 'turret' ? m.d.ring : NONE, p.clone().applyMatrix4(inv), new Vector3(d.x, d.y, d.z).transformDirection(inv), 4.5); };
+      if (inn.rack.some(cross) && rnd() < BREAK.rack.chance * k) { this.rack = BREAK.rack.time; out.broke.push('rack'); out.more = Math.round(r.damage * BREAK.rack.more); }
+      if (!this.fire && cross(inn.engine) && rnd() < BREAK.fire[inn.fuel] * k) { this.fire = BREAK.fire.time; this.tickT = BREAK.fire.tick; this.lost = 0; this.by = b.by; this.shell = b; out.broke.push('fire'); }
     }
     return out;
   }

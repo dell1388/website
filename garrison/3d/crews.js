@@ -5,8 +5,8 @@
  */
 import { Tank } from './base/entities/tank.js';
 import { Enemy } from './base/entities/enemy.js';
-import { RICOCHET } from './base/entities/armor.js';
-import { ROLL, KMH } from './base/content/tanks.js';
+import { rounds, SWAP } from './shells.js';
+import { KMH } from './base/content/tanks.js';
 import { clamp, angleDelta, TAU } from './base/core/rng.js';
 import { Model } from './tanks.js';
 import { M, ray } from './block.js';
@@ -65,9 +65,12 @@ const Bodied = (Base) => class extends Base {
     this.yaw = 0; this.lift = 0; this.held = null;                    // the gun, as the turret sees it, and the way it points in the world
     this.push = [0, 0]; this.touchT = 0; this.knock = 0;              // px/s it is being shoved along; since it last touched a wall; how hard, m/s
     this.kickT = 0; this.bloom = 1; this.wasV = 0; this.wasA = this.angle;
-    this.shellSpeed3 = (this.spec.shell / M) * SHELL;
+    this.load3(rounds(this.spec)[0]);
     const { f, b, hw } = this.model3.d.foot; this.box = { f: f * M, b: b * M, hw: hw * M };          // the hull you see is the hull that bumps into things
   }
+
+  /** The shell it fires from now on, one of rounds(). */
+  load3(round) { this.round = round; this.pen = round.pen; this.damage = round.damage; this.shellSpeed3 = (round.shell / M) * SHELL; }
 
   /** Put the model where the sums say: the hull first, then the gun in it. */
   pose(dt) { this.lie(dt); this.train(dt); }
@@ -201,7 +204,7 @@ const Bodied = (Base) => class extends Base {
     const rel = this.yaw, big = (this.spec.gun / 105) * (this.reloadTime < 1 ? 0.3 : 1);                // an autocannon taps
     this.kick(Math.cos(rel) * 0.62 * big, -Math.sin(rel) * 0.75 * big);
     if (Math.abs(this.speed) > 8) { this.speed -= 6 * big * Math.cos(rel); }                                  // standing still, the brakes hold it
-    return { p: o.clone(), v: d.clone().multiplyScalar(this.shellSpeed3), team: this.team, by: this, spec: this.spec, gun: this.spec.gun, pen: this.pen, damage: this.damage, life: 2.6, from: o.clone(), tip, inside: tip.distanceTo(o) };
+    return { p: o.clone(), v: d.clone().multiplyScalar(this.shellSpeed3), team: this.team, by: this, spec: this.spec, gun: this.spec.gun, ammo: this.round.ammo, round: this.round.round, pen: this.pen, damage: this.damage, life: 2.6, from: o.clone(), tip, inside: tip.distanceTo(o) };
   }
 
   /** Rest the wreck: the turret comes off in its own time (main.js throws it). */
@@ -257,6 +260,19 @@ export class Player extends Bodied(Hulled(Tank)) {
     if (!clip) { this.reload = this.reloadTime * load; this.wait = this.reload; return; }
     this.clipLeft--;
     if (this.clipLeft > 0) { this.reload = clip.gap; } else { this.reload = this.reloadTime * load; this.clipRefill = true; } this.wait = this.reload;
+  }
+
+  /**
+   * Another shell, please. While the gun is being loaded that costs nothing; one that is in it has to come out again. An autoloader changes its
+   * whole clip, and a clip somebody has fired from is filled from the start. False if it is that one already, or there is none.
+   */
+  arm(i) {
+    const next = rounds(this.spec)[i], clip = this.spec.clip; if (!next || next === this.round || this.dead) { return false; }
+    this.load3(next);
+    const busy = clip ? this.clipRefill : this.reload > 0; if (busy) { return true; }
+    this.reload = this.wait = this.reloadTime * this.inside.load * (clip && this.clipLeft < clip.size ? 1 : SWAP);
+    if (clip) { this.clipLeft = 0; this.clipRefill = true; }
+    return true;
   }
 
   get reloadSpan() { return this.wait || super.reloadSpan; }
@@ -428,33 +444,7 @@ const VEIL = 6;                                                                /
 const LOW = [['body', [0, 1.25, 0]], ['body', [2.2, 1.0, 0.9]], ['body', [2.2, 1.0, -0.9]], ['body', [-2.6, 1.3, 0.9]], ['body', [-2.6, 1.3, -0.9]]];                 // the Strv 103 has no turret to aim for
 const MARKS = [['body', [0.4, 1.15, 0]], ['turret', [0.2, 0.42, 0]], ['body', [2.4, 1.2, 0.9]], ['body', [2.4, 1.2, -0.9]], ['body', [-2.4, 1.2, 0.9]], ['body', [-2.4, 1.2, -0.9]]];
 
-/* ------------------------------------------------------------------ shell on plate */
-
-/**
- * What stands in a shell's way, by the rules of entities/armor.js with the plates of plates.js: the armor at the angle it
- * is met at, and any track or skirt in front of it, which adds to it but turns nothing away. HESH doesn't mind the angle.
- */
-export function worth(hit, hesh) {
-  const at = (q) => (hesh ? q.mm : q.mm / Math.max(0.05, Math.cos(q.off))), spaced = hit.thin.reduce((s, q) => s + at(q), 0);
-  return { mm: hit.mm, slant: hit.off, spaced, worth: (hit.mm ? at(hit) : 0) + spaced };
-}
-
-/** What a gun can expect of a plate: 'through', 'maybe', 'no', 'skip', or 'track' where there is nothing behind it. */
-export function odds(hit, gun) {
-  const w = worth(hit, gun.hesh);
-  if (!hit.mm) { return { ...w, say: 'track' }; }
-  if (w.slant > RICOCHET) { return { ...w, say: 'skip' }; }
-  return { ...w, say: gun.pen * (1 - ROLL) >= w.worth ? 'through' : gun.pen * (1 + ROLL) > w.worth ? 'maybe' : 'no' };
-}
-
-/** What becomes of a shell on a tank: the same dice as in 2D. */
-export function strike3(hit, b, rnd = Math.random) {
-  const w = worth(hit, b.spec.hesh), base = { ...hit, ...w };
-  if (!hit.mm) { return { ...base, result: 'stopped', damage: 0 }; }
-  if (w.slant > RICOCHET) { return { ...base, result: 'ricochet', over: hit.n.y > 0.5, damage: 0 }; }
-  const roll = b.pen * (1 - ROLL + rnd() * ROLL * 2), through = roll >= w.worth;
-  return { ...base, roll, result: through ? 'through' : 'stopped', damage: through ? Math.max(1, Math.round(b.damage * (1 - ROLL + rnd() * ROLL * 2))) : 0 };
-}
+/* ------------------------------------------------------------------ shells on their way: what they do to a plate is in shells.js */
 
 /** Follow a shell from `p` at `v` until it meets something: { p, t, tank, plate, wall } or null after `time` s. */
 export function flight(block, p, v, tanks, time = 0.7, step = 0.07) {
