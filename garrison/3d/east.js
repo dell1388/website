@@ -61,7 +61,7 @@ export function is4() {
   gunAt(g, 1.83, 0, (q) => { gunTube(q, [[2.46, 0.165], [2.54, 0.165], [2.56, 0.135], [2.85, 0.118], [5.62, 0.078]], 0.05, top); baffles(q, 5.58, 0.64, 0.155, pale, 0.061); });
   const track = { z: 1.25, w: 0.65, front: [2.88, 0.7, 0.25], back: [-2.64, 0.64, 0.32], drive: 'back', pitch: 0.16, style: 'steel', horns: [0], sag: 0.02, rest: [[1.14, 0.83, 0.15], [-0.24, 0.83, 0.15], [-1.64, 0.83, 0.15]], rollers: [[1.14, 0.83, 0.15], [-0.24, 0.83, 0.15], [-1.64, 0.83, 0.15]], sprocket: { teeth: 14, holes: 0, bolts: 12, dish: 0.2 }, idler: { spokes: 8, holes: 0 } };
   const wheels = { x: [2.17, 1.5, 0.83, 0.15, -0.57, -1.32, -2.02], y: 0.361, r: 0.275, w: 0.44, tyre: 0, hub: 0.1, dish: 0.3, bolts: 8, boltR: 0.13, spokes: 16, spokeW: 0.022, n: 18 };
-  return { hull: h, turret: t, gun: g, ring: [0.3, 1.5, 0], trunnion: [1.95, 1.83, 0], muzzle: 6.22, sight: [1.1, 2.2, 0.55], roof: 2.3, track, wheels, wheel: WHEEL(base),
+  return { hull: h, turret: t, gun: g, ring: [0.3, 1.5, 0], trunnion: [1.95, 1.83, 0], muzzle: 6.22, roof: 2.3, track, wheels, wheel: WHEEL(base),
     armor: { hull: [zones(slabRings(side, -0.82, 0.82), 'hull'), zones(whole(up), 'hull'), ...trackZones(track, wheels)], turret: [zones(whole(T.filter((_, i) => i % 2 === 0).map((q) => q.filter((_, i) => i % 3 === 0))), 'turret', { roof: 0.88 }), zones(slabRings([[2.52, 1.7], [2.5, 1.98], [2.0, 2.08], [2.0, 1.56]], -0.38, 0.38), 'turret', { all: 'front' })] } };
 }
 
@@ -94,7 +94,7 @@ export function isu152() {
   gunAt(g, 1.72, 0.24, (q) => { gunTube(q, [[2.9, 0.24], [3.04, 0.22], [3.08, 0.15], [7.96, 0.112], [7.97, 0.17], [8.06, 0.17], [8.08, 0.105], [8.42, 0.105]], 0.07, top); slotted(q, 8.36, 0.84, 0.18, pale, 0.076, 6); });
   const track = { z: 1.14, w: 0.6, front: [2.88, 0.68, 0.28], back: [-2.76, 0.68, 0.32], drive: 'back', pitch: 0.155, style: 'steel', horns: [0], sag: 0.035, rest: [[1.8, 0.82, 0.15], [0.07, 0.82, 0.15], [-1.63, 0.82, 0.15]], rollers: [[1.8, 0.82, 0.15], [0.07, 0.82, 0.15], [-1.63, 0.82, 0.15]], sprocket: { teeth: 14, bolts: 12, dish: 0.2 }, idler: { spokes: 8, holes: 0 } };
   const wheels = { x: [2.23, 1.38, 0.53, -0.32, -1.25, -1.97], y: 0.351, r: 0.265, w: 0.42, tyre: 0, hub: 0.085, dish: 0.3, bolts: 0, spokes: 12, spokeW: 0.03, n: 16 };
-  return { hull: h, turret: t, gun: g, ring: [0, 1.2, 0], trunnion: [2.5, 1.72, 0.24], muzzle: 9.2, sight: [1.02, 2.3, 0.1], roof: 2.2, fixed: true, track, wheels, wheel: WHEEL(base),
+  return { hull: h, turret: t, gun: g, ring: [0, 1.2, 0], trunnion: [2.5, 1.72, 0.24], muzzle: 9.2, roof: 2.2, fixed: true, track, wheels, wheel: WHEEL(base),
     armor: { hull: [zones(slabRings(side, -0.8, 0.8), 'hull'), zones(whole(eng), 'hull'), ...trackZones(track, wheels)], turret: [zones(whole(T), 'turret'), zones(slabRings(M, z - 0.44, z + 0.44), 'turret', { all: 'front' })] } };
 }
 
@@ -130,7 +130,7 @@ export function obj268() {
   gunAt(g, 1.98, 0, (q) => { gunTube(q, [[2.56, 0.165], [2.98, 0.145], [3.02, 0.15], [3.05, 0.112], [4.62, 0.1], [4.64, 0.125], [5.28, 0.125], [5.32, 0.095], [5.58, 0.095]], 0.07, top); baffles(q, 5.5, 0.52, 0.155, pale, 0.076); });
   const track = { z: 1.34, w: 0.7, front: [3.02, 0.7, 0.27], back: [-2.95, 0.64, 0.33], drive: 'back', pitch: 0.16, style: 'steel', horns: [0], sag: 0.02, rest: [[1.12, 0.8, 0.15], [-0.4, 0.8, 0.15], [-1.92, 0.8, 0.15]], rollers: [[1.12, 0.8, 0.15], [-0.4, 0.8, 0.15], [-1.92, 0.8, 0.15]], roller: { spokes: 6 }, sprocket: { teeth: 14, bolts: 12, dish: 0.15 }, idler: { spokes: 9, holes: 0 } };
   const wheels = { x: [2.32, 1.6, 0.83, 0.09, -0.7, -1.5, -2.25], y: 0.361, r: 0.275, w: 0.46, tyre: 0, hub: 0.09, dish: 0.3, bolts: 0, spokes: 12, spokeW: 0.03, n: 16 };
-  return { hull: h, turret: t, gun: g, ring: [0, 1.54, 0], trunnion: [2.05, 1.98, 0], muzzle: 6.02, sight: [0.62, 2.53, 0.12], roof: 2.45, fixed: true, track, wheels, wheel: WHEEL(base),
+  return { hull: h, turret: t, gun: g, ring: [0, 1.54, 0], trunnion: [2.05, 1.98, 0], muzzle: 6.02, roof: 2.45, fixed: true, track, wheels, wheel: WHEEL(base),
     armor: { hull: [zones(slabRings(lowr, -0.9, 0.9), 'hull'), zones(whole(up), 'hull'), ...trackZones(track, wheels)], turret: [zones(whole(T), 'turret'), zones(slabRings([[2.5, 1.84], [2.5, 2.12], [2.2, 2.34], [1.9, 2.34], [1.9, 1.62], [2.2, 1.62]], -0.35, 0.35), 'turret', { all: 'front' })] } };
 }
 
@@ -214,6 +214,6 @@ export function is7() {
   gunAt(g, 1.95, 0, (q) => { gunTube(q, [[2.38, 0.142], [2.9, 0.138], [2.905, 0.132], [6.9, 0.094]], 0.068, top); q.lathe([[6.86, 0.1], [6.9, 0.118], [7.1, 0.118], [7.16, 0.158], [7.62, 0.158], [7.66, 0.146]], 0, 0, pale, 18); q.quiet(() => { q.lathe([[7.661, 0.075], [7.666, 0.075]], 0, 0, BLACK, 12); for (let i = 0; i < 5; i++) { for (let j = 0; j < 12; j++) { const a = ((j + 0.5) / 12) * 6.2832, x = 7.21 + i * 0.09, C = Math.cos(a), S = Math.sin(a); q.fan(Array.from({ length: 6 }, (_, e) => { const b = (e / 6) * 6.2832, u = Math.cos(b) * 0.024, v = Math.sin(b) * 0.024; return [x + u, C * 0.161 - S * v, S * 0.161 + C * v]; }), [0, C, S], BLACK); } } }); });
   const track = { z: 1.36, w: 0.68, front: [3.27, 0.7, 0.29], back: [-3.22, 0.67, 0.31], drive: 'back', pitch: 0.16, style: 'steel', horns: [-0.09, 0.09], sag: 0.004, rest: [[2.42, 0.45, 0.36], [0.8, 0.45, 0.36], [-0.8, 0.45, 0.36], [-2.42, 0.45, 0.36]], sprocket: { teeth: 15, bolts: 12, holes: 6 }, idler: { spokes: 20, spokeW: 0.022, holes: 0, dish: 0.35 } };
   const wheels = { x: [2.42, 1.6, 0.8, 0, -0.8, -1.62, -2.42], y: 0.436, r: 0.35, w: 0.44, tyre: 0.055, hub: 0.085, dish: 0.32, bolts: 12, boltR: 0.225, spokes: 12, spokeW: 0.022, n: 20 };
-  return { hull: h, turret: t, gun: g, ring: [0.4, 1.655, 0], trunnion: [1.85, 1.95, 0], muzzle: 7.67, sight: [1.08, 2.6, 0.5], roof: 2.5, track, wheels, wheel: WHEEL(base),
+  return { hull: h, turret: t, gun: g, ring: [0.4, 1.655, 0], trunnion: [1.85, 1.95, 0], muzzle: 7.67, roof: 2.5, track, wheels, wheel: WHEEL(base),
     armor: { hull: [zones(whole(under), 'hull'), zones(whole(up), 'hull'), ...trackZones(track, wheels)], turret: [zones(whole(T), 'turret', { roof: 0.9 }), zones(whole([[[2.38, 1.7, 0], [2.38, 1.76, 0.34], [2.2, 1.76, 0.41], [1.9, 1.76, 0.41]], [[2.35, 1.98, 0], [2.35, 1.98, 0.29], [2.0, 2.0, 0.41], [1.85, 2.0, 0.4]], [[2.32, 2.19, 0], [2.32, 2.17, 0.15], [2.0, 2.31, 0.25], [1.75, 2.39, 0.15]]]), 'turret', { all: 'front' })] } };
 }

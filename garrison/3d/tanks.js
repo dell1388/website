@@ -67,7 +67,7 @@ function design(id) {
     shift(d.turret, r); shift(d.gun, p); if (d.rock) { shift(d.rock, p); }
     for (const faces of d.armor.turret) { for (const f of faces) { f.d -= f.n[0] * r[0] + f.n[1] * r[1] + f.n[2] * r[2]; } }
     d.plates = armored(id, d);
-    d.muzzle -= p[0]; d.sight = (d.sight || p).map((v, i) => v - r[i]); d.trunnion = p.map((v, i) => v - r[i]);
+    d.muzzle -= p[0]; d.trunnion = p.map((v, i) => v - r[i]);
     d.shapes = [d.hull, d.turret, d.gun, ...(d.rock ? [d.rock] : [])].map((m) => { const g = m.geometry(); return { g, edge: m.edges(28), rim: smooth(g) }; });
     if (d.tips) { d.near = gears(d); d.far = gears(d, true); d.trackPlates = KEYS.map((q) => armored(id, { ...d, armor: { ...d.armor, hull: [...d.armor.hull.slice(0, -2), ...trackZones(tippedDesign(d, q).track, d.wheels)] } }).filter((s) => s.track)); } else { d.near = gear(d); d.far = gear(d, true); } d.foot = footprint(d);
     built.set(id, d);

@@ -263,8 +263,9 @@ function worn(material, body, extra = {}) {
   return material;
 }
 
+/** Drawn from both sides, as a shell and an eye are stopped from both: a boarded window is as dark from the room as from the street. */
 function masonry() {
-  return worn(new MeshLambertMaterial({ vertexColors: true }), `
+  return worn(new MeshLambertMaterial({ vertexColors: true, side: 2, shadowSide: 1 }), `
     { float len = length(vWn), up = abs(vWn.y) / len;
       vec2 uv = up > 0.6 ? vWp.xz : vec2(dot(vWp.xz, normalize(vec2(-vWn.z, vWn.x) + 1e-5)), vWp.y);
       float far = clamp(1.0 - length(fwidth(uv)) * 9.0, 0.0, 1.0);

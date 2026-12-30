@@ -246,7 +246,7 @@ class Game {
   /** Where the eye is for a view along `d`; `apart`: for a view that isn't the one on the screen. */
   _eye(dt = 0, d = this.viewNow, apart = false) {
     const me = this.me;
-    if (this.inScope) { return me.model3.point('turret', me.model3.d.sight); }
+    if (this.inScope) { return me.model3.point('gun', [0, 0, 0]); }                             // down the gun itself: what it sees, a shell can reach
     const p = new Vector3(me.x / M, (me.high || 0) + Math.max(3.4, me.model3.d.roof + 1.34), me.y / M), back = d.clone().negate(), far = this.back + Math.max(0, me.model3.d.roof - 2.45) * 3 + (d.y > 0 ? d.y * 4 : 0);
     let l = this._room(p, back, far);
     const floor = 0.9; if (p.y + back.y * l < floor) { l = Math.min(l, (floor - p.y) / back.y); }

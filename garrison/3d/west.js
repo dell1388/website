@@ -72,7 +72,7 @@ export function leopard1() {
   g.box(1.84, 2.32, 2.27, 2.56, -0.43, -0.09, deck); g.quiet(() => { g.box(2.32, 2.33, 2.3, 2.53, -0.4, -0.12, GLASS); g.box(1.98, 2.1, 2.0, 2.28, -0.3, -0.22, dark); g.pipe([[1.98, 1.9, 0.38], [2.06, 1.9, 0.38]], 0.035, BLACK, 8); g.pipe([[1.98, 1.95, -0.38], [2.06, 1.95, -0.38]], 0.045, GLASS, 8); });
   gunAt(g, 1.86, 0, (q) => gunTube(q, [[2.16, 0.115], [3.24, 0.1], [3.27, 0.14], [3.78, 0.14], [3.8, 0.115], [3.88, 0.115], [3.9, 0.088], [5.72, 0.075], [5.73, 0.082], [5.96, 0.082]], 0.053, top));
   const { track, wheels } = LEO();
-  return { hull: h, turret: t, gun: g, ring: [0.25, 1.56, 0], trunnion: [1.5, 1.86, 0], muzzle: 5.96, sight: [1.24, 2.38, 0.76], roof: 2.37, track, wheels, wheel: ['#5d6848', '#2f302a'], camo: ['#5a4636', '#2c2d27'],
+  return { hull: h, turret: t, gun: g, ring: [0.25, 1.56, 0], trunnion: [1.5, 1.86, 0], muzzle: 5.96, roof: 2.37, track, wheels, wheel: ['#5d6848', '#2f302a'], camo: ['#5a4636', '#2c2d27'],
     armor: { hull: [zones(slabRings(side, -1.02, 1.02), 'hull'), zones(whole(up), 'hull'), ...trackZones(track, wheels)], turret: [zones(whole(T), 'turret'), zones(slabRings([[2.16, 1.72], [2.16, 2.0], [1.76, 2.24], [1.4, 2.28], [1.4, 1.62], [1.84, 1.6]], -0.64, 0.64), 'turret', { all: 'front' })] } };
 }
 
@@ -113,7 +113,7 @@ export function of40() {
   g.quiet(() => { g.pipe([[1.98, 2.3, 0.33], [1.995, 2.3, 0.33]], 0.135, BLACK, 18); g.box(1.66, 1.8, 2.0, 2.18, 0.28, 0.38, dark); });
   gunAt(g, 1.9, 0, (q) => gunTube(q, [[2.22, 0.135], [3.3, 0.128], [3.31, 0.142], [3.38, 0.142], [3.39, 0.128], [3.58, 0.128], [3.59, 0.142], [3.66, 0.142], [3.67, 0.12], [4.6, 0.11], [4.61, 0.12], [4.68, 0.12], [4.69, 0.107], [5.5, 0.1], [5.51, 0.109], [5.58, 0.109], [5.59, 0.098], [5.94, 0.098]], 0.053, top));
   const { track, wheels } = LEO();
-  return { hull: h, turret: t, gun: g, ring: [0.1, 1.56, 0], trunnion: [1.24, 1.95, 0], muzzle: 5.94, sight: [0.9, 2.42, 0.4], roof: 2.4, track, wheels, wheel: ['#8d784f', '#3a3932'],
+  return { hull: h, turret: t, gun: g, ring: [0.1, 1.56, 0], trunnion: [1.24, 1.95, 0], muzzle: 5.94, roof: 2.4, track, wheels, wheel: ['#8d784f', '#3a3932'],
     armor: { hull: [zones(slabRings(side, -1.02, 1.02), 'hull'), zones(whole(up), 'hull'), ...trackZones(track, wheels)], turret: [zones(whole(T), 'turret', { nose: 0.45 }), zones(whole(W), 'turret', { all: 'front' })] } };
 }
 
@@ -144,7 +144,7 @@ export function leopard2() {
   g.box(1.62, 2.98, 1.82, 2.34, -0.2, 0.2, deck); squircle(g, [[2.96, 0.17, 1.84, 2.18], [3.1, 0.16, 1.84, 2.17], [3.66, 0.16, 1.85, 2.16], [3.72, 0.13, 1.88, 2.13]], pale);
   gunAt(g, 2.0, 0, (q) => gunTube(q, [[3.7, 0.118], [4.2, 0.115], [5.44, 0.112], [5.46, 0.1], [5.52, 0.1], [5.54, 0.115], [6.62, 0.11], [6.64, 0.085], [6.72, 0.085], [6.74, 0.105], [6.9, 0.105]], 0.06, top));
   const track = { z: 1.43, w: 0.6, front: [3.3, 0.74, 0.28], back: [-3.4, 0.76, 0.3], drive: 'back', pitch: 0.18, style: 'pad', horns: [-0.1, 0.1], sag: 0.004, rest: [[2.0, 0.98, 0.09], [0.2, 0.98, 0.09], [-1.4, 0.98, 0.09]], sprocket: { teeth: 12, holes: 8 }, idler: { tyre: 0.05, holes: 0 } }, wheels = { x: [2.38, 1.57, 0.77, -0.28, -1.08, -1.88, -2.7], y: 0.436, r: 0.35, w: 0.44, tyre: 0.06, hub: 0.1, dish: 0.3, bolts: 8, boltR: 0.13, holes: 8, holeR: 0.02, holeAt: 0.2 };
-  return { hull: h, turret: t, gun: g, ring: [-0.1, 1.7, 0], trunnion: [1.8, 2.0, 0], muzzle: 6.9, sight: [1.7, 2.55, 0.76], roof: 2.45, track, wheels, wheel: ['#5d6848', '#2f302a'], camo: ['#5a4636', '#2c2d27'],
+  return { hull: h, turret: t, gun: g, ring: [-0.1, 1.7, 0], trunnion: [1.8, 2.0, 0], muzzle: 6.9, roof: 2.45, track, wheels, wheel: ['#5d6848', '#2f302a'], camo: ['#5a4636', '#2c2d27'],
     armor: { hull: [zones(slabRings(side, -1.76, 1.76), 'hull'), ...trackZones(track, wheels)], turret: [zones(whole(T), 'turret'), zones(whole([at(1.74, [[1.7, 0.22], [1.62, 1.24], [0.0, 1.4]]), at(2.06, [[2.98, 0.22], [2.3, 1.36], [0.0, 1.46]]), at(2.42, [[2.3, 0.22], [1.6, 1.32], [0.0, 1.36]])]), 'turret', { nose: 0.35, roof: 0.95 })] } };
 }
 
@@ -181,7 +181,7 @@ export function strv103() {
   g.solid([[[2.62, 1.56, -0.16], [2.62, 1.56, 0.16], [2.62, 1.86, 0.14], [2.62, 1.86, -0.14]], [[0.6, G(0.6), -0.03], [0.6, G(0.6), 0.03], [0.6, G(0.6) + 0.02, 0.02], [0.6, G(0.6) + 0.02, -0.02]], [[2.62, 1.86, -0.14], [2.62, 1.86, 0.14], [0.6, G(0.6) + 0.02, 0.02], [0.6, G(0.6) + 0.02, -0.02]], ...[1, -1].map((k) => [[2.62, 1.56, 0.16 * k], [2.62, 1.86, 0.14 * k], [0.6, G(0.6) + 0.02, 0.02 * k], [0.6, G(0.6), 0.03 * k]])], pale); g.box(3.14, 3.26, 1.3, 1.74, -0.1, 0.1, dark);
   gunAt(g, 1.72, 0, (q) => gunTube(q, [[2.6, 0.13], [2.72, 0.115], [2.76, 0.088], [4.86, 0.076], [4.88, 0.105], [5.14, 0.105]], 0.053, top));
   const track = { z: 1.32, w: 0.6, front: [2.3, 0.98, 0.28], back: [-2.3, 0.88, 0.27], drive: 'front', pitch: 0.15, style: 'steel', horns: [0], sag: 0.01, rest: [[1.0, 1.02, 0.09], [-1.0, 1.0, 0.09]], sprocket: { teeth: 12, holes: 6 }, idler: { holes: 6 } }, wheels = { x: [1.42, 0.45, -0.48, -1.47], y: 0.476, r: 0.39, w: 0.46, tyre: 0.065, hub: 0.1, dish: 0.3, bolts: 10, boltR: 0.15, holes: 10, holeR: 0.02, holeAt: 0.24, n: 20 };
-  return { hull: h, turret: t, gun: g, ring: [0, 1.94, 0], trunnion: [1.8, 1.72, 0], muzzle: 5.14, sight: [-0.34, 2.1, 0.64], roof: 2.08, fixed: true, tips: true, arm: (m, k, f) => m.quiet(() => { for (const x of wheels.x) { const [u, v] = f([x + 0.34, 0.63]); m.pipe([[u, v, 0.98 * k], [u, v, 1.12 * k]], 0.09, dark, 8); const l = Math.hypot(x - u, wheels.y - v), n = [-(wheels.y - v) / l, (x - u) / l], e = [[u, v, 0.1], [x, wheels.y, 0.07]].map(([a, b, r]) => [[a + n[0] * r, b + n[1] * r], [a - n[0] * r, b - n[1] * r]]), F = (z) => [e[0][0], e[1][0], e[1][1], e[0][1]].map(([a, b]) => [a, b, z * k]); m.skin([F(1.03), F(1.1)], dark, { tone: false }); } }), track, wheels, wheel: WHEEL(base), camo: ['#6f5b3d', '#3a452d'],
+  return { hull: h, turret: t, gun: g, ring: [0, 1.94, 0], trunnion: [1.8, 1.72, 0], muzzle: 5.14, roof: 2.08, fixed: true, tips: true, arm: (m, k, f) => m.quiet(() => { for (const x of wheels.x) { const [u, v] = f([x + 0.34, 0.63]); m.pipe([[u, v, 0.98 * k], [u, v, 1.12 * k]], 0.09, dark, 8); const l = Math.hypot(x - u, wheels.y - v), n = [-(wheels.y - v) / l, (x - u) / l], e = [[u, v, 0.1], [x, wheels.y, 0.07]].map(([a, b, r]) => [[a + n[0] * r, b + n[1] * r], [a - n[0] * r, b - n[1] * r]]), F = (z) => [e[0][0], e[1][0], e[1][1], e[0][1]].map(([a, b]) => [a, b, z * k]); m.skin([F(1.03), F(1.1)], dark, { tone: false }); } }), track, wheels, wheel: WHEEL(base), camo: ['#6f5b3d', '#3a452d'],
     armor: { hull: [zones(slabRings(side, -1.02, 1.02), 'hull', { roof: 0.985 }), zones(slabRings([[3.48, 1.14], [3.44, 1.2], [0.62, 1.74], [-0.3, 1.8], [-2.5, 1.78], [-3.26, 1.66], [-2.6, 1.12]], -1.66, 1.66), 'hull', { roof: 0.985 }), ...trackZones(track, wheels)], turret: [] } };
 }
 
@@ -216,7 +216,7 @@ export function amx50() {
   const x = [2.33, 1.81, 1.28, 0.75, 0.23, -0.3, -0.82, -1.35, -1.87], track = { z: 1.3, w: 0.7, front: [3.28, 0.86, 0.33], back: [-2.7, 0.66, 0.31], drive: 'back', pitch: 0.16, style: 'steel', horns: [-0.13, 0.13], sag: 0.02, rest: [[2.42, 1.07, 0.1], [1.33, 1.04, 0.1], [0.3, 0.99, 0.1], [-0.77, 0.96, 0.1], [-1.87, 0.93, 0.1]], rollers: [[2.42, 1.07, 0.1], [1.33, 1.04, 0.1], [0.3, 0.99, 0.1], [-0.77, 0.96, 0.1], [-1.87, 0.93, 0.1]], sprocket: { teeth: 16, holes: 8 }, idler: { tyre: 0.05, spokes: 6, holes: 6, holeR: 0.07 } };
   const wheels = { x, y: 0.466, r: 0.38, w: 0.11, tyre: 0.06, hub: 0.09, dish: 0.4, bolts: 8, boltR: 0.13, n: 18, lay: [[0.24, 0.0], [0.12, -0.2]] };
   const F = [at(2.1, [[1.05, 0.34], [0.34, 1.08], [-2.05, 0.98]]), at(2.86, [[0.72, 0.3], [0.2, 0.96], [-2.05, 0.88]])];
-  return { hull: h, turret: t, gun: g, rock: u, ring: [0.42, 1.63, 0], trunnion: [0.36, 2.28, 0], muzzle: 7.76, sight: [0.4, 2.94, 0.4], roof: 2.88, track, wheels, wheel: WHEEL(base),
+  return { hull: h, turret: t, gun: g, rock: u, ring: [0.42, 1.63, 0], trunnion: [0.36, 2.28, 0], muzzle: 7.76, roof: 2.88, track, wheels, wheel: WHEEL(base),
     armor: { hull: [zones(slabRings(side, -0.88, 0.88), 'hull'), zones(whole(up), 'hull'), ...trackZones(track, wheels)], turret: [zones(whole(F), 'turret'), zones(whole([lo, hi].map((r) => r)), 'turret', { nose: 0.5 }), zones(slabRings([[2.6, 2.06], [2.6, 2.5], [0.9, 2.66], [0.9, 1.98]], -0.26, 0.26), 'turret', { all: 'front' })] } };
 }
 
@@ -253,7 +253,7 @@ export function fv4005() {
   squircle(g, [[1.3, 0.5, 2.18, 2.88], [1.52, 0.48, 2.2, 2.86], [1.6, 0.42, 2.24, 2.82]], pale, 0, 0.35); g.quiet(() => { g.pipe([[1.58, 2.72, 0.32], [1.64, 2.72, 0.32]], 0.05, GLASS, 8); });
   gunAt(g, 2.53, 0, (q) => gunTube(q, [[1.56, 0.2], [1.68, 0.18], [1.72, 0.145], [3.34, 0.138], [3.36, 0.152], [3.98, 0.15], [4.0, 0.13], [5.92, 0.118]], 0.0915, top));
   const track = { z: 1.3, w: 0.58, front: [3.32, 0.8, 0.3], back: [-3.05, 0.9, 0.37], drive: 'back', pitch: 0.14, style: 'steel', horns: [0], sag: 0.02, rest: [[1.9, 1.08, 0.1], [0.0, 1.08, 0.1], [-1.8, 1.08, 0.1]], rollers: [[-2.55, 1.02, 0.09]], sprocket: { teeth: 19, holes: 8 }, idler: { holes: 0, spokes: 8 } }, wheels = { x: [2.4, 1.48, 0.47, -0.43, -1.3, -2.2], y: 0.471, r: 0.385, w: 0.4, tyre: 0.075, hub: 0.11, dish: 0.3, bolts: 8, boltR: 0.15, holes: 0 };
-  return { hull: h, turret: t, gun: g, ring: [-0.1, 1.72, 0], trunnion: [1.42, 2.53, 0], muzzle: 5.92, sight: [0.8, 3.22, 0.66], roof: 3.42, track, wheels, wheel: WHEEL(base),
+  return { hull: h, turret: t, gun: g, ring: [-0.1, 1.72, 0], trunnion: [1.42, 2.53, 0], muzzle: 5.92, roof: 3.42, track, wheels, wheel: WHEEL(base),
     armor: { hull: [zones(slabRings(side, -0.96, 0.96), 'hull'), zones(slabRings([[3.64, 1.2], [2.86, 1.47], [-3.16, 1.47], [-3.16, 1.34], [-1.02, 0.63], [2.98, 0.63]], -1.64, 1.64), 'hull'), zones(slabRings([[2.24, 1.47], [2.24, 1.7], [-0.84, 1.7], [-0.84, 1.47]], -1.58, 1.58), 'hull'), ...trackZones(track, wheels)], turret: [zones(whole(front), 'turret', { nose: 0.5 }), zones(whole(back), 'turret')] } };
 }
 
@@ -309,6 +309,6 @@ export function hstvl() {
   g.box(3.62, 3.76, 1.68, 2.02, -0.14, 0.14, deck); g.box(3.56, 3.82, 1.99, 2.04, -0.05, 0.05, dark); g.box(3.62, 3.74, 1.6, 1.68, -0.1, 0.1, pale); g.quiet(() => { for (const z of [-0.1, 0.1]) { g.pipe([[3.76, 1.73, z], [4.1, 1.75, z * 0.75]], 0.018, dark, 5); } });
   gunAt(g, 1.86, 0, (q) => { gunTube(q, [[3.74, 0.078], [4.46, 0.076], [4.47, 0.066], [5.58, 0.054], [5.59, 0.068], [5.72, 0.068]], 0.0375, STEEL); q.quiet(() => { for (const z of [-0.07, 0.07]) { q.pipe([[3.76, 0.055, z], [4.46, 0.055, z]], 0.016, dark, 5); } }); q.box(5.61, 5.7, 0.05, 0.13, -0.022, 0.022, dark); });
   const track = { z: 1.13, w: 0.46, front: [2.62, 0.69, 0.22], back: [-2.46, 0.72, 0.21], drive: 'front', pitch: 0.13, style: 'pad', horns: [0], sag: 0.012, rest: [[1.2, 0.84, 0.07], [-0.45, 0.84, 0.07], [-1.4, 0.84, 0.07]], sprocket: { teeth: 12, holes: 8, bolts: 8 }, idler: { tyre: 0.03, holes: 0 } }, wheels = { x: [1.65, 0.75, 0, -0.93, -1.68], y: 0.361, r: 0.275, w: 0.34, tyre: 0.05, hub: 0.075, dish: 0.35, bolts: 8, boltR: 0.1, holes: 0, n: 16 };
-  return { hull: h, turret: t, gun: g, ring: [-0.05, 1.46, 0], trunnion: [0.74, 1.86, 0], muzzle: 5.72, sight: [-0.05, 2.23, 0.1], roof: 1.94, track, wheels, wheel: WHEEL(base),
+  return { hull: h, turret: t, gun: g, ring: [-0.05, 1.46, 0], trunnion: [0.74, 1.86, 0], muzzle: 5.72, roof: 1.94, track, wheels, wheel: WHEEL(base),
     armor: { hull: [zones(slabRings(side, -0.92, 0.92), 'hull', { roof: 0.985 }), zones(whole(up), 'hull', { roof: 0.985 }), ...trackZones(track, wheels)], turret: [zones(whole(T), 'turret', { nose: 0.55 }), zones(slabRings([[1.95, 1.7], [1.95, 1.99], [1.1, 2.03], [0.02, 1.96], [0.02, 1.7], [0.98, 1.58]], -0.25, 0.25), 'turret')] } };
 }
