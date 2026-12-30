@@ -54,9 +54,9 @@ const AWAY = 30;                                                         // s be
 const DROWN = 5;                                                         // s a tank lasts in water deeper than it can ford: the site owner's number
 const EXPOSED = 8;                                                       // s after hitting somebody that the rear is no shelter, as in 2D
 const TICK = 1 / 60;                                                     // s: the sums are done at this pace and no other, whatever the screen does
-/** The aiming circle is drawn larger than the true spread, so it can be seen: `tall` of the screen's height from the middle for a gun that spreads `of` rad, and at least `least` times. The factor is the same for every tank and all the time, and only changes with the zoom. */
+/** The aiming circle is the true spread at every zoom, bloom and all: any shell lands inside it. Only where that would be too small to see is it this many px from the middle instead. */
+const CIRCLE = 4;
 const RAM = 1.5;                        // what a crash costs against the main page's rule, whose tanks go nearly twice as fast: the same share of health at full speed
-const CIRCLE = { of: 0.0015, tall: 0.036, least: 1.25 };
 /** How the eye behind the tank rides: m/s² it follows at once, how stiffly it catches up with the rest, how slowly bumps reach it, m it may trail. */
 const RIDE = { hold: 26, stiff: 13, bumps: 5, far: 1.1 };
 const SEE = 330;                                                         // m: the haze closes at 340
@@ -799,9 +799,9 @@ class Game {
     put(mark, at);
     const say = at3 && w ? w.say : '', tint = say === 'friend' ? '' : say === 'mine' ? 'through' : say === 'burst' || (say === 'through' && w.off >= 25) ? 'maybe' : say;
     mark.dataset.odds = say === 'short' ? '' : tint; mark.dataset.ready = me.reload <= 0 ? '1' : '';
-    // the circle every shell lands in: to scale in a strong sight, drawn larger where to scale it would be too small to see
+    // the circle every shell lands in, to scale
     this.bloom = me.dead ? 1 : (this.bloom || 1) + (me.bloom - (this.bloom || 1)) * (1 - Math.exp((me.bloom > this.bloom ? -30 : -22) * dt));
-    const f = innerHeight / 2 / Math.tan((this.cam.fov * Math.PI) / 360), sp = $('spread'), wide = at ? (Math.tan((me.spread / me.bloom) * this.bloom) * at3.l * f * Math.max(CIRCLE.least, (CIRCLE.tall * innerHeight) / (CIRCLE.of * f))) / Math.max(1, at3.p.distanceTo(this.cam.position)) : 0;
+    const f = innerHeight / 2 / Math.tan((this.cam.fov * Math.PI) / 360), sp = $('spread'), wide = at ? Math.max(CIRCLE, (Math.tan((me.spread / me.bloom) * this.bloom) * at3.l * f) / Math.max(1, at3.p.distanceTo(this.cam.position))) : 0;
     put(sp, at && [at[0] - wide, at[1] - wide]); if (at) { sp.style.width = sp.style.height = `${(wide * 2).toFixed(1)}px`; }
     mark.classList.toggle('short', say === 'short');
     const text = say === 'mine' ? `${w.plate} · shoot to take it` : say === 'friend' ? `${w.plate} · on your side` : say === 'short' ? 'something in the way' : say === 'burst' ? `${w.plate} · bursts on it · about ${w.mm} damage` : say ? `${w.plate} · ${w.mm} mm · ${{ track: 'nothing behind it', through: 'goes through', maybe: 'might go through', no: 'too thick', skip: 'will skip off' }[say]}${w.off ? ` · ${w.off}% skips off` : ''}` : ''; if (plate.textContent !== text) { plate.textContent = text; }
