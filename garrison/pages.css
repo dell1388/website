@@ -1,0 +1,162 @@
+/* ==========================================================================
+   GARRISON — the look of the 2D game's HUD, for ordinary pages
+   Paper cards with one ink border on the map's own floor, stencil for the big
+   headings. The colours and recipes are garrison/style.css's; that file belongs
+   to the game (its page never scrolls), this one to everything a pad opens.
+   The 3D game uses neither. Changed something? Bump ?v= where pages link it.
+   ========================================================================== */
+:root {
+  --ink: #262a1d;
+  --ink-soft: #55594a;
+  --paper: #efe9d6;
+  --paper-2: #e4dcc4;
+  --paper-3: #f8f4e7;
+  --khaki: #c9bb8e;
+  --olive: #5f6b3c;
+  --olive-dk: #3e4728;
+  --signal: #c8532d;
+  --signal-dk: #a63f1c;            /* small text on paper */
+  --amber: #d9a441;
+  --rule: rgba(38, 42, 29, 0.18);
+  --floor: #d2ccbc;                /* the Motor Pool's concrete */
+  --shadow: 3px 3px 0 rgba(38, 42, 29, 0.35);
+  --font-head: 'Saira Stencil One', 'Oswald', 'Arial Narrow', sans-serif;
+  --font-label: 'Oswald', 'Arial Narrow', sans-serif;
+  --font-body: 'IBM Plex Mono', ui-monospace, 'Courier New', monospace;
+  color-scheme: light;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+/* the floor: slabs, and the brick wall that runs along the top of the yard */
+html { background: var(--floor); }
+body {
+  margin: 0;
+  min-height: 100vh;
+  padding-top: 18px;
+  color: var(--ink);
+  font: 15px/1.5 var(--font-body);
+  background:
+    linear-gradient(var(--ink), var(--ink)) 0 0 / 100% 2px no-repeat,
+    linear-gradient(var(--ink), var(--ink)) 0 14px / 100% 2px no-repeat,
+    repeating-linear-gradient(90deg, #7a4433 0 2px, #a3604a 2px 27px) 0 2px / 100% 12px no-repeat,
+    linear-gradient(rgba(38, 42, 29, 0.09) 1px, transparent 1px) 0 0 / 51px 51px,
+    linear-gradient(90deg, rgba(38, 42, 29, 0.09) 1px, transparent 1px) 0 0 / 51px 51px,
+    var(--floor);
+  -webkit-tap-highlight-color: transparent;
+}
+body.snow { --floor: #e6e3d9; }
+body.grass { --floor: #c3c4a6; }
+
+a { color: inherit; }
+a:hover { color: var(--signal-dk); }
+:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
+button, input, select { font: inherit; color: inherit; }
+
+.page { max-width: 780px; margin: 0 auto; padding: 14px 14px 56px; }
+.page.wide { max-width: 1080px; }
+
+/* ------------------------------------------------------------------ panels */
+.panel {
+  position: relative;
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  border-radius: 2px;
+  box-shadow: var(--shadow);
+}
+.eyebrow {
+  display: block;
+  margin: 0;
+  font: 600 11px/1.5 var(--font-label);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--paper);
+  background: var(--ink);
+  padding: 2px 12px 3px;
+}
+
+/* the top of every page: where you are, and the way back to the map */
+.top { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: start; margin-bottom: 20px; }
+.room-panel { justify-self: start; min-width: min(300px, 100%); max-width: 560px; }
+.room-panel h1 {
+  margin: 0;
+  font: 400 30px/1.1 var(--font-head);
+  letter-spacing: 0.03em;
+  padding: 11px 14px 3px;
+  overflow-wrap: anywhere;
+}
+.room-panel p { margin: 0; font-size: 13.5px; line-height: 1.4; color: var(--ink-soft); padding: 2px 14px 11px; }
+.room-panel h1:last-child { padding-bottom: 12px; }
+/* the stencil has no Cyrillic: set those headings whole in the label face, not letter by letter */
+.room-panel h1:lang(ru), .room b:lang(ru) { font-family: var(--font-label); font-weight: 600; letter-spacing: 0.02em; }
+
+/* ----------------------------------------------------------------- buttons */
+.chip, .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 7px 14px 8px;
+  font: 600 12.5px/1.2 var(--font-label);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  text-decoration: none;
+  color: var(--ink);
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  border-radius: 2px;
+  box-shadow: var(--shadow);
+  cursor: pointer;
+  transition: transform 0.08s, box-shadow 0.08s, background 0.12s;
+}
+.chip { white-space: nowrap; }
+.chip .ico { font-size: 14px; line-height: 1; }
+.chip:hover, .btn:hover:not(:disabled) { background: var(--paper-2); color: var(--ink); }
+.chip:active, .btn:active:not(:disabled) { transform: translate(2px, 2px); box-shadow: 1px 1px 0 rgba(38, 42, 29, 0.35); }
+.btn.go { color: var(--paper); background: var(--olive); }
+.btn.go:hover:not(:disabled) { color: var(--paper); background: var(--olive-dk); }
+.btn:disabled { opacity: 0.45; cursor: default; }
+
+/* ------------------------------------------------ rooms: a link to a page */
+.rooms { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
+.room {
+  --accent: var(--amber);
+  display: block;
+  padding: 13px 16px 14px 24px;
+  color: var(--ink);
+  text-decoration: none;
+  background: linear-gradient(90deg, var(--accent) 8px, var(--ink) 8px 10px, transparent 10px) var(--paper);
+  border: 2px solid var(--ink);
+  border-radius: 2px;
+  box-shadow: var(--shadow);
+  transition: transform 0.08s, box-shadow 0.08s, background-color 0.12s;
+}
+.room:hover { color: var(--ink); background-color: var(--paper-2); }
+.room:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 rgba(38, 42, 29, 0.35); }
+.room b { display: block; font: 400 21px/1.2 var(--font-head); letter-spacing: 0.03em; }
+.room span { display: block; margin-top: 4px; font-size: 13.5px; line-height: 1.4; color: var(--ink-soft); }
+
+/* ------------------------------------------------------------------- forms */
+.input {
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 12px;
+  font-size: 16px;                 /* smaller, and an iPhone zooms the page on focus */
+  color: var(--ink);
+  background: var(--paper-3);
+  border: 2px solid var(--ink);
+  border-radius: 2px;
+}
+.input::placeholder { color: var(--ink-soft); opacity: 1; }
+
+@media (max-width: 760px) {
+  .page { padding: 10px 10px 40px; }
+  .top { margin-bottom: 14px; gap: 8px; }
+  .top .long { display: none; }
+  .room-panel h1 { font-size: 23px; padding: 9px 11px 2px; }
+  .room-panel p { font-size: 13px; padding: 2px 11px 9px; }
+  .rooms { grid-template-columns: 1fr; gap: 12px; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

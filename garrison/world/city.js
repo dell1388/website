@@ -7,7 +7,7 @@
  *
  * Order: river and bridges, railway, the rooms and what stands in them, landmarks,
  * then houses along both sides of every street, houses in what is left, and last the
- * litter: craters, wrecks, dead trees. The random numbers are seeded, so the city is
+ * litter: craters, wrecks, dead trees. Rooms marked `later` come after all that. The random numbers are seeded, so the city is
  * the same one every visit.
  */
 import { LANDMARKS, SQUARES, SIGNPOSTS, ENEMIES, CITY } from '../content/site.js';
@@ -20,7 +20,7 @@ const FLAT = new Set(['rails', 'frontline', 'border', 'label', 'post']);
 const LOW = new Set(['block', 'bench']);                   // half cover: shells come over it (entities/armor.js)
 
 export function buildCity(world) {
-  const rng = makeRng(SEED);
+  let rng = makeRng(SEED);
   const art = world.art = [];
   const X0 = CITY.x * T, Y0 = CITY.y * T, W = CITY.w * T, H = CITY.h * T;       // the city's own ground, in px
   world.fires = [];
@@ -37,7 +37,7 @@ export function buildCity(world) {
   const taken = [];                                              // footprints already built on
   const rects = world.rooms.map((r) => ({ r, x: r.x * T, y: r.y * T, w: r.w * T, h: r.h * T }));
   const roomPolys = rects.map((q) => rectPoly(q.x + q.w / 2, q.y + q.h / 2, q.w, q.h));
-  const targets = world.rooms.filter((r) => !r.hub).flatMap((r) => (r.targets || [{}]).map((t) =>
+  const targets = world.rooms.filter((r) => !r.hub).flatMap((r) => (r.targets || [{}]).filter((t) => !t.later).map((t) =>
     [(r.x + r.w / 2 + (t.dx || 0)) * T, (r.y + r.h / 2 + (t.dy || 0)) * T]));
   const posts = ENEMIES.filter((e) => e.at && e.at[1] >= CITY.y).map((e) => [(e.at[0] + 0.5) * T, (e.at[1] + 0.5) * T]);
 
@@ -291,6 +291,15 @@ export function buildCity(world) {
       for (const lx of [150, 340, 530]) { solidBox('bench', q.x + lx, q.y + q.h - 56, 60, 14, {}); }
     },
   };
+  Object.assign(LOOKS, {
+    /** Geography: a map room, the world painted on its floor and the atlases round it. */
+    geography(q) {
+      box(q.x + 8, q.y + 8, q.w - 16, q.h - 16, { tone: 2, gone: 0.1 });
+      spot('atlas', 3.5, q.x + q.w / 2, q.y + q.h / 2 + 14, 216, {});
+      for (const lx of [44, 118, q.w - 118, q.w - 44]) { for (const ly of [50, q.h - 50]) { if (world.roadGap(q.x + lx, q.y + ly) > 46) { solidBox('shelf', q.x + lx, q.y + ly, lx < 60 || lx > q.w - 60 ? 20 : 74, lx < 60 || lx > q.w - 60 ? 74 : 20, {}); } } }
+      for (let i = 0; i < 9; i++) { litter('sheet', q); }
+    },
+  });
   /** Corners that have come down, and bits of the ceiling on the floor. */
   function cave(q) {
     const corners = [[0, 0], [1, 0], [1, 1], [0, 1]].filter(([u, v]) => q.r.look !== 'church' || u || v)
@@ -328,11 +337,12 @@ export function buildCity(world) {
     put('wreck', 10, p, { x, y, a, seed: rng(), tidy });
   }
 
-  for (const q of rects) {
+  const raise = (q) => {
     put('floor', 3, rectPoly(q.x + q.w / 2, q.y + q.h / 2, q.w, q.h), { style: q.r.floor, x: q.x, y: q.y, w: q.w, h: q.h, room: q.r });
     (LOOKS[q.r.look] || ((k) => box(k.x + 8, k.y + 8, k.w - 16, k.h - 16)))(q);
-    if (!q.r.hub) { cave(q); }
-  }
+    if (!q.r.hub && q.r.look !== 'geography') { cave(q); }
+  };
+  for (const q of rects) { raise(q); }
 
   /* ------------------------------------------------------------ landmarks */
   for (const m of LANDMARKS) {
@@ -458,6 +468,24 @@ export function buildCity(world) {
   // a few houses are still burning
   for (const h of art.filter((q) => q.kind === 'house' && q.state === 'shell' && zone(q.x, q.y) === 'front')) {
     if (rng() < 0.12) { h.burning = true; world.fires.push({ x: h.x, y: h.y, k: 1.4 }); }
+  }
+
+  /* ------------------------------------------------------------ rooms added `later`: their ground was kept clear */
+  world.keepClear = () => false;
+  for (const r of world.rooms) {
+    for (const t of (r.targets || []).filter((p) => p.later)) {   // a pad added later: the trees over it are felled
+      const x = (r.x + r.w / 2 + t.dx) * T, y = (r.y + r.h / 2 + t.dy) * T;
+      for (let i = art.length - 1; i >= 0; i--) { if (art[i].kind === 'tree' && Math.hypot(art[i].x - x, art[i].y - y) < 100) { art.splice(i, 1); } }
+    }
+  }
+  world.roads.push(...world.later.roads); world.rooms.push(...world.later.rooms);
+  for (const r of world.later.rooms) {
+    const q = { r, x: r.x * T, y: r.y * T, w: r.w * T, h: r.h * T }, plot = rectPoly(q.x + q.w / 2, q.y + q.h / 2, q.w, q.h);
+    const loose = (a) => (a.kind === 'crater' || a.kind === 'rubble') && tooClose(rectPoly(a.x, a.y, a.r, a.r), plot, 1);
+    for (let i = art.length - 1; i >= 0; i--) { if (loose(art[i])) { art.splice(i, 1); } }
+    targets.push(...(r.targets || [{}]).map((t) => [(r.x + r.w / 2 + (t.dx || 0)) * T, (r.y + r.h / 2 + (t.dy || 0)) * T]));
+    rng = makeRng(SEED + rects.length); rects.push(q);           // dice of its own
+    raise(q);
   }
 
   /* ------------------------------------------------------------ paint on the ground */

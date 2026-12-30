@@ -15,7 +15,7 @@
  * Rooms must not overlap each other or the river.
  *
  * Layout: a ruined city on the west bank of a river. In the south is the REAR (Motor
- * Pool, Field Notes, Friends, the Workshop), where nobody shoots at you. North of the
+ * Pool, Field Notes, Friends, Geography, the Workshop), where nobody shoots at you. North of the
  * railway is the FRONT: streets, squares and gutted blocks with the game rooms among
  * them. The OUTSKIRTS lie between the two, wide enough that neither can see into the other. Two bridges cross the river to Россия, with its own rooms and tanks.
  * The blocks between the streets fill themselves with ruins (world/city.js).
@@ -53,7 +53,9 @@ const railway = { pts: [[-2, 43.6], [14, 42.8], [30, 43.4], [46, 42.8], [62, 43.
 /**
  * Floor styles: 'wood' | 'stone' | 'grass' | 'dirt' | 'tile' | 'sand' | 'snow'.
  * `look` picks what stands in the room (world/city.js LOOKS): 'depot' | 'press' | 'church' | 'scrap' |
- * 'square' | 'station' | 'library' | 'hall' | 'fountain' | 'factory' | 'park'. Leave it out for a bare ruin.
+ * 'square' | 'station' | 'library' | 'hall' | 'fountain' | 'factory' | 'park' | 'geography'. Leave it out for a bare ruin.
+ * `later: true`, on a room and on the street to it (or on one pad), builds them after the city stands and clears their ground, so
+ * that no ruin moves anywhere else (the tank destroyers' posts were picked by what stands round them).
  */
 const rooms = [
   {
@@ -140,12 +142,13 @@ const rooms = [
   },
   {
     id: 'workshop',
-    name: 'City Coverage',
-    blurb: 'Type a city and watch its circle grow. Cover the world.',
+    name: 'The Workshop',
+    blurb: 'Where the next thing gets built. Empty for now.',
     x: 97, y: 68, w: 14, h: 9, look: 'factory',
     floor: 'wood',
     accent: '#d3a03c',
-    href: '/city-coverage/',
+    href: null,               // no href => the pad is boarded over and opens nothing
+    locked: 'UNDER CONSTRUCTION',
   },
   {
     id: 'friends',
@@ -164,6 +167,7 @@ const rooms = [
         logo: '/friends/josh-hammer.png', accent: '#40e0d0', dx: 0, dy: -0.5 },
       { id: 'rhys', label: 'Rhys Fuller', blurb: 'rhysfuller.com', href: 'https://rhysfuller.com',
         logo: '/friends/rhys-fuller.png', accent: '#46beff', dx: 5, dy: 0.5 },
+      { id: 'page', label: 'In Orbit', blurb: 'All of them on one page.', href: '/friends/', accent: '#e8b44a', dx: 2.5, dy: 3.4, later: true },
     ],
   },
   {
@@ -174,6 +178,20 @@ const rooms = [
     floor: 'stone',
     accent: '#8d7bb0',
     href: '/classic.html',
+  },
+  {
+    // One pad per geography game. The room has space for three: put the next ones at dx -4 and 4.
+    id: 'geography',
+    name: 'Geography',
+    blurb: 'Map games. Pick a pad.',
+    x: 90, y: 57, w: 14, h: 9.5, look: 'geography',
+    floor: 'tile',
+    accent: '#4f7f8c',
+    later: true,
+    targets: [
+      { id: 'cities', label: 'City Coverage', blurb: 'Type a city and watch its circle grow. Cover the world.',
+        href: '/city-coverage/', accent: '#4f7f8c', dx: 0, dy: 0.4 },
+    ],
   },
 ];
 
@@ -205,6 +223,7 @@ const roads = [
   { pts: [[31, 68], [23, 69], [14, 67.6]], w: 2.6, to: 'archive' },
   { pts: [[58.6, 68], [66, 69.4], [75, 71]], w: 2.6, to: 'friends' },
   { pts: [[86, 72], [92, 73.6], [100, 72.6]], w: 2.6, to: 'workshop' },
+  { pts: [[91.6, 73.4], [92.4, 70], [95.6, 67.6], [97, 63.6]], w: 2.6, to: 'geography', later: true },
   // --- over the river
   { pts: [[75, 13], [81, 10.6], [86, 8.6], [92, 7]], w: 2.6, border: true, to: 'depot', from: 82 },
   { pts: [[98, 15], [97, 8.6]], w: 2.6, to: 'depot' },
@@ -259,7 +278,7 @@ const signposts = [
   { at: [71.2, 28.6], to: ['russia', 'spire'] },
   { at: [72.6, 15.9], to: ['depot', 'spire'] },
   { at: [49.6, 58.4], to: ['nursery', 'spire', 'yard'] },
-  { at: [62.6, 65.6], to: ['friends', 'workshop'] },
+  { at: [62.6, 65.6], to: ['friends', 'geography', 'workshop'] },
   { at: [27.6, 65.9], to: ['archive'] },
 ];
 

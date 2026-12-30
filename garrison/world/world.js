@@ -1,6 +1,6 @@
 import { MAP, CITY, COUNTRY, ROOMS, SPAWN, ROADS, TRACKS, RIVER, RAILWAY, LAIR, FRONT_LINE, CHASE_LINE, SAFE_LINE } from '../content/site.js';
 import { makeRng } from '../core/rng.js';
-import { smoothLine, joinLines, bbox, insideConvex, nearLine, lineBeyond, lineNear } from './geom.js';
+import { smoothLine, joinLines, bbox, insideConvex, nearLine, lineBeyond, lineNear, rectPoly, tooClose } from './geom.js';
 import { buildCity } from './city.js';
 import { buildWilds } from './wilds.js';
 
@@ -75,7 +75,7 @@ export function buildWorld() {
     isBlockedPx(x, y) { return world.offMap(x, y) || world._hit(x, y, ANY); },
     roomAtPx(x, y) {
       const tx = x / TILE, ty = y / TILE;
-      return rooms.find((r) => tx >= r.x && tx < r.x + r.w && ty >= r.y && ty < r.y + r.h) || null;
+      return world.rooms.find((r) => tx >= r.x && tx < r.x + r.w && ty >= r.y && ty < r.y + r.h) || null;
     },
     /** Middle of the river at a height on the map: west of it is the city, east is Россия. */
     riverX(y) {
@@ -108,10 +108,15 @@ export function buildWorld() {
   world.spawn = { x: (SPAWN.x + 0.5) * TILE, y: (SPAWN.y + 0.5) * TILE, angle: SPAWN.angle };
   // The city is laid out as if the country weren't there, so that no ruin moves when the country
   // changes; a track that starts in it just clears its own way (keepClear).
-  const ways = world.tracks.map((t) => ({ line: t.line, d: t.hw + 10, b: bbox(t.line.map((p) => [p.x, p.y])) }));
+  // Rooms and streets marked `later` do the same, and city.js builds them once the rest stands.
+  const later = (list) => list.filter((o) => o.later), early = (list) => list.filter((o) => !o.later);
+  world.later = { rooms: later(rooms), roads: later(world.roads) };
+  world.rooms = early(rooms); world.roads = early(world.roads);
+  const plots = world.later.rooms.map((r) => rectPoly((r.x + r.w / 2) * TILE, (r.y + r.h / 2) * TILE, r.w * TILE, r.h * TILE));
+  const ways = [...world.tracks, ...world.later.roads].map((t) => ({ line: t.line, d: t.hw + 10, b: bbox(t.line.map((p) => [p.x, p.y])) }));
   world.keepClear = (poly) => {
     const b = bbox(poly);
-    return ways.some((q) => b.x1 > q.b.x0 - q.d && b.x0 < q.b.x1 + q.d && b.y1 > q.b.y0 - q.d && b.y0 < q.b.y1 + q.d && lineNear(poly, q.line, q.d));
+    return plots.some((q) => tooClose(poly, q, 16)) || ways.some((q) => b.x1 > q.b.x0 - q.d && b.x0 < q.b.x1 + q.d && b.y1 > q.b.y0 - q.d && b.y0 < q.b.y1 + q.d && lineNear(poly, q.line, q.d));
   };
   buildCity(world);
   world.keepClear = null;

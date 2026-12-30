@@ -7,9 +7,10 @@ for three seconds. Driving off calls it off.
 
 ```
 index.html          the game shell + HUD markup
-classic.html        plain card list, wooden theme, no scripts (bar the old-domain redirect)
+classic.html        Field Notes: every page in a plain list, no scripts (bar the old-domain redirect)
 garrison/
-  style.css         all styling: field-map panels, keycaps, overlays
+  style.css         the game's styling: field-map panels, keycaps, overlays
+  pages.css         the same look for every other page (below)
   main.js           wires everything together and runs the frame loop
   content/site.js   >>> THE FILE YOU EDIT TO ADD A PAGE <<<
   core/             rng, input, camera, particles, procedural audio
@@ -39,6 +40,14 @@ and the only sound is synthesised with WebAudio. The page needs a web server
 Changed any file under `garrison/`? Bump `v=` in `index.html`, on `main.js` and
 on every line of the import map: browsers hold on to old modules otherwise. A
 new module needs a line there too.
+
+## The look of the other pages
+
+`garrison/pages.css` is the 2D game's HUD for ordinary pages: floor and brick wall, `.panel` with an
+`.eyebrow`, the `.top` header (room panel and the `.chip` back to the tank), `.btn`, `.room` links, `.input`.
+A new page starts from it, with the fonts line from `classic.html`, and adds only what it needs itself.
+Bump `?v=` where the pages link it after a change. The game itself and the 3D test don't load it. The games
+from other repos (Word War 3, Aetherfall, Vehicle Spotter, Транссиб) carry the same colours in their own files.
 
 ## Garrison 3D (a test)
 
@@ -82,6 +91,12 @@ then connect it with a street in `ROADS` (a tile polyline, bent smoothly, `w` ti
 That gets you the room with broken walls round it, open where the street meets
 it, a pad that opens the page, chevrons along the street, and a
 minimap pin. The ruins make way by themselves.
+
+Put `later: true` on a new room, on the street to it, or on a new pad in an old room: it is then built after
+the rest and clears its own ground, and no ruin moves anywhere else. Without it the dice fall differently and the
+whole city changes, the ground round the tank destroyers' posts included.
+
+**Geography games** share one room, `geography`: add a pad to its `targets` (there is space at dx -4 and 4).
 
 The map is a ruined city on the west bank of a river (`RIVER`), which is also the
 border of Россия: two streets marked `border` get a bridge. The railway
@@ -142,7 +157,7 @@ rest west), and destroyed tanks come back about half a minute later. Your armor
 regenerates; running out tows you back to the hub.
 
 Rooms with no `href` need a `locked` label — their pad is boarded over and
-only says why.
+only says why. That's how "The Workshop" is parked until there's something behind it.
 
 A room can hold several pads instead of one: give it a `targets` list
 (`id`, `label`, `blurb`, `href`, optional `logo` image, `accent`, and

@@ -5,26 +5,37 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Account · benpewitt.com</title>
 <link rel="icon" href="/favicon-32.png">
+<meta name="theme-color" content="#d2ccbc">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Saira+Stencil+One&family=Oswald:wght@400;600&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/garrison/pages.css?v=1">
 <style>
-  :root { color-scheme: dark; }
-  body { margin: 0; font: 16px/1.5 system-ui, sans-serif; background: #0b1a2a; color: #e8eef4; }
-  main { max-width: 560px; margin: 0 auto; padding: 32px 20px; }
-  h1 { font-size: 26px; margin: 0 0 4px; }
-  .muted { color: #9aa8b6; font-size: 14px; }
-  .card { background: #13263a; border-radius: 12px; padding: 16px; margin: 16px 0; }
-  button, .btn { display: inline-block; background: #4fc3f7; color: #00283a; border: 0; border-radius: 10px;
-    padding: 12px 18px; font: 600 16px system-ui, sans-serif; text-decoration: none; cursor: pointer; }
-  a { color: #4fc3f7; }
-  button.quiet { background: transparent; color: #9aa8b6; border: 1px solid #2a4560; }
+  .muted { color: var(--ink-soft); font-size: 13.5px; }
+  #out.muted { color: var(--ink); }
+  .card { background: var(--paper); border: 2px solid var(--ink); border-radius: 2px; box-shadow: var(--shadow); padding: 16px; margin: 0 0 16px; }
+  .card p { margin: 0 0 14px; }
+  .card p:last-child { margin-bottom: 0; }
+  .btn { color: var(--paper); background: var(--olive); }
+  .btn:hover:not(:disabled) { color: var(--paper); background: var(--olive-dk); }
+  .quiet { min-height: 40px; padding: 7px 14px 8px; font: 600 12.5px/1.2 var(--font-label); letter-spacing: .14em; text-transform: uppercase;
+    background: var(--paper); border: 2px solid var(--ink); border-radius: 2px; box-shadow: var(--shadow); cursor: pointer; }
+  .quiet:hover { background: var(--paper-2); }
+  strong { font-family: var(--font-label); font-weight: 600; }
   table { width: 100%; border-collapse: collapse; font-size: 14px; }
-  td { padding: 6px 0; border-bottom: 1px solid #1f3650; }
-  td:last-child { text-align: right; color: #9aa8b6; }
+  td { padding: 7px 0; border-top: 1px solid var(--rule); overflow-wrap: anywhere; }
 </style>
 </head>
 <body>
-<main>
-  <p class="muted"><a href="/" style="color:inherit">benpewitt.com</a></p>
-  <h1>Account</h1>
+<main class="page">
+  <header class="top">
+    <div class="panel room-panel">
+      <span class="eyebrow">now entering</span>
+      <h1>Account</h1>
+      <p>Your sign-in and your ski data.</p>
+    </div>
+    <a class="chip" href="/" aria-label="Back to the tank"><span class="ico">↰</span><span><span class="long">Back to the </span>tank</span></a>
+  </header>
   <div id="out" class="muted">Loading…</div>
 </main>
 <script>

@@ -30,7 +30,7 @@ Run the ssh command above, or upload, next to each other at the web root:
 
 ```
 index.html        the tank page
-classic.html      plain card list
+classic.html      Field Notes, the plain list of pages
 sitemap.xml       sitemap
 robots.txt        what well-behaved crawlers may read
 logo.png, favicon.ico, favicon-32.png, apple-touch-icon.png   the L logo
@@ -39,7 +39,7 @@ baby-names/       Name Nursery (page + backend, see below)
 city-coverage/    City Coverage, the city population quiz (static, no backend)
 russian/          the Россия section: front page, stories, 83-subjects quiz
 garrison/         the whole directory, folders intact
-bg.jpg            only used by classic.html; already there
+bg.jpg            an old background, not used any more
 ```
 
 ## Do not put anything in /js/ or /style.css
