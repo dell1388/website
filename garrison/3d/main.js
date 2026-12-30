@@ -33,7 +33,7 @@ import { Fx } from './fx.js';
 import { Controls } from './controls.js';
 
 const $ = (id) => document.getElementById(id);
-const HAZE = '#c9c1b1', FOV = 60, ZOOMS = [3, 5, 8], BACK = [6, 15];
+const HAZE = '#c9c1b1', FOV = 60, ZOOMS = [2, 4, 8, 16, 25], BACK = [6, 15];
 /** What became of a shell that did nothing. */
 const word = (r) => (r.result === 'ricochet' ? `RICOCHET · ${r.name.toUpperCase()}` : r.result === 'stopped' ? `BLOCKED · ${r.name.toUpperCase()}${r.mm ? ` ${Math.round(r.mm)} MM` : ''}` : '');
 /** What broke, in two words. */
@@ -74,7 +74,7 @@ class Game {
     this.marks = new Marks(this.scene, this.block.ground); this.trails = new Trails(this.scene); this.snow = new Snow(this.scene, small ? 260 : 620);
     this.pads = new Pads(this.block, this.scene, $('signs'), RIDES.map((r) => ({ ...r, go: r.go || [this.start.x / TILE, this.start.y / TILE, this.start.angle] })));
 
-    this.shells = []; this.flying = []; this.look = { yaw: this.start.angle, pitch: -0.06 }; this.side = { yaw: 0, pitch: 0 }; this.back = clamp(+load('garrison3d.back') || (small ? 9.5 : 10.5), ...BACK); this.zoom = 0; this.inScope = false; this.shake = 0;
+    this.shells = []; this.flying = []; this.look = { yaw: this.start.angle, pitch: -0.06 }; this.side = { yaw: 0, pitch: 0 }; this.back = clamp(+load('garrison3d.back') || (small ? 9.5 : 10.5), ...BACK); this.zoom = small ? 1 : 0; this.inScope = false; this.shake = 0;
     this.aim = new Vector3(); this.layTo = new Vector3(); this.time = 0; this.score = [0, 0]; this.state = 'ready'; this.reachM = small ? 250 : SEE; this.scene.fog.far = this.reachM + 10; this.showT = 0; this.stats = { fired: 0, hit: 0, px: 0, opened: 0, ...loadJSON('garrison3d.stats') }; this.logs = { dealt: [], taken: [] }; this.swapT = 0;
     this.plan = planOf(this.block, small ? 1.5 : 2); this.map = $('map'); this.map.width = this.map.height = 400; this.chart = $('chart');
     this.controls = new Controls(this.view, {
@@ -104,8 +104,9 @@ class Game {
   /** What is worth drawing from here: near things, and only the crews inside the haze. */
   _show(dt) {
     this.showT -= dt; if (this.showT > 0) { return; } this.showT = 0.2;
-    const { x, z } = this.cam.position, zoom = this.inScope ? ZOOMS[this.zoom] : 1, fine = (this.small ? 55 : 80) * (this.lean ? 0.6 : 1) * Math.min(3, zoom);
-    this.block.show(x, z, this.reachM, fine);
+    const { x, z } = this.cam.position, zoom = this.inScope ? ZOOMS[this.zoom] : 1, fine = Math.min(this.reachM, (this.small ? 55 : 80) * (this.lean ? 0.6 : 1) * zoom);
+    // the more it magnifies the less it takes in: whole trees far off, but only where it points
+    this.block.show(x, z, this.reachM, fine, zoom > 2 ? { x: this.dir.x, z: this.dir.z, near: 50, wide: Math.cos(0.12 + Math.atan(Math.tan((this.cam.fov * Math.PI) / 360) * Math.max(1, this.cam.aspect))) } : null);
     for (const f of this.foes) { const d = Math.hypot(f.x / M - x, f.y / M - z); f.near = d < this.reachM; f.model3.root.visible = f.near; f.model3.fineLines(d < 75 * zoom, d < 42 * zoom); }
     this.garage.show(x, z, zoom);
   }
@@ -207,7 +208,7 @@ class Game {
     this._camera(dt); this._show(dt);
     this.block.trees.draw(this.cam.position, this.me.model3.root.position);
     this.block.work(this.me.x / M, this.me.y / M, this.state === 'play' ? 3 : 14);
-    this.fx.lens(innerHeight * this.sharp, this.cam.fov); this.fx.step(this.state === 'paused' ? 0 : dt, this.cam.position);
+    this.fx.lens(innerHeight * this.sharp, this.cam.fov, this.inScope ? Math.min(16, ZOOMS[this.zoom] * 2) : 0); this.fx.step(this.state === 'paused' ? 0 : dt, this.cam.position);
     this._shadow(); this.snow.step(this.state === 'paused' ? 0 : dt, this.cam, innerHeight * this.sharp); this.trails.step(this.state === 'play' ? dt : 0, this.shells);
     this._hud(dt);
     if (this.beasts.open) { this.beasts.step(dt); }
@@ -217,7 +218,9 @@ class Game {
 
   /** The shadow map follows you, a whole texel at a time so edges don't crawl. */
   _shadow() {
-    const s = this.sun, step = (this.shadowR * 2) / s.shadow.mapSize.x * 4, f = this.dir ? 26 : 0, x = Math.round((this.me.x / M + (this.dir?.x || 0) * f) / step) * step, z = Math.round((this.me.y / M + (this.dir?.z || 0) * f) / step) * step;
+    // a strong sight looks past the shadows round your own tank: they go where it looks
+    const out = this.inScope && ZOOMS[this.zoom] >= 8 ? clamp(this.aim.distanceTo(this.cam.position) - 12, 26, this.reachM) : 26; this.shadeAt = this.shadeAt === undefined || Math.abs(out - this.shadeAt) > 25 ? out : this.shadeAt;
+    const s = this.sun, step = (this.shadowR * 2) / s.shadow.mapSize.x * 4, f = this.dir ? this.shadeAt : 0, x = Math.round((this.me.x / M + (this.dir?.x || 0) * f) / step) * step, z = Math.round((this.me.y / M + (this.dir?.z || 0) * f) / step) * step;
     s.target.position.set(x, 0, z); s.position.set(x + this.sunAt.x * 110, this.sunAt.y * 110, z + this.sunAt.z * 110);
     this.dome.position.copy(this.cam.position);
   }
@@ -278,11 +281,11 @@ class Game {
   _camera(dt) {
     const d = this.dir = this.viewNow, eye = this._eye(dt);
     this.shake *= Math.exp(-7 * dt);
-    const s = this.shake * (this.inScope ? 0.35 : 1), w = this.time * 47;
+    const s = this.shake * (this.inScope ? Math.min(0.35, (0.35 * 5) / ZOOMS[this.zoom]) : 1), w = this.time * 47;
     this.cam.position.copy(eye); this.cam.up.set(0, 1, 0);
     this.cam.lookAt(eye.x + d.x, eye.y + d.y + Math.sin(w) * s * 0.008, eye.z + d.z + Math.cos(w * 1.3) * s * 0.008);
-    const fov = this.inScope ? FOV / ZOOMS[this.zoom] : FOV;
-    if (this.cam.fov !== fov) { this.cam.fov = fov; this.cam.updateProjectionMatrix(); }
+    const fov = this.inScope ? (Math.atan(Math.tan((FOV * Math.PI) / 360) / ZOOMS[this.zoom]) * 360) / Math.PI : FOV, close = this.inScope ? 1 : 0.25;
+    if (this.cam.fov !== fov) { this.cam.fov = fov; this.cam.near = close; this.cam.updateProjectionMatrix(); this.showT = 0; }
     this.cam.updateMatrixWorld();
     this.me.model3.root.visible = !this.inScope;
   }

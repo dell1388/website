@@ -115,10 +115,10 @@ export function buildBlock({ sharp = 1 } = {}) {
   };
 
   /** Show what matters from here: `far` m of city, and the small stuff only close by. */
-  block.show = (x, z, far, fine) => {
+  block.show = (x, z, far, fine, cone) => {
     for (const c of block.cells) { const d = Math.hypot(c.x - x, c.z - z); if (c.main) { c.main.visible = d < far; } if (c.thin) { c.thin.visible = d < far; } if (c.fine) { c.fine.visible = d < fine; } }
     for (const t of block.tiles) { const d = Math.hypot(t.x - x, t.z - z), n = d < fine + 40; t.near.visible = n; t.off.visible = !n && d < far + 60; }
-    block.trees.show(x, z, Math.min(far, fine), far); block.grass.show(x, z);
+    block.trees.show(x, z, Math.min(far, fine), far, cone); block.grass.show(x, z);
   };
   return block;
 }

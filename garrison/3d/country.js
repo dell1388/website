@@ -218,7 +218,7 @@ function kinds() {
   // a twig from afar: a sliver with three sides
   const sliver = ({ turn, tilt, at }, l, k) => { const c = Math.cos(turn), s = Math.sin(turn), e = [at[0] + Math.cos(tilt) * l * c, at[1] + Math.sin(tilt) * l, at[2] + Math.cos(tilt) * l * s], a = [at[0], at[1] + k, at[2]], b = [at[0] - s * k, at[1] - k, at[2] + c * k], d = [at[0] + s * k, at[1] - k, at[2] - c * k]; return [[a, b, e], [b, d, e], [d, a, e]]; };
   const fir = (far) => { const m = new Mesher(), n = far ? 5 : 8, L = [[2.2, 1.2, 3.4], [1.75, 2.6, 4.9], [1.25, 4.1, 6.2], [0.75, 5.5, 7.4]]; if (!far) { m.drum(0, 0, 0.22, -0.2, 1.6, '#4a3b2c', 6); }
-    (far ? [[2.1, 1.2, 4.9], [1.3, 3.8, 7.4]] : L).forEach(([r, a, b], i) => { m.drum(0, 0, r, a, b, shade('#4c5f4a', 0.9 + i * 0.06), n, 0.12); if (!far) { m.drum(0, 0, r * 0.72, a + (b - a) * 0.3, b + 0.03, SNOW, 8, 0.1); } else { m.drum(0, 0, r * 0.62, a + (b - a) * 0.42, b + 0.03, SNOW, 4, 0.1); } }); return m.geometry(); };
+    (far ? [[2.1, 1.2, 4.9], [1.3, 3.8, 7.4]] : L).forEach(([r, a, b], i) => { m.drum(0, 0, r, a, b, shade('#4c5f4a', 0.9 + i * 0.06), n, 0.12); const u = far ? 0.42 : 0.3; m.drum(0, 0, r + (0.12 - r) * u + 0.05, a + (b - a) * u, b + 0.05, SNOW, n, 0.17); }); return m.geometry(); };
   /** An old Scots pine: red bark, and the green all at the top. */
   const pine = (seed, far) => {
     const m = new Mesher(), rng = makeRng(seed), H = 13, n = far ? 3 : 7, bend = rng.range(-0.5, 0.5), X = (y) => bend * Math.sin((y / H) * 2.4);
@@ -271,15 +271,16 @@ export class Trees {
     new Matrix4().compose(new Vector3(t.x, t.y, t.z), q, new Vector3(t.k, t.k, t.k)).toArray(t.m); this.stale = true;
   }
 
-  /** Seen from (x, z): whole trees up to `near` m, a few faces each up to `far`, none beyond. */
-  show(x, z, near, far) { this.where = [x, z, near, far]; this.stale = true; }
+  /** Seen from (x, z): whole trees up to `near` m, a few faces each up to `far`, none beyond. `cone`: { x, z, near, wide }, whole ones only that near and further out within that cosine of a direction. */
+  show(x, z, near, far, cone = null) { this.where = [x, z, near, far, cone]; this.stale = true; }
   _fill() {
     if (!this.stale || !this.where) { return; } this.stale = false;
-    const [x, z, near, far] = this.where, n2 = near * near, f2 = far * far;
+    const [x, z, near, far, cone] = this.where, n2 = near * near, f2 = far * far, q2 = cone ? cone.near ** 2 : 0, L = cone ? Math.hypot(cone.x, cone.z) || 1 : 1;
+    const whole = (t, d) => d < n2 && (!cone || d < q2 || (t.x - x) * cone.x + (t.z - z) * cone.z > cone.wide * L * Math.sqrt(d));
     for (const s of this.sets) {
       if (s.posts) { for (const t of s.all) { t.group.visible = (t.x - x) ** 2 + (t.z - z) ** 2 < f2; } continue; }
       let a = 0, b = 0; const A = s.close.instanceMatrix.array, B = s.off.instanceMatrix.array;
-      for (const t of s.all) { if (this.cut?.size && this.cut.has(t)) { continue; } const d = (t.x - x) * (t.x - x) + (t.z - z) * (t.z - z); if (d < n2) { A.set(t.m, a++ * 16); } else if (d < f2) { B.set(t.m, b++ * 16); } }
+      for (const t of s.all) { if (this.cut?.size && this.cut.has(t)) { continue; } const d = (t.x - x) * (t.x - x) + (t.z - z) * (t.z - z); if (whole(t, d)) { A.set(t.m, a++ * 16); } else if (d < f2) { B.set(t.m, b++ * 16); } }
       for (const [o, c] of [[s.close, a], [s.off, b]]) { o.count = c; o.visible = c > 0; if (c) { o.instanceMatrix.clearUpdateRanges(); o.instanceMatrix.addUpdateRange(0, c * 16); o.instanceMatrix.needsUpdate = true; } }
     }
   }

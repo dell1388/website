@@ -23,10 +23,10 @@ class Cloud {
     const g = this.g = new BufferGeometry(), at = (k, s) => { const b = new BufferAttribute(new Float32Array(n * s), s); b.setUsage(DynamicDrawUsage); g.setAttribute(k, b); return b; };
     this.pos = at('position', 3); this.col = at('tint', 4); this.dim = at('dim', 2);
     this.mat = new ShaderMaterial({
-      transparent: true, depthWrite: false, blending, uniforms: { map: { value: picture }, scale: { value: 800 }, fogC: { value: new Color(fog) } },
-      vertexShader: `attribute vec4 tint; attribute vec2 dim; varying vec4 vC; varying float vR, vD; uniform float scale;
+      transparent: true, depthWrite: false, blending, uniforms: { map: { value: picture }, scale: { value: 800 }, clear: { value: 3 }, fogC: { value: new Color(fog) } },
+      vertexShader: `attribute vec4 tint; attribute vec2 dim; varying vec4 vC; varying float vR, vD; uniform float scale, clear;
         void main(){ vec4 p = modelViewMatrix * vec4(position, 1.0); vD = -p.z; gl_Position = projectionMatrix * p; gl_PointSize = min(900.0, dim.x * scale / max(0.3, -p.z)); vC = tint; vR = dim.y;
-        vC.a *= smoothstep(0.6, 3.0, vD); }`,
+        vC.a *= smoothstep(clear * 0.5 - 0.9, clear, vD); if (vC.a < 0.004) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); } }`,
       fragmentShader: `uniform sampler2D map; uniform vec3 fogC; varying vec4 vC; varying float vR, vD;
         void main(){ vec2 u = gl_PointCoord - 0.5; float c = cos(vR), s = sin(vR); u = mat2(c, -s, s, c) * u + 0.5; float a = texture2D(map, u).a * vC.a;
         if (a < 0.004) discard; gl_FragColor = vec4(mix(vC.rgb, fogC, ${blending === NormalBlending ? 'clamp((vD - 60.0) / 320.0, 0.0, 0.8)' : '0.0'}), a);
@@ -77,7 +77,8 @@ export class Fx {
   }
 
   /** Height of the picture in pixels and the field of view: points are sized by them. */
-  lens(h, fov) { const k = h / (2 * Math.tan((fov * Math.PI) / 360)); this.smoke.mat.uniforms.scale.value = k; this.glow.mat.uniforms.scale.value = k; }
+  /** `clear`: m before the eye that smoke and flame keep out of, more through a strong sight or your own gun's would fill it. */
+  lens(h, fov, clear = 0) { const k = h / (2 * Math.tan((fov * Math.PI) / 360)); for (const q of [this.smoke, this.glow]) { q.mat.uniforms.clear.value = Math.max(3, clear); } this.smoke.mat.uniforms.scale.value = k; this.glow.mat.uniforms.scale.value = k; }
 
   light(p, k, color = '#ffb25a') { this.flash.position.copy(p); this.flash.color.set(color); this.flash.intensity = k; }
 
