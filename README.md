@@ -171,7 +171,7 @@ only says why. That's how "The Workshop" is parked until there's something behin
 A room can hold several pads instead of one: give it a `targets` list
 (`id`, `label`, `blurb`, `href`, optional `logo` image, `accent`, and
 `dx`/`dy` tile offsets from the room centre). "Friends & Allies" uses this -
-each friend's logo replaces the arrow and opens their site.
+each friend's logo replaces the star and opens their site.
 
 ## Adding a feature (modules)
 

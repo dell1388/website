@@ -73,9 +73,9 @@ export function drawPad(g, t, time) {
     g.restore();
   } else {
     g.beginPath(); g.arc(0, 0, 27, 0, TAU); g.fillStyle = 'rgba(239,233,214,0.9)'; g.fill();
-    g.fillStyle = P.red;                                                         // drive in and stop
-    g.beginPath(); g.moveTo(0, 14); g.lineTo(-13, -1); g.lineTo(-5, -1); g.lineTo(-5, -15); g.lineTo(5, -15); g.lineTo(5, -1); g.lineTo(13, -1); g.closePath(); g.fill();
-    g.fillRect(-13, 17, 26, 3.5);
+    g.fillStyle = P.red; g.beginPath();                                          // a five-pointed star
+    for (let i = 0; i < 10; i++) { const q = -Math.PI / 2 + (i * Math.PI) / 5, r = i % 2 ? 8.4 : 22; g.lineTo(Math.cos(q) * r, 1.5 + Math.sin(q) * r); }
+    g.closePath(); g.fill();
   }
   if (t.wait > 0) {
     g.strokeStyle = P.red; g.lineWidth = 7;

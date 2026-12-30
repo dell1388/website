@@ -11,7 +11,7 @@ import { Group, Mesh, CircleGeometry, CylinderGeometry, MeshBasicMaterial, Shade
 export { PAD_WAIT };
 const R = PAD_R / M;
 
-/** What is painted on the ground: a ring, and an arrow, a friend's logo or boards. */
+/** What is painted on the ground: a ring, and a star (it opens a page), an arrow (it takes you elsewhere on the map), a friend's logo or boards. */
 function paint(t) {
   const c = document.createElement('canvas'); c.width = c.height = 256;
   const g = c.getContext('2d'), map = new CanvasTexture(c), shut = t.locked || !t.href; map.colorSpace = SRGBColorSpace; map.anisotropy = 8;
@@ -25,7 +25,8 @@ function paint(t) {
     } else if (logo) {
       const k = Math.min(130 / logo.width, 130 / logo.height); g.drawImage(logo, (-logo.width * k) / 2, (-logo.height * k) / 2, logo.width * k, logo.height * k);
     } else {
-      g.fillStyle = '#262a1d'; g.beginPath(); for (const [x, y] of [[0, 62], [58, 2], [24, 2], [24, -58], [-24, -58], [-24, 2], [-58, 2]]) { g.lineTo(x, y); } g.fill();
+      const star = Array.from({ length: 10 }, (_, i) => { const q = -Math.PI / 2 + (i * Math.PI) / 5, r = i % 2 ? 30 : 78; return [Math.cos(q) * r, 6 + Math.sin(q) * r]; }), arrow = [[0, 62], [58, 2], [24, 2], [24, -58], [-24, -58], [-24, 2], [-58, 2]];
+      g.fillStyle = '#262a1d'; g.beginPath(); for (const [x, y] of t.go ? arrow : star) { g.lineTo(x, y); } g.fill();
     }
     map.needsUpdate = true;
   };

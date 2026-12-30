@@ -9,7 +9,7 @@ export const PAD_WAIT = 3;           // s on a pad before its page opens
  * page opens; drive off and the count starts over.
  * Rooms with `locked` get a boarded-over pad instead, which only says why.
  * A room with a `targets` list gets one pad per entry instead; those
- * can carry a `logo` image that replaces the arrow.
+ * can carry a `logo` image that replaces the star.
  * The boss's lair has a pad of its own (LAIR in content/site.js).
  */
 export function buildTargets(world) {
