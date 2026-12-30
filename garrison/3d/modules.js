@@ -2,7 +2,7 @@
  * WHAT CAN BREAK
  * ==============
  * Beside its hit points a tank has two tracks, a place where its shells lie and an engine with its fuel. A shell can
- * throw a track; one that goes through the armor flies on inside, and may set off shells or start a fire on its way.
+ * throw a track, and with both of them off a tank stays where it is and points where it points; one that goes through the armor flies on inside, and may set off shells or start a fire on its way.
  * The same rules for both sides. Nothing is broken for good: the crew mends it, or you use a repair kit (F).
  */
 import { Vector3 } from './vendor/three.js';
@@ -74,6 +74,10 @@ export class Modules {
   out() { this.fire = 0; if (this.flame) { this.flame.left = 0; this.flame = null; } }
 
   get lame() { return this.track[0] > 0 || this.track[1] > 0; }
+  /** Both tracks off: it can neither drive nor turn its hull (the site owner's rule, December 2026). */
+  get stuck() { return this.track[0] > 0 && this.track[1] > 0; }
+  /** How well the hull still turns: 1 is as ever. */
+  get turns() { return this.stuck ? 0 : this.lame ? BREAK.track.turn : 1; }
   get hurt() { return this.lame || this.rack > 0 || this.fire > 0; }
   /** How much longer loading takes. */
   get load() { return this.rack > 0 ? BREAK.rack.slow : 1; }

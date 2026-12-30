@@ -292,7 +292,7 @@ export class Player extends Bodied(Hulled(Tank)) {
     const v = this.speed / M, hill = this.grade(), deep = this.block.ground.water(this.x / M, this.y / M), wet = this.wet = Math.min(1, deep / DEEP), dry = (this.maxSpeed / M) * pace(hill * (drive < 0 ? -1 : 1)), top = dry + (Math.min(dry, WADE) - dry) * wet;
     this.throttle = drive;
     this.loud = Math.max(0, (this.loud || 0) - dt);
-    const lame = this.inside.lame; if (lame) { drive = 0; }                          // a track is off: it can only drag itself round
+    const lame = this.inside.lame; if (lame) { drive = 0; }                          // a track is off: it can only drag itself round, and with both off not even that
     let a = 0;
     if (drive > 0) { a = v < 0 ? DRIVE.brake : Math.min(DRIVE.grip * (this.feel.power / 18) ** 0.4, (DRIVE.watts * this.feel.power) / Math.max(v, 0.1)) * Math.max(0.12, 1 - (v / top) ** 6) * drive; } else if (drive < 0) { a = v > 0.2 ? -DRIVE.brake : -DRIVE.back * (this.feel.power / 18) ** 0.4; }
     if (drive) { a -= G * HILL.pull * hill; }
@@ -304,8 +304,9 @@ export class Player extends Bodied(Hulled(Tank)) {
     this.speed = clamp(w, Math.min(-top * 0.38, v + 6 * dt), Math.max(top, v - 6 * dt)) * M;
     this.sunk = deep > (this.spec.ford || 0); if (this.sunk) { const s = Math.min(Math.abs(this.speed), SINK * M) * Math.sign(this.speed); this.speed = s + (this.speed - s) * Math.exp(-SOAK * dt); }
 
-    const pivot = this.feel.pivot * (1 - 0.22 * Math.min(1, Math.abs(v) / top)), want = turn * pivot * (v < -0.6 && lay === null ? -1 : 1) * (lame ? BREAK.track.turn : 1);
+    const pivot = this.feel.pivot * (1 - 0.22 * Math.min(1, Math.abs(v) / top)), want = turn * pivot * (v < -0.6 && lay === null ? -1 : 1) * this.inside.turns;
     this.spin = near(this.spin, want, lay !== null ? 14 : (turn ? 4.4 : 6) * (this.feel.power / 18) ** 0.5, dt);          // it takes a moment to swing that weight round, and to stop it
+    if (this.inside.stuck) { this.spin = 0; }
     const before = this.angle;
     this.angle = (this.angle + this.spin * dt + TAU * 2) % TAU;
     this._unturnIfBlocked(before);
@@ -365,7 +366,7 @@ export class Foe extends Bodied(Hulled(Enemy)) {
     this.time3 = (this.time3 || 0) + dt; this.others = crews;
     const shot = this.think(dt, { player, world: this.world, enemies: crews });
     this._giveWay(dt, crews);
-    if (lame) { this.x = x0; this.y = y0; this.speed = v0; this.stuckT = 0; this.angle = a0 + angleDelta(a0, this.angle) * BREAK.track.turn; this.skid(dt); }
+    if (lame) { this.x = x0; this.y = y0; this.speed = v0; this.stuckT = 0; this.angle = a0 + angleDelta(a0, this.angle) * this.inside.turns; this.skid(dt); }
     else { this.slide = null; this.skids = 0; const hill = this.grade() * (this.speed < 0 ? -1 : 1), top = this.maxSpeed * Math.min(1, pace(hill)); this.speed = clamp(clamp(this.speed, v0 - 5 * M * dt, v0 + Math.max(1, this.heft[2] - G * HILL.pull * hill) * M * dt), -Math.max(top, Math.abs(v0) - 6 * M * dt), Math.max(top, Math.abs(v0) - 6 * M * dt)); }
     if (this.touchT <= 0) { this.stuckT = 0; }                                    // slow to get going is not stuck: only what touches something is
     this._slip(dt); this.knock = 0;
