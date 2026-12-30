@@ -32,7 +32,7 @@ body { background: #c9c1b1; color: var(--ink); font: 14px/1.4 var(--body); -webk
 #cross i:nth-child(1) { width: 9px; height: 2px; left: -15px; top: -1px; } #cross i:nth-child(2) { width: 9px; height: 2px; left: 6px; top: -1px; }
 #cross i:nth-child(3) { width: 2px; height: 9px; left: -1px; top: 6px; } #cross i:nth-child(4) { width: 2px; height: 2px; left: -1px; top: -1px; }
 #gun, #spread, .tag { left: 0; top: 0; will-change: transform; }
-#spread { border: 1.6px solid #f4eedb; border-radius: 50%; box-shadow: 0 0 0 1px rgba(20, 22, 14, 0.5), inset 0 0 0 1px rgba(20, 22, 14, 0.5); opacity: 0; }
+#spread { border: 2px solid #f4eedb; border-radius: 50%; box-shadow: 0 0 0 1px rgba(20, 22, 14, 0.5), inset 0 0 0 1px rgba(20, 22, 14, 0.5); opacity: 0; }
 #gun svg { position: absolute; width: 44px; height: 44px; left: -22px; top: -22px; overflow: visible; }
 #gun circle, #gun path { fill: none; stroke: #f4eedb; stroke-width: 2.4; } #gun .back { stroke: rgba(20, 22, 14, 0.55); stroke-width: 4.6; }
 #ring { stroke-dasharray: 1 1; transform: rotate(-90deg); } #gun:not([data-ready='1']) #ring { stroke: var(--amber); }

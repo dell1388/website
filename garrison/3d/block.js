@@ -48,12 +48,14 @@ export function buildBlock({ sharp = 1 } = {}) {
   const world = buildWorld();
   const x0 = AREA.x * T, y0 = AREA.y * T, x1 = x0 + AREA.w * T, y1 = y0 + AREA.h * T, m = SCENERY * T;
   const area = { x0, y0, x1, y1 }, far = { x0: x0 - m, y0: y0 - m, x1: x1 + m, y1: y1 + m };
+  world.edge = { x0: x0 + 6, y0: y0 + 6, x1: x1 - 6, y1: y1 - 6 };
   world.offMap = (x, y) => x < x0 + 6 || y < y0 + 6 || x > x1 - 6 || y > y1 - 6;
   const art = world.art.filter((a) => a.box.x1 > far.x0 && a.box.x0 < far.x1 && a.box.y1 > far.y0 && a.box.y0 < far.y1);
   const banks = edging(world, area, makeRng(1942));
   for (const a of art) { if (a.kind === 'house' && a.tone === 5 && world.countryAt(a.x, a.y)) { a.logs = true; } }
   refit(world, art);
-  world.nav = buildNav(world, CHASE_LINE - 1);
+  // no way there is an answer too: kept until they'd ask again, not looked for sixty times a second
+  const nav = buildNav(world, CHASE_LINE - 1); world.nav = { ...nav, path: (...a) => nav.path(...a) || [] };
 
   const block = { world, area, far, prisms: [], group: new Group(), cells: [], tiles: [], jobs: [], small: sharp < 1 };
   const ground = block.ground = terrain(world, art, area, layHills(world, art, far));
@@ -120,8 +122,8 @@ export function buildBlock({ sharp = 1 } = {}) {
 
   /** Show what matters from here: `far` m of city, and the small stuff only close by. */
   block.show = (x, z, far, fine, cone) => {
-    for (const c of block.cells) { const d = Math.hypot(c.x - x, c.z - z); if (c.main) { c.main.visible = d < far; } if (c.thin) { c.thin.visible = d < far; } if (c.fine) { c.fine.visible = d < fine; } }
-    for (const t of block.tiles) { const d = Math.hypot(t.x - x, t.z - z), n = d < fine + 40; t.near.visible = n; t.off.visible = !n && d < far + 60; }
+    for (const c of block.cells) { const d = Math.hypot(c.x - x, c.z - z); if (c.main) { c.main.visible = d < far; } if (c.thin) { c.thin.visible = d < far; } if (c.fine) { c.fine.visible = d < fine * (c.fine.visible ? 1.1 : 1); } }
+    for (const t of block.tiles) { const d = Math.hypot(t.x - x, t.z - z), n = d < (fine + 40) * (t.near.visible ? 1.08 : 1); t.near.visible = n; t.off.visible = !n && d < far + 60; }
     block.trees.show(x, z, Math.min(far, fine), far, cone); block.grass.show(x, z);
   };
   return block;

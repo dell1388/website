@@ -54,7 +54,7 @@ export class Dummy extends Foe {
     const a0 = this.angle; this.seen = false; this.alert = 0;
     this.calm += dt; if (this.calm > 20 && this.hp < this.maxHp) { this.hp = this.maxHp; }                          // left alone: as new
     if (this.inside.lame) { this.throttle = 0; this.skid(dt); } else { this.slide = null; this.skids = 0; if (this.beat) { this._drive(dt); } }
-    this.turnedBy = angleDelta(a0, this.angle);
+    this._slip(dt); this.knock = 0; this.held = null; this.turnedBy = angleDelta(a0, this.angle);
     if (drawn) { this.pose(dt); }
     return null;
   }

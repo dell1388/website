@@ -11,6 +11,7 @@ import { clamp, angleDelta, TAU } from '../core/rng.js';
 import { Model } from './tanks.js';
 import { M, ray } from './block.js';
 import { Modules, BREAK } from './modules.js';
+import { Hulled } from './hulls.js';
 import { Vector3 } from './vendor/three.js';
 
 const G = 9.81;
@@ -37,6 +38,21 @@ const AIM = {
   jagdpanther: [0.12, 3.4, 1.2], is4: [0.22, 3.2, 1.3], isu152: [0.24, 3.5, 1.6], obj268: [0.18, 3.5, 1.4],
 };
 
+/** What a hull sits on: how far it gives to a pull or a blow (1: as a light tank), how stiff, how well damped, how fast bumps come through. Steel this heavy hardly rocks and stops at once; the HSTV-L, the light one, halfway to that. */
+const SPRINGS = { hstvl: { give: 0.65, k: 122, c: 15, bump: 12 } }, HEAVY = { give: 0.3, k: 150, c: 21, bump: 10 };
+
+/** How hard the ground holds a tank that is pushed, m/s² to begin with: along its tracks, and across them. */
+const SCRAPE = { along: 2.2, across: 4 };
+
+/**
+ * The engine against the weight. `power`: hp to the tonne, the real tank's. A tank pulls away as hard as its tracks grip,
+ * and once it is rolling as hard as its engine can: so a heavy one takes its time. About two and a half times quicker than the
+ * real ones, which take half a minute to get going. `brake`, `roll`, `back` m/s²: on the brakes, with nothing pressed, pulling away in
+ * reverse. `slip` 1/s: how soon a tank that turns stops sliding the way it was going.
+ */
+const ENGINE = { is7: 15.4, hstvl: 32, amx50: 20, strv103: 18, of40: 19, fv4005: 13 };
+const DRIVE = { grip: 3.7, watts: 1.36, brake: 8.5, roll: 3, back: 3.1, slip: 7 };
+
 const near = (v, to, rate, dt) => v + (to - v) * (1 - Math.exp(-rate * dt));
 
 /** What the two sides share: a model, a place on the ground and springs under the hull. */
@@ -46,38 +62,78 @@ const Bodied = (Base) => class extends Base {
     if (this.inside) { this.inside.clear(); } else { this.inside = new Modules(this); }
     this.tip = 0; this.lean = 0;                                      // the ground under it
     this.rock = [0, 0]; this.rockV = [0, 0];                          // pitch and roll on the springs
-    this.yaw = 0; this.lift = 0;                                      // the gun, as the turret sees it
+    this.yaw = 0; this.lift = 0; this.held = null;                    // the gun, as the turret sees it, and the way it points in the world
+    this.push = [0, 0]; this.touchT = 0; this.knock = 0;              // px/s it is being shoved along; since it last touched a wall; how hard, m/s
     this.kickT = 0; this.bloom = 1; this.wasV = 0; this.wasA = this.angle;
     this.shellSpeed3 = (this.spec.shell / M) * SHELL;
     const { f, b, hw } = this.model3.d.foot; this.box = { f: f * M, b: b * M, hw: hw * M };          // the hull you see is the hull that bumps into things
   }
 
-  /** Put the model where the sums say. */
-  pose(dt) {
+  /** Put the model where the sums say: the hull first, then the gun in it. */
+  pose(dt) { this.lie(dt); this.train(dt); }
+
+  lie(dt) {
     this.model3.thrown(this.inside.track[0] > 0, this.inside.track[1] > 0);
     const m = this.model3, g = this.block.ground, x = this.x / M, z = this.y / M, c = Math.cos(this.angle), s = Math.sin(this.angle);
     const under = (at) => { const h = (u, v) => at(x + u * c - v * s, z + u * s + v * c), f = (h(2.5, -1.3) + h(2.5, 1.3)) / 2, b = (h(-2.5, -1.3) + h(-2.5, 1.3)) / 2, r = (h(1.5, 1.4) + h(-1.5, 1.4)) / 2, l = (h(1.5, -1.4) + h(-1.5, -1.4)) / 2; return [(f + b + r + l) / 4, (f - b) / 5, (r - l) / 2.8]; };
     // the bumps are taken up by the springs, the hill isn't: the hull lies on it
-    const hill = under(g.hill), dent = under(g.dent), k = 14, soft = this.bumps = this.high === undefined || !this.bumps ? dent : this.bumps.map((q, i) => near(q, dent[i], k, dt));
+    const hill = under(g.hill), dent = under(g.dent), sit = SPRINGS[this.model] || HEAVY, k = sit.bump, soft = this.bumps = this.high === undefined || !this.bumps ? dent : this.bumps.map((q, i) => near(q, dent[i], k, dt));
     this.high = hill[0] + soft[0]; this.tip = Math.atan(hill[1] + soft[1]); this.lean = -Math.atan(hill[2] + soft[2]);
     // springs: squat when it pulls away, dive when it brakes, lean out of a turn (a hull turning right tips left: minus)
     const v = this.speed / M, a = dt > 0 ? clamp((v - this.wasV) / dt, -16, 16) : 0, w = dt > 0 ? angleDelta(this.wasA, this.angle) / dt : 0;
     this.wasV = v; this.wasA = this.angle;
-    const want = [a * 0.0052, -v * w * 0.0035];
-    for (let i = 0; i < 2; i++) { this.rockV[i] += ((want[i] - this.rock[i]) * 95 - this.rockV[i] * 9) * dt; this.rock[i] = clamp(this.rock[i] + this.rockV[i] * dt, -0.12, 0.12); }
+    const want = [a * 0.0052 * sit.give, -v * w * 0.0035 * sit.give];
+    for (let i = 0; i < 2; i++) { this.rockV[i] += ((want[i] - this.rock[i]) * sit.k - this.rockV[i] * sit.c) * dt; this.rock[i] = clamp(this.rock[i] + this.rockV[i] * dt, -0.12, 0.12); }
     m.root.position.set(x, this.high, z);
     m.root.rotation.set(this.lean, -this.angle, this.tip, 'YZX');
-    if (m.d.tips) { m.tilt(this.lift + this.rock[0] * 0.5, this.rock[1]); } else { m.body.rotation.set(this.rock[1], 0, this.rock[0], 'YZX'); }
+    if (m.d.tips) { m.tilt(this.lift, this.rock[1]); } else { m.body.rotation.set(this.rock[1], 0, this.rock[0], 'YZX'); }
+    const spin = w * 1.4;
+    m.run((v + spin) * dt, (v - spin) * dt);
+    m.settle();
+  }
+
+  train(dt) {
+    const m = this.model3;
+    if (m.d.tips) { m.tilt(this.lift, this.rock[1]); m.body.position.x -= Math.sin(Math.min(1, Math.max(0, this.kickT) * 1.05) ** 2 * Math.PI) * 0.16; }
     if (!this.blown) {
       if (m.d.tips) { /* the gun is part of the hull, which has just been tipped */ } else if (m.d.fixed) { m.gun.rotation.set(0, -this.yaw, this.lift, 'YZX'); } else { m.turret.rotation.y = -this.yaw; m.gun.rotation.z = this.lift; if (m.rocker) { m.rocker.rotation.z = this.lift; } }
       this.kickT = Math.max(0, this.kickT - dt * 2.4);
       m.gun.position.x = m.d.trunnion[0] - Math.sin(Math.min(1, this.kickT * 1.05) ** 2 * Math.PI) * 0.42;
     }
-    const spin = w * 1.4;
-    m.run((v + spin) * dt, (v - spin) * dt);
     this.hitFlash3 = Math.max(0, (this.hitFlash3 || 0) - dt * 6); m.look.flash.value = this.hitFlash3 * 0.7;
     m.settle();
+    if (this.blown) { this.held = null; } else { const l = m.d.tips ? 0 : this.lift, y = m.d.tips ? 0 : this.yaw; this.held = new Vector3(Math.cos(l) * Math.cos(y), Math.sin(l), Math.cos(l) * Math.sin(y)).transformDirection(m.body.matrixWorld); }
   }
+
+  /** A blow that sets it rocking: pitch and roll, as a light tank would take it. */
+  kick(pitch, roll) { const g = (SPRINGS[this.model] || HEAVY).give * 1.4; this.rockV[0] += pitch * Math.min(1, g); this.rockV[1] += roll * Math.min(1, g); }
+
+  /** Which way it is really going, px/s. */
+  going() { const s = this.slide || [Math.cos(this.angle) * this.speed, Math.sin(this.angle) * this.speed]; return [s[0] + this.push[0], s[1] + this.push[1]]; }
+
+  /** Another tank changed its pace by this much: along the tracks it rolls with it, across them it scrapes. */
+  shoved(vx, vy) {
+    if (this.slide) { this.slide = [this.slide[0] + vx, this.slide[1] + vy]; return; }
+    // what works against its own way slows it; what is left carries it off
+    const c = Math.cos(this.angle), s = Math.sin(this.angle), on = vx * c + vy * s, own = this.team === 'player' ? on : on * this.speed < 0 ? Math.sign(on) * Math.min(Math.abs(on), Math.abs(this.speed)) : 0;
+    this.speed += own; this.push[0] += vx - own * c; this.push[1] += vy - own * s;
+  }
+
+  /** Eased aside, without a change of pace. */
+  nudge(dx, dy) { const x = this.x, y = this.y; this.x += dx; this.y += dy; if (!this._out()) { this.x = x; this.y = y; } this.moved = true; }
+
+  /** Scrape on for a little where it was shoved. */
+  _slip(dt) {
+    if (this.touchT > 0) { this.touchT -= dt; }
+    if (!this.push[0] && !this.push[1]) { return; }
+    this.nudge(this.push[0] * dt, this.push[1] * dt);
+    // it rolls along its tracks more easily than it is dragged across them, and neither gets easy at speed
+    const c = Math.cos(this.angle), s = Math.sin(this.angle), v = Math.hypot(...this.push) / M, less = (q, by) => Math.sign(q) * Math.max(0, Math.abs(q) - by * (1 + v / 2.5) * M * dt), on = less(this.push[0] * c + this.push[1] * s, SCRAPE.along), off = less(this.push[1] * c - this.push[0] * s, SCRAPE.across);
+    this.push = [on * c - off * s, on * s + off * c];
+  }
+
+  /** Other tanks may have moved it since it was put down. */
+  resettle() { if (!this.moved) { return; } this.moved = false; const m = this.model3; m.root.position.x = this.x / M; m.root.position.z = this.y / M; m.settle(); }
 
   /** How steep it is the way the hull points: rise over run, up is plus. */
   grade() { const h = this.block.ground.hill, x = this.x / M, z = this.y / M, c = Math.cos(this.angle) * 2.5, s = Math.sin(this.angle) * 2.5; return (h(x + c, z + s) - h(x - c, z - s)) / 5; }
@@ -118,11 +174,14 @@ const Bodied = (Base) => class extends Base {
     return d.normalize();
   }
 
-  /** Swing the turret and lift the gun toward a direction (world), at `rate` rad/s. The turret holds its aim as the hull turns under it. */
+  /** Swing the turret and lift the gun toward a direction (world), at `rate` rad/s. First the gun is kept on what it was on, whatever the hull under it did: turned, tipped, was rammed or kicked. */
   swing(d, rate, dt) {
     const tips = this.model3.d.tips, v = d.clone().transformDirection(this.model3.inv.hull), ask = Math.atan2(v.z, v.x), want = tips ? 0 : this.spec.fixedTurret ? clamp(ask, -TRAIN, TRAIN) : ask, rise = Math.asin(clamp(v.y, -1, 1)) + (tips ? this.lift : 0), up = clamp(rise, tips ? TIPS[0] : DOWN, tips ? TIPS[1] : UP);
     this.short = Math.abs(rise - up);                                               // by how much the gun can't dip or lift to it
-    this.yaw = angleDelta(0, this.yaw - (this.turnedBy || 0));
+    if (this.held) {
+      const h = this.held.clone().transformDirection(this.model3.inv.hull), y = Math.atan2(h.z, h.x);
+      this.yaw = tips ? 0 : this.spec.fixedTurret ? clamp(y, -TRAIN, TRAIN) : y; this.lift = clamp(Math.asin(clamp(h.y, -1, 1)) + (tips ? this.lift : 0), tips ? TIPS[0] : DOWN, tips ? TIPS[1] : UP);
+    } else { this.yaw = angleDelta(0, this.yaw - (this.turnedBy || 0)); }
     const e = angleDelta(this.yaw, want), step = Math.min(rate, Math.abs(e) * 9 + 0.05) * dt;
     this.yaw += clamp(e, -step, step);
     const s = 0.7 * dt, l = clamp(up - this.lift, -s, s); this.lift += l;
@@ -140,13 +199,13 @@ const Bodied = (Base) => class extends Base {
     this.bloom += (AIM[this.model][1] - 1) * (this.reloadTime < 1 ? 0.25 : 1);
     this.kickT = 1;
     const rel = this.yaw, big = (this.spec.gun / 105) * (this.reloadTime < 1 ? 0.3 : 1);                // an autocannon taps
-    this.rockV[0] += Math.cos(rel) * 0.62 * big; this.rockV[1] -= Math.sin(rel) * 0.75 * big;
-    this.speed -= 6 * big * Math.cos(rel);
+    this.kick(Math.cos(rel) * 0.62 * big, -Math.sin(rel) * 0.75 * big);
+    if (Math.abs(this.speed) > 8) { this.speed -= 6 * big * Math.cos(rel); }                                  // standing still, the brakes hold it
     return { p: o.clone(), v: d.clone().multiplyScalar(this.shellSpeed3), team: this.team, by: this, spec: this.spec, gun: this.spec.gun, pen: this.pen, damage: this.damage, life: 2.6, from: o.clone(), tip, inside: tip.distanceTo(o) };
   }
 
   /** Rest the wreck: the turret comes off in its own time (main.js throws it). */
-  renew() { this.model3.renew(); this.slide = null; this.skids = 0; this.inside.clear(); this.blown = null; this.rock = [0, 0]; this.rockV = [0, 0]; this.lift = 0; this.wasV = 0; this.wasA = this.angle; }
+  renew() { this.model3.renew(); this.slide = null; this.skids = 0; this.inside.clear(); this.blown = null; this.rock = [0, 0]; this.rockV = [0, 0]; this.lift = 0; this.held = null; this.push = [0, 0]; this.wide = 0; this.knock = 0; this.touchT = 0; this.wasV = 0; this.wasA = this.angle; }
 };
 
 /* ------------------------------------------------------------------ you */
@@ -159,10 +218,10 @@ const Bodied = (Base) => class extends Base {
 const QUICKER = { of40: 1.155 };                                                                        // the owner wanted more of it (December 2026)
 const handling = (s, id) => {
   const top = (14.5 + 0.388 * s.speed * KMH) * (QUICKER[id] || 1);                                                          // km/h
-  return { top: top / KMH, pull: 7.4 * (top / 65) ** 0.75, pivot: 0.98 * (s.turn / 1.3) ** 0.8, traverse: 1.5 * ((s.traverse ?? 6.2) / 5) ** 0.6 };
+  return { top: top / KMH, power: ENGINE[id] || 18, pivot: 0.98 * (s.turn / 1.3) ** 0.8, traverse: 1.5 * ((s.traverse ?? 6.2) / 5) ** 0.6 };
 };
 
-export class Player extends Bodied(Tank) {
+export class Player extends Bodied(Hulled(Tank)) {
   constructor(block, id, spec, spawn, model) {
     super(block.world);
     this.spawn = spawn; this.spin = 0; this.block = block;
@@ -212,36 +271,38 @@ export class Player extends Bodied(Tank) {
     this.loud = Math.max(0, (this.loud || 0) - dt);
     const lame = this.inside.lame; if (lame) { drive = 0; }                          // a track is off: it can only drag itself round
     let a = 0;
-    if (drive > 0) { a = v < 0 ? 13 : this.feel.pull * (1 - 0.72 * (v / top)) * drive; } else if (drive < 0) { a = v > 0.2 ? -13 : -5.5; }
+    if (drive > 0) { a = v < 0 ? DRIVE.brake : Math.min(DRIVE.grip * (this.feel.power / 18) ** 0.4, (DRIVE.watts * this.feel.power) / Math.max(v, 0.1)) * Math.max(0.12, 1 - (v / top) ** 6) * drive; } else if (drive < 0) { a = v > 0.2 ? -DRIVE.brake : -DRIVE.back * (this.feel.power / 18) ** 0.4; }
     if (drive) { a -= G * HILL.pull * hill; }
     let w = v + a * dt;
     const cap = drive < 0 ? -top * 0.38 : top * Math.max(0.35, Math.abs(drive) || 1);
     if (drive > 0 && w > cap) { w = Math.max(cap, v - 4 * dt); } else if (drive < 0 && w < cap) { w = cap; }
-    if (!drive) { const drag = ((lame ? 9 : 4.6) + G * HILL.pull * hill * Math.sign(v)) * dt; w = Math.abs(v) <= drag ? 0 : v - Math.sign(v) * drag; }
+    if (!drive) { const drag = ((lame ? 9 : DRIVE.roll) + G * HILL.pull * hill * Math.sign(v)) * dt; w = Math.abs(v) <= drag ? 0 : v - Math.sign(v) * drag; }
     w -= w * Math.min(0.5, Math.abs(this.spin) * 0.28) * dt;                    // turning scrubs off pace
     this.speed = clamp(w, Math.min(-top * 0.38, v + 6 * dt), Math.max(top, v - 6 * dt)) * M;
 
     const pivot = this.feel.pivot * (1 - 0.22 * Math.min(1, Math.abs(v) / top)), want = turn * pivot * (v < -0.6 && lay === null ? -1 : 1) * (lame ? BREAK.track.turn : 1);
-    this.spin = near(this.spin, want, lay !== null ? 14 : turn ? 6 : 9, dt);
+    this.spin = near(this.spin, want, lay !== null ? 14 : (turn ? 4.4 : 6) * (this.feel.power / 18) ** 0.5, dt);          // it takes a moment to swing that weight round, and to stop it
     const before = this.angle;
     this.angle = (this.angle + this.spin * dt + TAU * 2) % TAU;
     this._unturnIfBlocked(before);
     this.turnedBy = angleDelta(before, this.angle);
     if (!this.turnedBy) { this.spin *= 0.6; }
 
-    this.vx = Math.cos(this.angle) * this.speed; this.vy = Math.sin(this.angle) * this.speed;
-    const was = Math.abs(this.speed), b = this.bumped;
+    // turned at speed it goes on a little the way it was going
+    this.wide = ((this.wide || 0) - this.speed * Math.sin(this.turnedBy)) * Math.exp(-DRIVE.slip * dt);
+    this.vx = Math.cos(this.angle) * this.speed - Math.sin(this.angle) * this.wide; this.vy = Math.sin(this.angle) * this.speed + Math.cos(this.angle) * this.wide;
     if (lame) { this.skid(dt); } else { this.slide = null; this.skids = 0; this._move(this.vx * dt, this.vy * dt); }
-    this.thump = this.bumped > b && was > 30 ? was / this.maxSpeed : 0;
+    this._slip(dt);
     if (this.bumped > 0) { this.bumped -= dt; }
 
-    this.off = this.swing(this.layOn(aim), this.feel.traverse, dt);
     if (this.reload > 0) { this.reload = Math.max(0, this.reload - dt); if (!this.reload && this.clipRefill) { this.clipLeft = this.spec.clip.size; this.clipRefill = false; } }
     if (this.shield > 0) { this.shield -= dt; }
     this.calm += dt;                                                                  // as in the 2D game: armor creeps back once it is quiet
     if (this.calm > 5 && this.hp < this.maxHp) { this.hp = Math.min(this.maxHp, this.hp + (this.maxHp * dt) / 18); }
-    this.pose(dt);
   }
+
+  /** Once it stands where it will stand: the gun, toward `aim`. */
+  lay(dt, aim) { this.off = this.swing(this.layOn(aim), this.feel.traverse, dt); this.train(dt); }
 }
 
 /* ------------------------------------------------------------------ them */
@@ -253,7 +314,7 @@ const HEFT = {
   leopard2: [0.5, 0.95, 4.4, 0.8],
 };
 
-export class Foe extends Bodied(Enemy) {
+export class Foe extends Bodied(Hulled(Enemy)) {
   constructor(block, def) {
     super(block.world, def);
     this.heft = HEFT[def.model]; this.turnMul = this.heft[0]; this.maxSpeed *= this.heft[3];
@@ -282,7 +343,10 @@ export class Foe extends Bodied(Enemy) {
     this._giveWay(dt, crews);
     if (lame) { this.x = x0; this.y = y0; this.speed = v0; this.stuckT = 0; this.angle = a0 + angleDelta(a0, this.angle) * BREAK.track.turn; this.skid(dt); }
     else { this.slide = null; this.skids = 0; const hill = this.grade() * (this.speed < 0 ? -1 : 1), top = this.maxSpeed * Math.min(1, pace(hill)); this.speed = clamp(clamp(this.speed, v0 - 5 * M * dt, v0 + Math.max(1, this.heft[2] - G * HILL.pull * hill) * M * dt), -Math.max(top, Math.abs(v0) - 6 * M * dt), Math.max(top, Math.abs(v0) - 6 * M * dt)); }
+    if (this.touchT <= 0) { this.stuckT = 0; }                                    // slow to get going is not stuck: only what touches something is
+    this._slip(dt); this.knock = 0;
     this.turnedBy = angleDelta(a0, this.angle);
+    const live = drawn || this.alert > 0; if (live) { this.lie(dt); } else { this.held = null; }                       // nobody is looking: the sums are enough
     const wants = angleDelta(t0, this.turret);
     this.turret = t0;
     // the 2D crew has said which way; how high is worked out here
@@ -300,7 +364,7 @@ export class Foe extends Bodied(Enemy) {
       d = new Vector3(Math.cos(a), 0.01, Math.sin(a));
     }
     const off = this.swing(d, this.heft[1] * (this.alert > 0 ? 1 : 0.55), dt);
-    if (drawn || shot || this.alert > 0) { this.pose(dt); }                       // nobody is looking: the sums are enough
+    if (live) { this.train(dt); } else if (shot) { this.pose(dt); }
     if (!shot) { return null; }
     if (off > 0.02 || this.short > 0.02 || !sees || !this.open || this.layT > 0) { this.reload = 0; return null; }                    // not laid yet: hold it
     // the farther off you are the longer it takes over the next one: its guns are truer here than on the flat map, and

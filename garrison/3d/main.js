@@ -23,6 +23,8 @@ import { clamp, angleDelta } from '../core/rng.js';
 import { buildBlock, planOf, ray, M } from './block.js';
 import { Player, Foe, flight, leg, odds, strike3, G } from './crews.js';
 import { BREAK } from './modules.js';
+import { press } from './hulls.js';
+import { breech, dry, notch, crunch, debris, bite } from './feel.js';
 import { RANGE, RIDES, BACK as BACK_IN, inRange, buildTargetsOn, paintRange } from './range.js';
 import { Pads, PAD_WAIT } from './pads.js';
 import { Garage, lastTank } from './garage.js';
@@ -43,6 +45,11 @@ const STUFF = { bags: 'bags', tent: 'bags', wreck: 'steel', trap: 'steel', press
 const NEAR = 24;                               // m: closer than this the gun does not climb to the crosshair
 const AWAY = 30;                                                         // s before a crew you knocked out has a new tank, as in 2D
 const EXPOSED = 8;                                                       // s after hitting somebody that the rear is no shelter, as in 2D
+const TICK = 1 / 60;                                                     // s: the sums are done at this pace and no other, whatever the screen does
+/** The aiming circle is drawn larger than the true spread, so it can be seen: `tall` of the screen's height from the middle for a gun that spreads `of` rad, and at least `least` times. The factor is the same for every tank and all the time, and only changes with the zoom. */
+const CIRCLE = { of: 0.0015, tall: 0.036, least: 1.25 };
+/** How the eye behind the tank rides: m/s² it follows at once, how stiffly it catches up with the rest, how slowly bumps reach it, m it may trail. */
+const RIDE = { hold: 26, stiff: 13, bumps: 5, far: 1.1 };
 const SEE = 330;                                                         // m: the haze closes at 340
 
 class Game {
@@ -74,7 +81,7 @@ class Game {
     this.marks = new Marks(this.scene, this.block.ground); this.trails = new Trails(this.scene); this.snow = new Snow(this.scene, small ? 260 : 620);
     this.pads = new Pads(this.block, this.scene, $('signs'), RIDES.map((r) => ({ ...r, go: r.go || [this.start.x / TILE, this.start.y / TILE, this.start.angle] })));
 
-    this.shells = []; this.flying = []; this.look = { yaw: this.start.angle, pitch: -0.06 }; this.side = { yaw: 0, pitch: 0 }; this.back = clamp(+load('garrison3d.back') || (small ? 9.5 : 10.5), ...BACK); this.zoom = small ? 1 : 0; this.inScope = false; this.shake = 0;
+    this.shells = []; this.flying = []; this.look = { yaw: this.start.angle, pitch: -0.06 }; this.side = { yaw: 0, pitch: 0 }; this.back = clamp(+load('garrison3d.back') || (small ? 9.5 : 10.5), ...BACK); this.zoom = small ? 1 : 0; this.inScope = false; this.shake = 0; this.sway = { x: [0, 0, 0], v: [0, 0, 0], ride: 0 };
     this.aim = new Vector3(); this.layTo = new Vector3(); this.time = 0; this.score = [0, 0]; this.state = 'ready'; this.reachM = small ? 250 : SEE; this.scene.fog.far = this.reachM + 10; this.showT = 0; this.stats = { fired: 0, hit: 0, px: 0, opened: 0, ...loadJSON('garrison3d.stats') }; this.logs = { dealt: [], taken: [] }; this.swapT = 0;
     this.plan = planOf(this.block, small ? 1.5 : 2); this.map = $('map'); this.map.width = this.map.height = 400; this.chart = $('chart');
     this.controls = new Controls(this.view, {
@@ -93,12 +100,20 @@ class Game {
     this.frames = [];
   }
 
-  /** Build what is near the start behind the curtain, a slice at a time; the rest while you are reading, or driving. */
+  /** Build the map behind the curtain, a slice at a time, so nothing is left to be made while you play. A phone starts with what is near, and builds the rest while you read, or as you come to it. */
   async ready(tell) {
-    const { x, y } = this.start, near = this.small ? 130 : 180, all = this.block.jobs.filter((j) => Math.hypot(j.x - x / M, j.z - y / M) < near).length;
+    const { x, y } = this.start, near = this.small ? 150 : Infinity, all = this.block.jobs.filter((j) => Math.hypot(j.x - x / M, j.z - y / M) < near).length;
     for (let n = 0; this.block.work(x / M, y / M, 60, near); n++) { tell(1 - this.block.jobs.filter((j) => Math.hypot(j.x - x / M, j.z - y / M) < near).length / all); await new Promise((r) => setTimeout(r)); }
-    this._show(1); this._camera(0.016, true); this.last = performance.now();
+    // the crews learn every way through now, not on the first chase
+    for (const f of this.foes) { this.block.world.nav.nearest(f.x, f.y, 1e4, () => false); this.block.world.nav.path(f.x, f.y, x, y - 400); } await new Promise((r) => setTimeout(r));
+    this._show(1); this._camera(0.016, true); await this._warm(); this.last = performance.now();
     this.gl.setAnimationLoop((t) => this.frame(t));
+  }
+
+  /** Everything the graphics card has to be told once, told now: else the first look at each thing would hold a picture up. */
+  async _warm() {
+    this.gl.compile(this.scene, this.cam); let n = 0;
+    for (const t of this.block.tiles) { this.gl.initTexture(t.near.material.map); if (++n % 12 === 0) { await new Promise((r) => setTimeout(r)); } }
   }
 
   /** What is worth drawing from here: near things, and only the crews inside the haze. */
@@ -107,7 +122,7 @@ class Game {
     const { x, z } = this.cam.position, zoom = this.inScope ? ZOOMS[this.zoom] : 1, fine = Math.min(this.reachM, (this.small ? 55 : 80) * (this.lean ? 0.6 : 1) * zoom);
     // the more it magnifies the less it takes in: whole trees far off, but only where it points
     this.block.show(x, z, this.reachM, fine, zoom > 2 ? { x: this.dir.x, z: this.dir.z, near: 50, wide: Math.cos(0.12 + Math.atan(Math.tan((this.cam.fov * Math.PI) / 360) * Math.max(1, this.cam.aspect))) } : null);
-    for (const f of this.foes) { const d = Math.hypot(f.x / M - x, f.y / M - z); f.near = d < this.reachM; f.model3.root.visible = f.near; f.model3.fineLines(d < 75 * zoom, d < 42 * zoom); }
+    for (const f of this.foes) { const d = Math.hypot(f.x / M - x, f.y / M - z); f.near = d < this.reachM; f.model3.root.visible = f.near; const k = f.fine ? 1.1 : 1, j = f.links ? 1.1 : 1; f.fine = d < 75 * zoom * k; f.links = d < 42 * zoom * j; f.model3.fineLines(f.fine, f.links); }
     this.garage.show(x, z, zoom);
   }
 
@@ -200,28 +215,40 @@ class Game {
     if (ms <= 0) { return; }
     let dt = Math.min(0.1, ms / 1000);
     if (this.state === 'play') {
-      this.time += dt; this._look(dt);
-      const n = Math.ceil(dt / (1 / 60) - 0.15) || 1;
-      for (let i = 0; i < n; i++) { this.update(dt / n); }
+      this._look(dt);
+      // whole ticks only; what is left over says how far between the last two of them this picture is
+      this.spare = (this.spare || 0) + dt; let n = 0;
+      while (this.spare > TICK * 0.999 && n < 7) { this.spare -= TICK; n++; this.time += TICK; this.update(TICK); }
+      this.spare = clamp(this.spare, 0, TICK);
+      this._between(this.spare / TICK);
     } else if (this.state === 'ready') { this.look.yaw += dt * 0.05; }
     for (const k of this.tanks) { k.model3.wind(); }
     this._camera(dt); this._show(dt);
     this.block.trees.draw(this.cam.position, this.me.model3.root.position);
-    this.block.work(this.me.x / M, this.me.y / M, this.state === 'play' ? 3 : 14);
+    this.block.work(this.me.x / M, this.me.y / M, this.state === 'play' ? 3 : 14, this.state === 'play' ? 220 : Infinity);
     this.fx.lens(innerHeight * this.sharp, this.cam.fov, this.inScope ? Math.min(16, ZOOMS[this.zoom] * 2) : 0); this.fx.step(this.state === 'paused' ? 0 : dt, this.cam.position);
     this._shadow(); this.snow.step(this.state === 'paused' ? 0 : dt, this.cam, innerHeight * this.sharp); this.trails.step(this.state === 'play' ? dt : 0, this.shells);
+    for (let i = 0; i < this.fx.streaks.length; i++) { const b = this.shells[i], out = b && b.inside <= 0; this.fx.tracer(i, out && (b.at || b.p), out && b.v); }
     this._hud(dt);
     if (this.beasts.open) { this.beasts.step(dt); }
     this.gl.render(this.scene, this.cam);
     if (ms < 400) { this._pace(ms); }
   }
 
+  /** Show everything `k` of the way from the tick before to the last one. */
+  _between(k) {
+    this.k = k; for (const t of this.tanks) { if (t === this.me || t.near) { t.model3.blend(k); } }
+    for (const b of this.shells) { b.at = b.was ? (b.at || new Vector3()).lerpVectors(b.was, b.p, k) : null; }
+  }
+
   /** The shadow map follows you, a whole texel at a time so edges don't crawl. */
   _shadow() {
     // a strong sight looks past the shadows round your own tank: they go where it looks
     const out = this.inScope && ZOOMS[this.zoom] >= 8 ? clamp(this.aim.distanceTo(this.cam.position) - 12, 26, this.reachM) : 26; this.shadeAt = this.shadeAt === undefined || Math.abs(out - this.shadeAt) > 25 ? out : this.shadeAt;
-    const s = this.sun, step = (this.shadowR * 2) / s.shadow.mapSize.x * 4, f = this.dir ? this.shadeAt : 0, x = Math.round((this.me.x / M + (this.dir?.x || 0) * f) / step) * step, z = Math.round((this.me.y / M + (this.dir?.z || 0) * f) / step) * step;
-    const y = Math.round(this.block.ground.hill(x, z) / 3) * 3; s.target.position.set(x, y, z); s.position.set(x + this.sunAt.x * 110, y + this.sunAt.y * 110, z + this.sunAt.z * 110);
+    // moved by whole texels across the light's own picture: any other step makes every edge shimmer
+    const s = this.sun, step = (this.shadowR * 2) / s.shadow.mapSize.x * 4, f = this.dir ? this.shadeAt : 0, at = this.me.model3.root.position, x = at.x + (this.dir?.x || 0) * f, z = at.z + (this.dir?.z || 0) * f, A = this.shadeAxes ||= (() => { const n = this.sunAt, u = new Vector3(0, 1, 0).cross(n).normalize(); return [u, n.clone().cross(u)]; })();
+    const p = new Vector3(x, this.block.ground.hill(x, z), z); for (const a of A) { const q = p.dot(a); p.addScaledVector(a, Math.round(q / step) * step - q); }
+    s.target.position.copy(p); s.position.copy(p).addScaledVector(this.sunAt, 110);
     this.dome.position.copy(this.cam.position);
   }
 
@@ -238,11 +265,11 @@ class Game {
     }
     if (free !== this.wasFree) { this.wasFree = free; document.body.classList.toggle('free', free); }
     const scope = this.controls.scoped && !this.me.dead && !free;
-    if (w) { if (this.inScope) { this.zoom = clamp(this.zoom - w, 0, ZOOMS.length - 1); } else { this.back = clamp(this.back + w * 1.2, ...BACK); } }
+    if (w) { if (this.inScope) { const was = this.zoom; this.zoom = clamp(this.zoom - w, 0, ZOOMS.length - 1); if (this.zoom !== was) { notch(this.audio); } } else { this.back = clamp(this.back + w * 1.2, ...BACK); } }
     if (scope !== this.inScope) {
       // go on looking at the same spot from the other eye
       this.inScope = scope; document.body.classList.toggle('scoped', scope);
-      const from = this._eye(), d = this.aim.clone().sub(from).normalize();
+      const from = this._from(), d = this.aim.clone().sub(from).normalize(); this.far = null;
       this.look.yaw = Math.atan2(d.z, d.x); this.look.pitch = clamp(Math.asin(d.y), -0.75, 0.42);
       this.audio.ui();
     }
@@ -255,50 +282,84 @@ class Game {
   get facing() { return this.look.yaw + this.side.yaw; }
   _dir(yaw, pitch) { const c = Math.cos(pitch); return new Vector3(Math.cos(yaw) * c, Math.sin(pitch), Math.sin(yaw) * c); }
 
-  /** Where the eye is for a view along `d`; `apart`: for a view that isn't the one on the screen. */
-  _eye(dt = 0, d = this.viewNow, apart = false) {
-    const me = this.me;
-    if (this.inScope) { return me.model3.point('gun', [0, 0, 0]); }                             // down the gun itself: what it sees, a shell can reach
-    const p = new Vector3(me.x / M, (me.high || 0) + Math.max(3.4, me.model3.d.roof + 1.34), me.y / M), back = d.clone().negate(), far = this.back + Math.max(0, me.model3.d.roof - 2.45) * 3 + (d.y > 0 ? d.y * 4 : 0);
-    let l = this._room(p, back, far);
-    // never under the ground: nearer when you look up from it, higher where there is a hill behind you
-    const g = this.block.ground, floor = (me.high || 0) + 0.9, over = (q) => { q.y = Math.max(q.y, g.hill(q.x, q.z) + 0.9); return q; }; if (p.y + back.y * l < floor) { l = Math.max(1, Math.min(l, (floor - p.y) / back.y)); }
-    if (apart) { return over(p.addScaledVector(back, l)); }
-    // out at once when something is behind you, back again gently
-    this.reach = this.reach === undefined || l < this.reach ? l : this.reach + (l - this.reach) * (1 - Math.exp(-5 * dt));
-    return over(p.addScaledVector(back, Math.min(l, this.reach)));
+  /** The middle the eye behind the tank swings round: over the turret, and a little behind when the tank is stopped short or thrown. */
+  _pivot() {
+    const at = this.me.model3.root.position, s = this.sway, k = s.p ? this.k ?? 1 : 1, on = (i) => (s.p ? s.p[i] + (s.x[i] - s.p[i]) * k : s.x[i]);
+    return new Vector3(at.x + on(0), at.y + on(1) + Math.max(3.4, this.me.model3.d.roof + 1.34), at.z + on(2));
   }
 
-  /** How far back the eye has room for: a line down the middle and four round it, too wide apart to slip through a window together. */
+  /** A point on the line you look along, near the tank: down the gun itself in the scope, so what it sees a shell can reach. */
+  _from() { if (this.inScope) { return this.me.model3.point('gun', [0, 0, 0]); } const p = this._pivot(); p.y += this.raised || 0; return p; }
+
+  /** Where the eye is. */
+  _eye(dt) {
+    const me = this.me; if (this.inScope) { return this._from(); }
+    const d = this.viewNow, p = this._pivot(), back = d.clone().negate(), far = this.back + Math.max(0, me.model3.d.roof - 2.45) * 3 + (d.y > 0 ? d.y * 4 : 0), g = this.block.ground;
+    const [wall, soon] = this._room(p, back, far); let l = Math.min(wall, soon);
+    // never under the ground: nearer when you look up from it, higher where there is a hill behind you
+    const floor = me.model3.root.position.y + 0.9; if (p.y + back.y * l < floor) { l = Math.max(1, Math.min(l, (floor - p.y) / back.y)); }
+    // drawn in as something comes up behind you, at once only if it is there already; out again when it has been clear for a moment
+    if (this.reach === undefined) { this.reach = l; } this.held = (this.held || 0) - dt;
+    if (l < this.reach) { this.reach = Math.min(wall, this.reach + (l - this.reach) * (1 - Math.exp(-20 * dt))); this.held = 0.3; } else if (this.held <= 0) { this.reach += (l - this.reach) * (1 - Math.exp(-4 * dt)); }
+    p.addScaledVector(back, this.reach); this.raised = Math.max(0, g.hill(p.x, p.z) + 0.9 - p.y); p.y += this.raised; return p;
+  }
+
+  /**
+   * How far back the eye has room for: [what is right behind it, what is about to be]. The first is a line down the middle and
+   * four round it, too wide apart to slip through a window together. The second looks further out to the sides, and the
+   * further out a wall is the more room it leaves.
+   */
   _room(p, back, far) {
-    const h = Math.hypot(back.x, back.z) || 1, r = { x: -back.z / h, z: back.x / h }; let l = far;
-    for (const [u, v] of [[0, 0], [0.75, 0], [-0.75, 0], [0, 0.55], [0, -0.55]]) {
-      const w = ray(this.block, { x: p.x + r.x * u, y: p.y + v, z: p.z + r.z * u }, back, l + 0.6, { ground: false });
-      if (w && w.kind !== 'post') { l = Math.min(l, Math.max(1.6, w.t - 0.6)); }
-    }
-    return l;
+    const h = Math.hypot(back.x, back.z) || 1, r = { x: -back.z / h, z: back.x / h }; let wall = far, soon = far;
+    const look = (u, v) => { const w = ray(this.block, { x: p.x + r.x * u, y: p.y + v, z: p.z + r.z * u }, back, far + 0.6, { ground: false }); return w && w.kind !== 'post' ? Math.max(1.6, w.t - 0.6) : far; };
+    for (const [u, v] of [[0, 0], [0.75, 0], [-0.75, 0], [0, 0.55], [0, -0.55]]) { wall = Math.min(wall, look(u, v)); }
+    for (const u of [1.05, 1.4, 1.8, 2.3, 2.9]) { for (const s of [u, -u]) { soon = Math.min(soon, look(s, 0) + (u - 0.75) * 3.6); } }
+    return [wall, soon];
+  }
+
+  /** The eye keeps some of its way when the tank is stopped, rammed or thrown up, and catches up in a third of a second. */
+  _sway(dt) {
+    const s = this.sway, me = this.me, at = me.model3.root.position, bump = me.bumps ? me.bumps[0] : 0; s.p = [...s.x];
+    const now = [at.x, at.y - bump, at.z], v = s.at ? now.map((q, i) => (q - s.at[i]) / dt) : null; s.at = now;
+    if (!v || Math.hypot(...v) > 60) { s.v = [0, 0, 0]; s.w = null; s.x = [0, 0, 0]; s.p = null; s.ride = bump; s.y = 0; return; }
+    if (s.w) { const a = v.map((q, i) => q - s.w[i]), n = Math.hypot(...a), over = Math.max(0, n - RIDE.hold * dt) / (n || 1); for (let i = 0; i < 3; i++) { s.v[i] -= a[i] * over; } } s.w = v;
+    s.ride += (bump - s.ride) * (1 - Math.exp(-RIDE.bumps * dt)); const y = s.ride - bump; s.x[1] -= s.y || 0; s.y = y;
+    for (let i = 0; i < 3; i++) { s.v[i] += (-RIDE.stiff * RIDE.stiff * s.x[i] - 2 * RIDE.stiff * s.v[i]) * dt; s.x[i] = clamp(s.x[i] + s.v[i] * dt, -RIDE.far, RIDE.far); }
+    s.x[1] += y;
   }
 
   _camera(dt) {
     const d = this.dir = this.viewNow, eye = this._eye(dt);
     this.shake *= Math.exp(-7 * dt);
-    const s = this.shake * (this.inScope ? Math.min(0.35, (0.35 * 5) / ZOOMS[this.zoom]) : 1), w = this.time * 47;
-    this.cam.position.copy(eye); this.cam.up.set(0, 1, 0);
-    this.cam.lookAt(eye.x + d.x, eye.y + d.y + Math.sin(w) * s * 0.008, eye.z + d.z + Math.cos(w * 1.3) * s * 0.008);
+    // a blow moves the eye and tips the picture round its middle, but never turns it: the crosshair stays where you put it
+    const s = Math.min(9, this.shake), w = performance.now() * 0.047, side = this.inScope ? 0 : Math.sin(w * 1.3) * s * 0.016, up = this.inScope ? 0 : Math.sin(w) * s * 0.016, roll = Math.sin(w * 0.8) * s * (this.inScope ? 0.0018 : 0.0012), h = Math.hypot(d.x, d.z) || 1;
+    this.cam.position.set(eye.x - (d.z / h) * side, eye.y + up, eye.z + (d.x / h) * side); this.cam.up.set(-(d.z / h) * roll, 1, (d.x / h) * roll);
+    this.cam.lookAt(this.cam.position.x + d.x, this.cam.position.y + d.y, this.cam.position.z + d.z);
     const fov = this.inScope ? (Math.atan(Math.tan((FOV * Math.PI) / 360) / ZOOMS[this.zoom]) * 360) / Math.PI : FOV, close = this.inScope ? 1 : 0.25;
     if (this.cam.fov !== fov) { this.cam.fov = fov; this.cam.near = close; this.cam.updateProjectionMatrix(); this.showT = 0; }
     this.cam.updateMatrixWorld();
     this.me.model3.root.visible = !this.inScope;
   }
 
+  /**
+   * A distance that follows another without leaping: it glides along with small changes, waits a moment before it believes a big one
+   * (a trunk, a gap, the edge of a wall going by) and then goes there quickly. `sure`: no need to wait.
+   */
+  _glide(s, to, sure, dt) {
+    if (!s) { return { d: to, p: to, wait: 0 }; } s.p = s.d;
+    const r = Math.log(to / s.d);
+    if (Math.abs(r) < 0.05) { s.wait = 0; s.d += (to - s.d) * (1 - Math.exp(-25 * dt)); } else { s.wait += dt; if (sure || s.wait > 0.065) { s.d *= Math.exp(r * (1 - Math.exp(-15 * dt))); } }
+    return s;
+  }
+
   /** The spot under the crosshair. */
-  _findAim() {
-    const d = this.dirNow, eye = this._eye(0, d, !!(this.side.yaw || this.side.pitch)), skip = this.inScope ? 0.5 : Math.max(0, eye.distanceTo(new Vector3(this.me.x / M, eye.y, this.me.y / M)) - 1);
-    const o = eye.addScaledVector(d, skip), h = ray(this.block, o, d, 330);
+  _findAim(dt = TICK) {
+    const d = this.dirNow, o = this._from().addScaledVector(d, this.inScope ? 0.5 : -1), h = ray(this.block, o, d, 330);
     let t = h ? h.t : 330, tank = false;
     for (const f of this.foes) { if (!f.near) { continue; } const p = f.model3.root.position, u = (p.x - o.x) * d.x + (p.y + 1.4 - o.y) * d.y + (p.z - o.z) * d.z; if (u < -6 || u > t + 6 || Math.hypot(o.x + d.x * u - p.x, o.y + d.y * u - p.y - 1.4, o.z + d.z * u - p.z) > 7) { continue; } const q = f.model3.plateAt(o, d); if (q && q.t < t) { t = q.t; tank = true; } }
     for (const f of this.garage.list) { if (f.near) { const q = f.model3.plateAt(o, d); if (q && q.t < t) { t = q.t; tank = true; } } }
-    this.aim.copy(o).addScaledVector(d, Math.max(4, t));
+    this.far = this._glide(this.far, Math.max(4, t), tank, dt);
+    this.aim.copy(o).addScaledVector(d, this.far.d);
     this._layTo(o, d, tank);
   }
 
@@ -324,17 +385,17 @@ class Game {
 
   update(dt) {
     const { me, foes, controls: c, fx } = this;
-    this._findAim();
+    for (const t of this.tanks) { t.model3.back(); if (t === me || t.near) { t.model3.keep(); } } for (const b of this.shells) { b.was = b.p.clone(); }
+    this.k = 1;
     if (me.exposedT > 0) { me.exposedT -= dt; } if (this.swapT > 0) { this.swapT -= dt; }
     if (this.letGo && !c.firing && !c.down('Space')) { this.letGo = false; }                       // just picked a tank: lift the trigger first
     if (me.dead) {
-      me.speed = 0; me.vx = me.vy = 0; me.pose(dt); me.backT -= dt;
+      me.speed = 0; me.vx = me.vy = 0; me.backT -= dt;
       if (me.backT <= 0) { me.home(); this.look.yaw = this.start.angle; this.look.pitch = -0.06; this.reach = undefined; this.shells = this.shells.filter((b) => b.team !== 'enemy'); }
     } else {
       this._within(me, dt);
       if (!me.dead) { me.step(dt, c.drive, c.turn, this.layTo); }
-      if (me.thump > 0.15) { this.shake += me.thump * 3; this.audio.thud(me.thump); }
-      if (c.takeFire() && !me.dead && !this.letGo && this.swapT <= 0 && me.reload <= 0) { this._fire(me); }
+      if (me.knock > 1.5) { this._bump(me, me.knock, me.model3.point('body', [me.speed < 0 ? -3.2 : 3.2, 0.8, 0]), false); } me.knock = 0;
       this._dust(me, dt); this._fell(me, true); this.stats.px += Math.abs(me.speed) * dt;
       if (Math.abs(me.speed) > 20 || Math.abs(me.turnedBy) > 0.004) { this.marks.tread(me.x / M, me.y / M, me.angle, me.model3.d); }
       this.pads.step(dt, me, { tick: (n) => this.audio.tick(n), shut: (t) => { this.audio.denied(); this.say(t.label, (t.locked || 'sealed').toLowerCase()); }, open: (t) => this._leave(t), go: (t) => this._ride(t) });
@@ -344,9 +405,16 @@ class Game {
 
     for (const foe of foes) { this._crew(foe, dt); }
     for (let i = 0; i < foes.length; i++) { const a = foes[i]; if (!me.dead) { this._shove(me, a); } if (!a.dead) { for (let k = i + 1; k < foes.length; k++) { this._shove(a, foes[k]); } } }
+    // now that everybody stands where they will stand: your hull, your eye, the spot you look at, and only then the gun
+    for (const f of foes) { f.resettle(); }
+    if (me.dead) { me.pose(dt); } else { me.lie(dt); } me.moved = false;
+    this._sway(dt); this._findAim(dt);
+    if (!me.dead) { me.lay(dt, this.layTo); if (c.tap && me.reload > 0.15 && me.reloadSpan > 1) { dry(this.audio); } if (c.takeFire() && !this.letGo && this.swapT <= 0 && me.reload <= 0) { this._fire(me); } }
+    if (this.wasLoading && me.reload <= 0 && !me.dead) { breech(this.audio); } this.wasLoading = me.reload > 0 && me.reloadSpan > 1; this._bites(me, dt);
     this._shells(dt); this._turrets(dt);
     // where a shell fired now would end up
     if (!me.dead) { const { o, d } = me.bore(); this.lands = flight(this.block, o, d.multiplyScalar(me.shellSpeed3), [...foes.filter((f) => f.near), ...this.garage.list.filter((f) => f.near)], 2, 0.08); this.lands.odds = this.lands.tank && !this.lands.tank.parked && !this.lands.tank.dead ? odds(this.lands.plate, me.spec) : null; }
+    this._reads(dt);
   }
 
   /** A crew's turn. */
@@ -362,7 +430,7 @@ class Game {
       if (foe.near) { this._dust(foe, dt); this._fell(foe); }
     }
     foe.eyeT -= dt;
-    if (foe.eyeT <= 0) { foe.eyeT = 0.12; foe.visible = !foe.dead && foe.near && this._sees(foe); if (foe.visible) { foe.seenT = this.time; foe.seenAt = { x: foe.x, y: foe.y }; } foe.model3.outline(foe.visible ? '#e2521f' : '#262a1d', foe.visible ? 2.4 : 1.3); }
+    if (foe.eyeT <= 0) { foe.eyeT = 0.12; const sees = !foe.dead && foe.near && this._sees(foe); foe.sawT = sees ? 0.4 : (foe.sawT || 0) - 0.12; foe.visible = !foe.dead && foe.near && foe.sawT > 0; if (sees) { foe.seenT = this.time; foe.seenAt = { x: foe.x, y: foe.y }; } foe.model3.outline(foe.visible ? '#e2521f' : '#262a1d', foe.visible ? 2.4 : 1.3); }
   }
 
   /** Trees in the way go over. */
@@ -394,20 +462,44 @@ class Game {
     });
   }
 
-  /** Two hulls, each the box it looks like: where they overlap they are pushed apart the shortest way. */
+  /** What the marks on the screen go by. They follow what is there, but don't flicker with it: see _glide(), and a color or a word has to hold for a moment. */
+  _reads(dt) {
+    const l = this.lands, me = this.me, g = me.model3.point('gun', [0, 0, 0]); if (me.dead || !l) { this.reach3 = null; this.word = null; return; }
+    this.reach3 = this._glide(this.reach3, clamp(l.p.distanceTo(g), 1, 330), !!l.tank, dt);
+    const o = l.odds, parked = l.tank && l.tank.parked, short = !l.tank && !l.sky && this.aim.distanceTo(g) - l.p.distanceTo(g) > 6 && me.off < 0.03;
+    const now = { say: o ? o.say : parked ? 'mine' : short ? 'short' : '', plate: o ? l.plate.name : parked ? l.tank.spec.name : '', mm: o ? Math.round(o.worth) : 0 }, w = this.word ||= { ...now, t: 0, u: 0 };
+    w.u -= dt;
+    if (now.say === w.say && now.plate === w.plate) { w.t = 0; if (now.mm !== w.mm && w.u <= 0) { w.mm = now.mm; w.u = 0.15; } }
+    else { w.t += dt; if (w.t > (w.say && !now.say ? 0.12 : 0.06)) { Object.assign(w, now, { t: 0, u: 0.15 }); } }
+    this.rangeT = (this.rangeT || 0) - dt; const m = this.aim.distanceTo(me.model3.root.position); if (this.rangeT <= 0 && !(Math.abs(m - this.rangeM) < 0.8)) { this.rangeM = Math.round(m); this.rangeT = 0.12; }
+  }
+
+  /** Where the gun's own mark goes: down the bore as it is drawn just now, as far as it reaches, and down by what a shell drops on the way. */
+  _mark() {
+    const m = this.me.model3, g = m.point('gun', [0, 0, 0]), l = this.reach3.p + (this.reach3.d - this.reach3.p) * (this.k ?? 1), t = l / this.me.shellSpeed3, p = m.point('gun', [m.d.muzzle, 0, 0]).sub(g).normalize().multiplyScalar(l).add(g);
+    p.y -= 0.5 * G * t * t; return { p, l };
+  }
+
+  /** Two hulls that touch (hulls.js). The first touch in a while is a crash; what follows is pushing. */
   _shove(a, b) {
-    const dx = b.x - a.x, dy = b.y - a.y; if (Math.hypot(dx, dy) > 90) { return; }
-    let least = Infinity, nx = 0, ny = 0;
-    const P = a.corners(), Q = b.corners();
-    for (const w of [a.angle, a.angle + Math.PI / 2, b.angle, b.angle + Math.PI / 2]) {
-      const ux = Math.cos(w), uy = Math.sin(w); let p0 = Infinity, p1 = -Infinity, q0 = Infinity, q1 = -Infinity;
-      for (const [x, y] of P) { const v = x * ux + y * uy; p0 = Math.min(p0, v); p1 = Math.max(p1, v); }
-      for (const [x, y] of Q) { const v = x * ux + y * uy; q0 = Math.min(q0, v); q1 = Math.max(q1, v); }
-      const fore = p1 - q0, back = q1 - p0; if (fore <= 0 || back <= 0) { return; }
-      const o = Math.min(fore, back); if (o < least) { least = o; const s = fore < back ? 1 : -1; nx = ux * s; ny = uy * s; }
-    }
-    const p = Math.min(least, 6), k = b.dead ? 1 : a === this.me ? 0.8 : 0.5; a._move(-nx * p * k, -ny * p * k); if (!b.dead) { b._move(nx * p * (1 - k), ny * p * (1 - k)); }
-    if (a === this.me && a.vx * nx + a.vy * ny > 0) { if (Math.abs(a.speed) > 40) { this.audio.thud(0.7); this.shake += 1.5; } a.speed *= 0.7; }
+    const hit = press(a, b); if (!hit) { return; }
+    const met = a.met ||= new Map(), last = met.get(b) ?? -9; met.set(b, this.time);
+    if (this.time - last > 0.5 && hit.closing > 0.8) { this._crash(a, b, hit); }
+  }
+
+  /** Two tanks ran into each other at `closing` m/s. */
+  _crash(a, b, { closing, nx, ny }) {
+    const p = new Vector3((a.x + b.x) / 2 / M, 0, (a.y + b.y) / 2 / M); p.y = this.block.ground.height(p.x, p.z) + 0.9;
+    if (a === this.me) { this._bump(a, closing, p, true); } else if (a.near) { const k = clamp(closing / 14, 0.1, 1); this.audio.thud(k * clamp(1 - this._px(p) / 1100, 0, 1)); debris(this.fx, p, k, true); }
+  }
+
+  /** You ran into something at `v` m/s. */
+  _bump(me, v, p, steel) { const k = clamp(v / 12, 0, 1); this.shake += k * 4; crunch(this.audio, k, steel); debris(this.fx, p, k, steel); }
+
+  /** Pulling away and braking: the tracks throw up a little dust, at the end that bites. */
+  _bites(me, dt) {
+    const v = me.speed / M, a = (v - (this.wasV ?? v)) / dt; this.wasV = v; this.biteT = (this.biteT || 0) - dt; if (this.biteT > 0 || me.dead) { return; }
+    if (me.throttle && Math.abs(v) < 4 && Math.abs(a) > 1.5 && a * me.throttle > 0) { this.biteT = 0.12; bite(this.fx, me, -Math.sign(a), 0.7); } else if (Math.abs(v) > 3 && a * v < 0 && Math.abs(a) > 6) { this.biteT = 0.07; bite(this.fx, me, Math.sign(v), 0.9); }
   }
 
   _dust(tk, dt) {
@@ -472,7 +564,6 @@ class Game {
       }
       return false;
     });
-    for (let i = 0; i < fx.streaks.length; i++) { const b = this.shells[i], out = b && b.inside <= 0; fx.tracer(i, out && b.p, out && b.v); }
   }
 
   _strike(tk, hit, b) {
@@ -483,7 +574,7 @@ class Game {
     const near = clamp(1 - this._px(hit.p) / 1100, 0.3, 1);
     if (r.result === 'ricochet') { this.audio.ricochet(near, r.over); } else if (r.damage) { this.audio.hit(near); } else { this.audio.clang(near); }
     // the whole tank takes the blow
-    const side = angleDelta(tk.angle, Math.atan2(hit.d.z, hit.d.x)); tk.rockV[0] -= Math.cos(side) * 0.45; tk.rockV[1] -= Math.sin(side) * 0.45;
+    const side = angleDelta(tk.angle, Math.atan2(hit.d.z, hit.d.x)); tk.kick(-Math.cos(side) * 0.45, -Math.sin(side) * 0.45);
     if (r.damage) { tk.hitFlash3 = 1; }
     // and what it broke in there
     const crit = me.shield > 0 && !mine ? { broke: [], more: 0 } : tk.inside.take(hit.plate, r, hit.p, hit.d, b);
@@ -614,24 +705,26 @@ class Game {
     const playing = this.state === 'play', screen = (p) => this._screen(p);
     // the gun's own mark: where it points now, against where you are looking
     const mark = $('gun'), l = this.lands;
-    put(mark, playing && l && !me.dead ? this._screen(l.p) : null);
-    const o = l && l.odds, plate = $('plate');
-    mark.dataset.odds = o ? o.say : ''; mark.dataset.ready = me.reload <= 0 ? '1' : '';
-    // the circle every shell lands in, as wide as it is there
-    const sp = $('spread'), at = l && l.p && !me.dead && playing ? this._screen(l.p) : null, wide = at ? Math.max(3, (Math.tan(me.spread) * l.p.distanceTo(me.model3.point('gun', [0, 0, 0])) * innerHeight) / 2 / Math.tan((this.cam.fov * Math.PI) / 360) / Math.max(1, l.p.distanceTo(this.cam.position))) : 0;
+    const at3 = playing && l && !me.dead && this.reach3 ? this._mark() : null, at = at3 && this._screen(at3.p), w = this.word, plate = $('plate');
+    put(mark, at);
+    const say = at3 && w ? w.say : '';
+    mark.dataset.odds = say === 'mine' ? 'through' : say === 'short' ? '' : say; mark.dataset.ready = me.reload <= 0 ? '1' : '';
+    // the circle every shell lands in: to scale in a strong sight, drawn larger where to scale it would be too small to see
+    this.bloom = me.dead ? 1 : (this.bloom || 1) + (me.bloom - (this.bloom || 1)) * (1 - Math.exp((me.bloom > this.bloom ? -30 : -22) * dt));
+    const f = innerHeight / 2 / Math.tan((this.cam.fov * Math.PI) / 360), sp = $('spread'), wide = at ? (Math.tan((me.spread / me.bloom) * this.bloom) * at3.l * f * Math.max(CIRCLE.least, (CIRCLE.tall * innerHeight) / (CIRCLE.of * f))) / Math.max(1, at3.p.distanceTo(this.cam.position)) : 0;
     put(sp, at && [at[0] - wide, at[1] - wide]); if (at) { sp.style.width = sp.style.height = `${(wide * 2).toFixed(1)}px`; }
-    const root = me.model3.point('gun', [0, 0, 0]), short = l && !l.tank && !l.sky && this.aim.distanceTo(root) - l.p.distanceTo(root) > 6 && me.off < 0.03;
-    mark.classList.toggle('short', !!short);
-    if (o) { plate.textContent = `${l.plate.name} · ${Math.round(o.worth)} mm · ${{ track: 'nothing behind it', through: 'goes through', maybe: 'might go through', no: 'too thick', skip: 'will skip off' }[o.say]}`; plate.dataset.odds = o.say; } else { const p = l && l.tank && l.tank.parked; plate.textContent = p ? `${l.tank.spec.name} · shoot to take it` : short ? 'something in the way' : ''; plate.dataset.odds = p ? 'through' : short ? 'no' : ''; if (p) { mark.dataset.odds = 'through'; } }
+    mark.classList.toggle('short', say === 'short');
+    const text = say === 'mine' ? `${w.plate} · shoot to take it` : say === 'short' ? 'something in the way' : say ? `${w.plate} · ${w.mm} mm · ${{ track: 'nothing behind it', through: 'goes through', maybe: 'might go through', no: 'too thick', skip: 'will skip off' }[say]}` : ''; if (plate.textContent !== text) { plate.textContent = text; }
+    plate.dataset.odds = say === 'mine' ? 'through' : say === 'short' ? 'no' : say;
     this._ring(); this._insides();
     const span = me.reloadSpan, clip = me.spec.clip, ready = me.reload <= 0 || (span < 1 && !me.clipRefill); $('load').textContent = ready ? (clip ? `${me.clipLeft} READY` : 'READY') : me.reloadLeft; $('load').classList.toggle('ready', ready);
     $('hp').style.transform = `scaleX(${clamp(me.hp / me.maxHp, 0, 1)})`; $('hpn').textContent = me.dead ? 'KNOCKED OUT' : `${Math.ceil(me.hp).toLocaleString('en-US')} / ${me.maxHp.toLocaleString('en-US')} HP`; $('hp').classList.toggle('low', me.hp <= me.maxHp * 0.4);
     $('kmh').textContent = Math.round(Math.abs(me.speed) * 0.45); $('score').textContent = `${this.score[0]} : ${this.score[1]}`;
-    $('range').textContent = this.aim ? `${Math.round(this.aim.distanceTo(new Vector3(me.x / M, 2, me.y / M)))} m` : ''; $('power').textContent = `${ZOOMS[this.zoom]}×`;
+    $('range').textContent = this.rangeM === undefined ? '' : `${this.rangeM} m`; $('power').textContent = `${ZOOMS[this.zoom]}×`;
     // the crews: a tag over each one you can see, an arrow toward each that sees you and is not in the picture
     let eyes = 0, loaded = false; const taken = [];                    // two tags never on top of each other
     for (const f of foes) {
-      const sees = playing && !me.dead && !f.dead && f.seen; if (sees) { eyes++; loaded ||= f.reload <= 0.8; }
+      f.eyesT = f.seen ? 0.35 : (f.eyesT || 0) - dt; const sees = playing && !me.dead && !f.dead && f.eyesT > 0; if (sees) { eyes++; loaded ||= f.reload <= 0.8; }
       let at = null;
       if (playing && f.visible && !f.dead) { at = this._screen(f.model3.point('body', [0, 3.9, 0])); if (at && (at[0] < -20 || at[0] > innerWidth + 20)) { at = null; } if (at) { at[1] = Math.max(at[1], 78); for (let i = 0; i < taken.length; i++) { const q = taken[i]; if (Math.abs(q[0] - at[0]) < 125 && Math.abs(q[1] - at[1]) < 27) { at[1] = q[1] - 28; i = -1; if (at[1] < 40) { break; } } } taken.push(at); } }
       put(f.tag.el, at); f.tag.el.classList.toggle('eyes', sees);

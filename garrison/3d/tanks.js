@@ -9,7 +9,7 @@
 import { Mesher, shade, mix } from './mesh.js';
 import {
   Group, Mesh, LineSegments, BufferGeometry, Float32BufferAttribute, MeshLambertMaterial, LineBasicMaterial,
-  ShaderMaterial, BackSide, Matrix4, Color, Vector2, Vector3, NotEqualStencilFunc, AlwaysStencilFunc, ReplaceStencilOp,
+  ShaderMaterial, BackSide, Matrix4, Color, Vector2, Vector3, Quaternion, NotEqualStencilFunc, AlwaysStencilFunc, ReplaceStencilOp,
 } from './vendor/three.js';
 import { gear, gears, shift, tipped, tippedDesign, trackZones, KEYS } from './parts.js';
 import * as axis from './axis.js';
@@ -202,6 +202,21 @@ export class Model {
     const p = this.d.near.pitch, run = this.ran.uRun.value, roll = this.ran.uRoll.value, on = (v, d) => (((v + clamp(d / p, -0.36, 0.36)) % 1) + 1) % 1;
     run.set(on(run.x, l), on(run.y, r)); roll.set(roll.x + clamp(l, -0.13, 0.13), roll.y + clamp(r, -0.13, 0.13));
   }
+
+  /*
+   * The sums are done sixty times a second whatever the screen does, and a picture falls somewhere between two of them. So each
+   * part is shown on its way from where it was (keep) to where it is (blend), and put back before the next sum (back).
+   */
+  get _parts() { return this.parts ||= [this.root, this.body, this.turret, this.gun, ...(this.rocker ? [this.rocker] : [])].map((o) => ({ o, p: new Vector3(), q: new Quaternion(), P: new Vector3(), Q: new Quaternion(), E: o.rotation.clone() })); }
+  keep() { for (const s of this._parts) { s.p.copy(s.o.position); s.q.copy(s.o.quaternion); } this.kept = true; }
+  blend(k) {
+    if (!this.kept) { return; } if (this.mixed) { this._undo(); }
+    const r = this._parts[0]; if (r.p.distanceToSquared(r.o.position) > 4) { this.root.updateMatrixWorld(true); return; }                       // set down somewhere else: there is no way between
+    for (const s of this._parts) { s.P.copy(s.o.position); s.Q.copy(s.o.quaternion); s.E.copy(s.o.rotation); s.o.position.lerpVectors(s.p, s.P, k); s.o.quaternion.slerpQuaternions(s.q, s.Q, k); }
+    this.mixed = true; this.root.updateMatrixWorld(true);
+  }
+  _undo() { this.mixed = false; for (const s of this._parts) { s.o.position.copy(s.P); s.o.rotation.copy(s.E); } }
+  back() { if (this.mixed) { this._undo(); this.root.updateMatrixWorld(true); } }
 
   /** Call once posed: where everything now is, and the way back from it for the shells. */
   settle() {
