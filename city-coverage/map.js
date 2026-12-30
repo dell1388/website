@@ -393,7 +393,7 @@ export class WorldMap {
       const spot = [[x + r, y], [x - r - w, y], [x - w / 2, y - r - 5], [x - w / 2, y + r + 6]].find(([a, b]) => a > 2 && a + w < this.w - 2 && !taken.some((q) => a < q[2] && a + w > q[0] && b - 8 < q[3] && b + 8 > q[1]));
       if (!spot) { continue; }
       taken.push([spot[0] - 4, spot[1] - 8, spot[0] + w + 4, spot[1] + 8]);
-      g.fillStyle = st[i] ? INK.text : INK.missed;
+      g.fillStyle = st[i] || typed.has(i) ? INK.text : INK.missed;
       g.strokeText(t, spot[0], spot[1]); g.fillText(t, spot[0], spot[1]);
       n++;
     }
