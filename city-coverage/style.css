@@ -75,7 +75,7 @@ h1 { margin: 0 4px; font: 400 1.6rem/1 var(--head); letter-spacing: .03em; white
 .score .big b { margin-right: .1em; color: var(--ink); font-size: 3rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .bar { display: block; height: 10px; margin: 12px 0 10px; border: 1.5px solid var(--ink); background: var(--paper-2); overflow: hidden; }
 .bar i { display: block; height: 100%; width: 0; background: var(--olive); transition: width .5s; }
-.row { display: flex; white-space: nowrap; font-size: .87rem; justify-content: space-between; gap: 10px; color: var(--soft); font-variant-numeric: tabular-nums; }
+.row { display: flex; white-space: nowrap; font-family: Oswald, sans-serif; font-size: .95rem; justify-content: space-between; gap: 10px; color: var(--soft); font-variant-numeric: tabular-nums; }
 .rest { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: auto; }
 .tools { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0 16px 16px; }
 .tools button { min-height: 40px; padding: 0 8px; border: 2px solid var(--ink); border-radius: 2px; background: var(--paper); box-shadow: 2px 2px 0 rgba(38, 42, 29, .3); }
