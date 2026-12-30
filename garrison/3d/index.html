@@ -10,29 +10,30 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Saira+Stencil+One&family=Oswald:wght@400;600&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet" />
   <link rel="icon" href="/favicon.ico" sizes="48x48" />
-  <link rel="stylesheet" href="style.css?v=23" />
+  <link rel="stylesheet" href="style.css?v=24" />
   <!-- As on the front page: every module with a version, so that no browser mixes old and new.
        The 2D game's files carry a number of this page's own. Changed one of them, or one here? Bump them all. -->
   <script type="importmap">
   { "imports": {
-    "/garrison/3d/axis.js": "/garrison/3d/axis.js?v=23",
-    "/garrison/3d/east.js": "/garrison/3d/east.js?v=23",
-    "/garrison/3d/parts.js": "/garrison/3d/parts.js?v=23",
-    "/garrison/3d/west.js": "/garrison/3d/west.js?v=23",
-    "/garrison/3d/beasts.js": "/garrison/3d/beasts.js?v=23",
-    "/garrison/3d/block.js": "/garrison/3d/block.js?v=23",
-    "/garrison/3d/controls.js": "/garrison/3d/controls.js?v=23",
-    "/garrison/3d/crews.js": "/garrison/3d/crews.js?v=23",
-    "/garrison/3d/fx.js": "/garrison/3d/fx.js?v=23",
-    "/garrison/3d/garage.js": "/garrison/3d/garage.js?v=23",
-    "/garrison/3d/mesh.js": "/garrison/3d/mesh.js?v=23",
-    "/garrison/3d/solid.js": "/garrison/3d/solid.js?v=23",
-    "/garrison/3d/plates.js": "/garrison/3d/plates.js?v=23",
-    "/garrison/3d/modules.js": "/garrison/3d/modules.js?v=23",
-    "/garrison/3d/pads.js": "/garrison/3d/pads.js?v=23",
-    "/garrison/3d/tanks.js": "/garrison/3d/tanks.js?v=23",
-    "/garrison/3d/trace.js": "/garrison/3d/trace.js?v=23",
-    "/garrison/3d/vendor/three.js": "/garrison/3d/vendor/three.js?v=23",
+    "/garrison/3d/axis.js": "/garrison/3d/axis.js?v=24",
+    "/garrison/3d/east.js": "/garrison/3d/east.js?v=24",
+    "/garrison/3d/parts.js": "/garrison/3d/parts.js?v=24",
+    "/garrison/3d/west.js": "/garrison/3d/west.js?v=24",
+    "/garrison/3d/beasts.js": "/garrison/3d/beasts.js?v=24",
+    "/garrison/3d/block.js": "/garrison/3d/block.js?v=24",
+    "/garrison/3d/controls.js": "/garrison/3d/controls.js?v=24",
+    "/garrison/3d/crews.js": "/garrison/3d/crews.js?v=24",
+    "/garrison/3d/fx.js": "/garrison/3d/fx.js?v=24",
+    "/garrison/3d/garage.js": "/garrison/3d/garage.js?v=24",
+    "/garrison/3d/mesh.js": "/garrison/3d/mesh.js?v=24",
+    "/garrison/3d/solid.js": "/garrison/3d/solid.js?v=24",
+    "/garrison/3d/plates.js": "/garrison/3d/plates.js?v=24",
+    "/garrison/3d/country.js": "/garrison/3d/country.js?v=24",
+    "/garrison/3d/modules.js": "/garrison/3d/modules.js?v=24",
+    "/garrison/3d/pads.js": "/garrison/3d/pads.js?v=24",
+    "/garrison/3d/tanks.js": "/garrison/3d/tanks.js?v=24",
+    "/garrison/3d/trace.js": "/garrison/3d/trace.js?v=24",
+    "/garrison/3d/vendor/three.js": "/garrison/3d/vendor/three.js?v=24",
     "/garrison/content/site.js": "/garrison/content/site.js?v=3d6",
     "/garrison/content/tanks.js": "/garrison/content/tanks.js?v=3d6",
     "/garrison/core/audio.js": "/garrison/core/audio.js?v=3d6",
@@ -103,13 +104,13 @@
     <button id="tFire" class="round">FIRE</button>
   </div>
 
-  <div id="chartbox" class="panel"><span class="eyebrow">The city</span><canvas id="chart"></canvas></div>
+  <div id="chartbox" class="panel"><span class="eyebrow">The map</span><canvas id="chart"></canvas></div>
 
   <div id="curtain">
     <div class="panel card">
       <span class="eyebrow">garrison · 3D test</span>
-      <h1>The city</h1>
-      <p>You start in the Motor Pool, where nobody shoots at you. Shoot a parked tank to take it. Ten crews hold the north and Россия, over the bridges. The circle shows where your gun points and turns green when a shell would go through. Stand on a lit pad for three seconds to open its page.</p>
+      <h1>The whole map</h1>
+      <p>You start in the Motor Pool, where nobody shoots at you. Shoot a parked tank to take it. Ten crews hold the north and Россия, over the bridges. Nine more wait in the open country beyond, one of them the boss in the forest to the east. The circle shows where your gun points and turns green when a shell would go through. Stand on a lit pad for three seconds to open its page.</p>
       <ul class="keys">
         <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>drive</span></li>
         <li><kbd>MOUSE</kbd><span>look and aim</span></li>
@@ -120,7 +121,7 @@
         <li><kbd>C</kbd><span>hold to look round, gun stays put</span></li>
         <li><kbd>X</kbd><span>hold to free the mouse</span></li>
         <li><kbd>F</kbd><span>repair kit: tracks, ammo rack, fire</span></li>
-        <li><kbd>TAB</kbd><span>map of the city</span></li>
+        <li><kbd>TAB</kbd><span>the big map</span></li>
         <li><kbd>B</kbd><span>bestiary: every tank's numbers</span></li>
         <li><kbd>H</kbd><span>hit log on and off (X, then point at a hit)</span></li>
         <li><kbd>R</kbd><span>back to the start</span></li>
@@ -140,6 +141,6 @@
     </div>
   </div>
 
-  <script type="module" src="main.js?v=23"></script>
+  <script type="module" src="main.js?v=24"></script>
 </body>
 </html>

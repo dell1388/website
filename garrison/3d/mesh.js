@@ -24,7 +24,7 @@ const QUIET = { quiet: true };
 let ids = 0;
 
 export class Mesher {
-  constructor() { this.pos = []; this.nor = []; this.col = []; this.grp = []; this.group = null; this.inked = true; }
+  constructor() { this.pos = []; this.nor = []; this.col = []; this.grp = []; this.group = null; this.inked = true; this.long = 1; }
 
   get tris() { return this.pos.length / 9; }
 
@@ -33,12 +33,15 @@ export class Mesher {
     let m = cross(a, b, c);
     if (!m[0] && !m[1] && !m[2]) { return; }
     if (m[0] * n[0] + m[1] * n[1] + m[2] * n[2] < 0) { [b, c, cb, cc] = [c, b, cc, cb]; m = [-m[0], -m[1], -m[2]]; }
-    this.pos.push(...a, ...b, ...c); this.nor.push(...m, ...m, ...m);
+    this.pos.push(...a, ...b, ...c); if (this.long !== 1) { m = m.map((v) => v * this.long); } this.nor.push(...m, ...m, ...m);
     this.col.push(...rgb(ca), ...rgb(cb), ...rgb(cc)); this.grp.push(this.inked ? this.group : this.group || QUIET);
   }
 
   /** What `f` adds is one rounded piece: faces that meet at less than `deg` run into each other. */
   soft(deg, f) { const was = this.group; this.group = { cos: Math.cos((deg * Math.PI) / 180), ink: this.inked }; f(); this.group = was; }
+
+  /** What `f` adds is timber: its normals are half as long, which the city's shader takes as a sign to draw grain and not bricks. */
+  wood(f) { const was = this.long; this.long = 0.5; f(); this.long = was; }
 
   /** What `f` adds gets no ink lines: small round things that would turn black. */
   quiet(f) { const was = this.inked; this.inked = false; f(); this.inked = was; }
@@ -140,13 +143,13 @@ export class Mesher {
   /** Rounded pieces share their normals where they run into each other. */
   _round() {
     const at = new Map(), p = this.pos, key = (i, g) => `${g.id ||= ++ids}|${Math.round(p[i] * 2000)},${Math.round(p[i + 1] * 2000)},${Math.round(p[i + 2] * 2000)}`;
-    const face = (t) => { const i = t * 9; return [this.nor[i], this.nor[i + 1], this.nor[i + 2]]; }, area = (t) => { const i = t * 9, a = [p[i + 3] - p[i], p[i + 4] - p[i + 1], p[i + 5] - p[i + 2]], b = [p[i + 6] - p[i], p[i + 7] - p[i + 1], p[i + 8] - p[i + 2]]; return Math.hypot(a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]); };
+    const face = (t) => { const i = t * 9; const l = Math.hypot(this.nor[i], this.nor[i + 1], this.nor[i + 2]) || 1; return [this.nor[i] / l, this.nor[i + 1] / l, this.nor[i + 2] / l]; }, area = (t) => { const i = t * 9, a = [p[i + 3] - p[i], p[i + 4] - p[i + 1], p[i + 5] - p[i + 2]], b = [p[i + 6] - p[i], p[i + 7] - p[i + 1], p[i + 8] - p[i + 2]]; return Math.hypot(a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]); };
     const flat = this.grp.map((g, t) => (g && g !== QUIET ? { n: face(t), a: area(t) } : null));
     flat.forEach((f, t) => { if (f) { for (let c = 0; c < 3; c++) { const k = key(t * 9 + c * 3, this.grp[t]); (at.get(k) || at.set(k, []).get(k)).push(f); } } });
     const out = this.nor.slice();
     flat.forEach((f, t) => { if (!f) { return; } for (let c = 0; c < 3; c++) {
       const i = t * 9 + c * 3, s = [0, 0, 0]; for (const q of at.get(key(i, this.grp[t]))) { if (q.n[0] * f.n[0] + q.n[1] * f.n[1] + q.n[2] * f.n[2] >= this.grp[t].cos - 1e-4) { s[0] += q.n[0] * q.a; s[1] += q.n[1] * q.a; s[2] += q.n[2] * q.a; } }
-      const l = Math.hypot(...s) || 1; out[i] = s[0] / l; out[i + 1] = s[1] / l; out[i + 2] = s[2] / l;
+      const l = (Math.hypot(...s) || 1) / (Math.hypot(this.nor[i], this.nor[i + 1], this.nor[i + 2]) || 1); out[i] = s[0] / l; out[i + 1] = s[1] / l; out[i + 2] = s[2] / l;
     } });
     return out;
   }

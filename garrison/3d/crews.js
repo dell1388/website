@@ -187,6 +187,7 @@ export class Player extends Bodied(Tank) {
     if (lay !== null) { turn = clamp(lay * 5, -1, 1); }
     const top = this.maxSpeed / M, v = this.speed / M;
     this.throttle = drive;
+    this.loud = Math.max(0, (this.loud || 0) - dt);
     const lame = this.inside.lame; if (lame) { drive = 0; }                          // a track is off: it can only drag itself round
     let a = 0;
     if (drive > 0) { a = v < 0 ? 13 : this.feel.pull * (1 - 0.72 * (v / top)) * drive; } else if (drive < 0) { a = v > 0.2 ? -13 : -5.5; }
@@ -226,6 +227,7 @@ export class Player extends Bodied(Tank) {
 const HEFT = {
   pz4: [0.46, 0.8, 3.6, 1], leopard1: [0.52, 0.95, 4.6, 0.68], panther: [0.42, 0.75, 3.4, 1], tiger1: [0.36, 0.6, 2.8, 1], tiger2: [0.34, 0.62, 2.6, 1],
   jagdpanther: [0.42, 0.5, 3, 1], is4: [0.34, 0.6, 2.6, 1], isu152: [0.36, 0.4, 2.8, 1], obj268: [0.42, 0.5, 3, 1],
+  leopard2: [0.5, 0.95, 4.4, 0.8],
 };
 
 export class Foe extends Bodied(Enemy) {
@@ -254,6 +256,7 @@ export class Foe extends Bodied(Enemy) {
     const a0 = this.angle, v0 = this.speed, t0 = this.turret, x0 = this.x, y0 = this.y, lame = this.inside.lame;
     this.time3 = (this.time3 || 0) + dt; this.others = crews;
     const shot = this.think(dt, { player, world: this.world, enemies: crews });
+    this._giveWay(dt, crews);
     if (lame) { this.x = x0; this.y = y0; this.speed = 0; this.stuckT = 0; this.angle = a0 + angleDelta(a0, this.angle) * BREAK.track.turn; }
     this.speed = clamp(this.speed, v0 - 5 * M * dt, v0 + this.heft[2] * M * dt);
     this.turnedBy = angleDelta(a0, this.angle);
@@ -263,6 +266,8 @@ export class Foe extends Bodied(Enemy) {
     let d;
     const sees = this.seen && !player.dead;
     this.layT = Math.max(0, (this.layT || 0) - dt);
+    // the first shell after losing you takes longer the farther off you are: time to find cover once you are seen
+    if (sees) { if (this.time3 - (this.sawAt ?? -99) > 6) { this.layT = Math.max(this.layT, Math.hypot(player.x - this.x, player.y - this.y) / M / 55); } this.sawAt = this.time3; }
     if (sees) {
       const mark = this.markOn(player, dt), lead = Math.hypot(mark.x - this.x / M, mark.z - this.y / M) / this.shellSpeed3;
       mark.x += (player.vx / M) * lead * 0.85; mark.z += (player.vy / M) * lead * 0.85;
@@ -280,6 +285,17 @@ export class Foe extends Bodied(Enemy) {
     const wide = this.ai.spread * Math.hypot(player.x - this.x, player.y - this.y) / M;
     this.layT = (this.reloadTime * this.inside.load) / Math.max(0.2, 1 - Math.exp(-2.4 / (wide * wide)));
     return this.shoot();
+  }
+
+  /** Two that meet in a street would push nose to nose for ever: each edges to its right. */
+  _giveWay(dt, crews) {
+    if (Math.abs(this.throttle) < 0.1) { return; }
+    const c = Math.cos(this.angle), s = Math.sin(this.angle);
+    for (const o of crews) {
+      const dx = o.x - this.x, dy = o.y - this.y; if (o === this || o.dead || Math.abs(dx) > 180 || Math.abs(dy) > 180) { continue; }
+      const on = dx * c + dy * s, off = dy * c - dx * s; if (on < 10 || on > 170 || Math.abs(off) > 42 || Math.cos(o.angle - this.angle) * o.speed > 30) { continue; }
+      this._move(-s * 20 * dt, c * 20 * dt); return;
+    }
   }
 
   /**
@@ -302,6 +318,8 @@ export class Foe extends Bodied(Enemy) {
     this.spotAt = this.time3 + 0.12;
     const m = player.model3, eye = this.model3.point('turret', [0, this.model3.d.roof - this.model3.d.ring[1] + 0.2, 0]), gun = this.model3.point('gun', [0, 0, 0]), reach = this.sight / M;
     this.mark3 = null; this.open = false; this.pick = null;
+    // trees between you hide you, until you fire
+    if (!(player.loud > 0)) { const p = m.point('body', [0, 1.6, 0]).sub(eye), far = p.length(); if (far > 45 && far < reach && this.block.trees.veil(eye, p.normalize(), far) >= VEIL) { return null; } }
     for (const q of m.d.armor.turret.length ? MARKS : LOW) {
       const p = m.point(...q), far = p.distanceTo(eye); if (far > reach || ray(this.block, eye, p.clone().sub(eye).normalize(), far - 0.6, { ground: false })) { continue; }
       if (!this.pick) { this.pick = q; this.mark3 = {}; }
@@ -319,6 +337,7 @@ export class Foe extends Bodied(Enemy) {
   }
 }
 
+const VEIL = 6;                                                                // this many trees in the way and a crew doesn't see you
 const LOW = [['body', [0, 1.25, 0]], ['body', [2.2, 1.0, 0.9]], ['body', [2.2, 1.0, -0.9]], ['body', [-2.6, 1.3, 0.9]], ['body', [-2.6, 1.3, -0.9]]];                 // the Strv 103 has no turret to aim for
 const MARKS = [['body', [0.4, 1.15, 0]], ['turret', [0.2, 0.42, 0]], ['body', [2.4, 1.2, 0.9]], ['body', [2.4, 1.2, -0.9]], ['body', [-2.4, 1.2, 0.9]], ['body', [-2.4, 1.2, -0.9]]];
 
@@ -362,9 +381,9 @@ export function flight(block, p, v, tanks, time = 0.7, step = 0.07) {
 }
 
 /** One short straight leg of it. */
-export function leg(block, a, u, tanks, dt) {
+export function leg(block, a, u, tanks, dt, trees = false) {
   const d = u.clone(); d.y -= 0.5 * G * dt; const l = d.length() * dt; d.normalize();
-  let best = ray(block, a, d, l, { trees: true }), out = best && { l: best.t, wall: best };
+  let best = ray(block, a, d, l, { trees }), out = best && { l: best.t, wall: best };
   for (const tk of tanks) {
     const h = tk.model3.plateAt(a, d);
     if (h && h.t <= l && (!out || h.t < out.l)) { out = { l: h.t, tank: tk, plate: h }; }

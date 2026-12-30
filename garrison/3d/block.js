@@ -1,10 +1,10 @@
 /*
  * THE CITY
  * ========
- * The real map's city (garrison/content/site.js, laid out by garrison/world/), stood up in 3D: the
+ * The real map (garrison/content/site.js, laid out by garrison/world/), stood up in 3D: the
  * same streets, rooms and houses in the same places, 8 px to the metre. What the 2D game knows only
- * as an outline gets a height here, so a shell can go over a low wall and not a house. The country
- * round the city (world/wilds.js) isn't here yet: rubble closes the way out.
+ * as an outline gets a height here, so a shell can go over a low wall and not a house. What
+ * stands in the country round the city is drawn by country.js; rubble and dragon's teeth close the way out.
  *
  * What stops a shell, a look or the camera is the very triangles you see (solid.js): a shell goes
  * through a window and over the low end of a broken wall. Squares are made nearest first, a little at
@@ -16,13 +16,14 @@
 import { buildWorld, TILE } from '../world/world.js';
 import { buildNav } from '../world/nav.js';
 import { rectPoly, bbox, insideConvex, nearLine, lineNear } from '../world/geom.js';
-import { CITY as TOWN, CHASE_LINE } from '../content/site.js';
+import { MAP, CHASE_LINE } from '../content/site.js';
 import { TONES as MAP_TONES, FONT } from '../render/palette.js';
 import { Ground } from '../render/ground.js';
 import { makeRng, TAU, clamp } from '../core/rng.js';
 import { Mesher, shade, mix } from './mesh.js';
 import { Tris } from './solid.js';
 import { hulk } from './tanks.js';
+import { SOLID_OUT, STAND_OUT, REACH_OUT, izba, edging, woods, Trees, Grass } from './country.js';
 import { Group, Mesh, InstancedMesh, MeshLambertMaterial, BufferGeometry, Float32BufferAttribute, CanvasTexture, SRGBColorSpace, RepeatWrapping, Matrix4, Quaternion, Vector3, Color } from './vendor/three.js';
 
 export const M = 8;                                     // px to the metre
@@ -34,11 +35,11 @@ const WATER = -0.85, BED = -2;                          // m: the river, and wha
 const TONES = MAP_TONES.map((t) => t.map((c) => { const [r, g, b] = mix(c, '#9a9182', 0.3), l = r * 0.3 + g * 0.6 + b * 0.1; return [r, g, b].map((v) => l + (v - l) * 0.86); }));
 
 /** The part of the map you can drive, in tiles, and how much more round it is only scenery. */
-const AREA = { x: TOWN.x, y: TOWN.y, w: TOWN.w, h: TOWN.h };
+const AREA = { x: 0, y: 0, w: MAP.width, h: MAP.height };
 const SCENERY = 7;
 
 const seedOf = (a) => Math.floor((a.seed ?? Math.abs(Math.sin((a.x || a.poly[0][0]) * 12.9 + (a.y || a.poly[0][1]) * 78.2))) * 1e9) || 1;
-const metres = (poly) => poly.map(([x, y]) => [x / M, y / M]);
+export const metres = (poly) => poly.map(([x, y]) => [x / M, y / M]);
 const middle = (p) => [p.reduce((s, q) => s + q[0], 0) / p.length, p.reduce((s, q) => s + q[1], 0) / p.length];
 
 export function buildBlock({ sharp = 1 } = {}) {
@@ -47,11 +48,12 @@ export function buildBlock({ sharp = 1 } = {}) {
   const area = { x0, y0, x1, y1 }, far = { x0: x0 - m, y0: y0 - m, x1: x1 + m, y1: y1 + m };
   world.offMap = (x, y) => x < x0 + 6 || y < y0 + 6 || x > x1 - 6 || y > y1 - 6;
   const art = world.art.filter((a) => a.box.x1 > far.x0 && a.box.x0 < far.x1 && a.box.y1 > far.y0 && a.box.y0 < far.y1);
-  const banks = barricades(world, area, makeRng(1942)).map((poly) => ({ kind: 'heap', poly, tone: 4, tall: 2.5, steep: true, coarse: true }));
+  const banks = edging(world, area, makeRng(1942));
+  for (const a of art) { if (a.kind === 'house' && a.tone === 5 && world.countryAt(a.x, a.y)) { a.logs = true; } }
   refit(world, art);
   world.nav = buildNav(world, CHASE_LINE - 1);
 
-  const block = { world, area, far, prisms: [], group: new Group(), cells: [], tiles: [], jobs: [] };
+  const block = { world, area, far, prisms: [], group: new Group(), cells: [], tiles: [], jobs: [], small: sharp < 1 };
   const ground = block.ground = terrain(world, art, area);
   const things = [...art, ...banks];
   for (const a of things) { SOLID[a.kind]?.(a, block.prisms); }
@@ -69,22 +71,35 @@ export function buildBlock({ sharp = 1 } = {}) {
   block.squares = [...squares.values()];
   for (const q of block.squares) {
     const job = { x: q.x, z: q.z, run() {
-      const b = { m: new Mesher(), f: new Mesher(), ground, rng: null }, runs = [];
+      const b = { m: new Mesher(), f: new Mesher(), t: new Mesher(), ground, rng: null }, runs = [];
       for (const a of q.things) { b.rng = makeRng(seedOf(a)); STAND[a.kind]?.(a, b); runs.push([b.m.tris, a.kind]); FINE[a.kind]?.(a, b); }
       q.tris = new Tris(b.m.pos, runs);
       const add = (m, cast) => { if (!m.tris) { return null; } const o = new Mesh(m.geometry(), stone); o.castShadow = cast; o.receiveShadow = true; o.matrixAutoUpdate = false; block.group.add(o); return o; };
-      block.cells.push({ x: q.x, z: q.z, main: add(b.m, true), fine: add(b.f, false) });
+      block.cells.push({ x: q.x, z: q.z, main: add(b.m, true), fine: add(b.f, false), thin: add(b.t, true) });
     } };
     block.jobs.push(job);
     /** Make it now if it isn't there yet. */
     q.make = () => { const i = block.jobs.indexOf(job); if (i >= 0) { block.jobs.splice(i, 1); job.run(); } return q.tris; };
   }
   land(block, art, sharp);
-  const distant = skyline(far); block.squares.push({ box: [-1e5, -1e5, 1e5, 1e5], tris: new Tris(distant.geometry.attributes.position.array, [[Infinity, 'house']]) });
+  const distant = skyline(world, far); block.squares.push({ box: [-1e5, -1e5, 1e5, 1e5], tris: new Tris(distant.geometry.attributes.position.array, [[Infinity, 'house']]) });
   const posts = signs(art);
   block.group.add(plain(world, far), distant, water(world, far), ...posts.map((p) => p.group));
   block.group.traverse((o) => { o.matrixAutoUpdate = false; o.updateMatrix(); });
-  block.trees = new Trees(art.filter((a) => a.kind === 'tree' || a.kind === 'pine'), ground, block.group, posts);
+  const grown = art.filter((a) => a.kind === 'tree' || a.kind === 'pine');
+  { // seen from the ground the forest needs more trunks than its picture from above
+    const rng = makeRng(4242), [bx, by, bw, bh] = world.country.find((c) => c.id === 'forest').box;
+    for (let i = 0; i < (sharp < 1 ? 700 : 1300); i++) {
+      const x = (bx + rng() * bw) * T, y = (by + rng() * bh) * T, seed = rng(); if (world.countryAt(x, y)?.id !== 'forest' || y > world.pxH) { continue; }
+      const den = Math.hypot(x - world.lair.x * T, y - world.lair.y * T) < world.lair.r * T + 20;
+      if (den || world.roadGap(x, y) < 14 || nearLine(world.river.line, x, y).d < world.river.hw + 16 || [0, 1, 2, 3, 4].some((k) => world.isBlockedPx(x + (k && Math.cos(k * 1.57) * 10), y + (k && Math.sin(k * 1.57) * 10)))) { continue; }
+      grown.push({ kind: 'pine', x, y, r: 24 + seed * 14, seed });
+    }
+  }
+  for (const a of grown) { a.out = world.countryAt(a.x, a.y)?.id; }
+  for (const a of art) { if (a.kind === 'net') { for (let i = 0; i < 8; i++) { const q = (i / 8) * TAU + 0.39; grown.push({ kind: 'pole', x: a.x + Math.cos(q) * a.r * 1.06, y: a.y + Math.sin(q) * a.r * 0.87, r: 8, seed: i / 9 }); } } }
+  block.trees = new Trees(grown, ground, block.group, posts, seedOf);
+  block.grass = new Grass(world, ground, block.group, sharp < 1 ? 350 : 1100, sharp < 1 ? 28 : 46);
   block.fires = world.fires.filter((f) => f.x > far.x0 && f.x < far.x1 && f.y > far.y0 && f.y < far.y1).map((f) => ({ x: f.x / M, z: f.y / M, y: topAt(block, f.x / M, f.y / M), k: f.k }));
 
   /** Make more of it, what is nearest to (x, z) first, for about `ms`. True while there is more to do within `reach` m. */
@@ -101,8 +116,9 @@ export function buildBlock({ sharp = 1 } = {}) {
 
   /** Show what matters from here: `far` m of city, and the small stuff only close by. */
   block.show = (x, z, far, fine) => {
-    for (const c of block.cells) { const d = Math.hypot(c.x - x, c.z - z); if (c.main) { c.main.visible = d < far; } if (c.fine) { c.fine.visible = d < fine; } }
+    for (const c of block.cells) { const d = Math.hypot(c.x - x, c.z - z); if (c.main) { c.main.visible = d < far; } if (c.thin) { c.thin.visible = d < far; } if (c.fine) { c.fine.visible = d < fine; } }
     for (const t of block.tiles) { const d = Math.hypot(t.x - x, t.z - z), n = d < fine + 40; t.near.visible = n; t.off.visible = !n && d < far + 60; }
+    block.trees.show(x, z, Math.min(far, fine), far); block.grass.show(x, z);
   };
   return block;
 }
@@ -121,9 +137,9 @@ const DRUMS = [0, 1, 2, 3].flatMap((i) => [-1, 1].map((s) => [-8.5 + i * 5, s * 
 /* ------------------------------------------------------------------ what stops a shell */
 
 /** How far each kind of thing sticks out past its outline on the map, m. */
-const REACH = { silos: 4, wreck: 3, tower: 4, stump: 2, post: 2, heap: 2.5, tent: 1 };
+const REACH = { ...REACH_OUT, silos: 4, wreck: 3, tower: 4, stump: 2, post: 2, heap: 2.5, tent: 1 };
 
-const prism = (poly, h, kind, low = false) => {
+export const prism = (poly, h, kind, low = false) => {
   const p = poly.map(([x, y]) => [x / M, y / M]), b = bbox(p);
   return { poly: p, h, kind, low, x0: b.x0, z0: b.y0, x1: b.x1, z1: b.y1 };
 };
@@ -174,23 +190,6 @@ export function ray(block, o, d, max, { ground = true, trees = false } = {}) {
   }
   if (!hit) { return null; }
   return { t: best, x: o.x + d.x * best, y: o.y + d.y * best, z: o.z + d.z * best, nx: n[0], ny: n[1], nz: n[2], kind: hit === 'ground' ? null : hit.kind, tree: hit.tree };
-}
-
-/** Rubble across every street that leaves the area, and along whatever else of its edge is open. */
-function barricades(world, a, rng) {
-  const out = [], step = 7 * M, thick = 3.2 * M;
-  const sides = [[a.x0, a.y0, a.x1, a.y0, 0, 1], [a.x0, a.y1, a.x1, a.y1, 0, -1], [a.x0, a.y0, a.x0, a.y1, 1, 0], [a.x1, a.y0, a.x1, a.y1, -1, 0]];
-  for (const [ax, ay, bx, by, nx, ny] of sides) {
-    const len = Math.hypot(bx - ax, by - ay), dx = (bx - ax) / len, dy = (by - ay) / len;
-    for (let s = step / 2; s < len; s += step) {
-      const x = ax + dx * s + nx * thick * 0.4, y = ay + dy * s + ny * thick * 0.4;
-      const ends = [-1, 0, 1].map((k) => world._hit(x + dx * k * step * 0.4, y + dy * k * step * 0.4, (q) => !q.low));
-      if (ends.every(Boolean)) { continue; }
-      const p = rectPoly(x, y, step * rng.range(1.0, 1.14), thick * rng.range(0.9, 1.2), Math.atan2(dy, dx) + rng.range(-0.06, 0.06));
-      world.addSolid(p); out.push(p);
-    }
-  }
-  return out;
 }
 
 /* ------------------------------------------------------------------ the ground */
@@ -266,12 +265,13 @@ function worn(material, body, extra = {}) {
 
 function masonry() {
   return worn(new MeshLambertMaterial({ vertexColors: true }), `
-    { float up = abs(vWn.y);
+    { float len = length(vWn), up = abs(vWn.y) / len;
       vec2 uv = up > 0.6 ? vWp.xz : vec2(dot(vWp.xz, normalize(vec2(-vWn.z, vWn.x) + 1e-5)), vWp.y);
       float far = clamp(1.0 - length(fwidth(uv)) * 9.0, 0.0, 1.0);
       float stain = vn(uv * 0.45) * 0.55 + vn(uv * 1.7 + 9.0) * 0.45;
       float k = 0.80 + 0.36 * stain + (vn(uv * 9.0) - 0.5) * 0.16 * far;
-      if (up < 0.12) {
+      if (len < 0.75) { k = 0.84 + 0.2 * stain + (vn(vec2(uv.x * 0.9, uv.y * 13.0)) - 0.5) * 0.34 * far; }                 // timber
+      else if (up < 0.12) {
         vec2 b = vec2(uv.x / 0.62, uv.y / 0.27); b.x += 0.5 * mod(floor(b.y), 2.0); vec2 f = fract(b);
         float bare = smoothstep(0.46, 0.60, vn(uv * 0.33 + 31.0));
         float gap = max(step(0.90, f.x), step(0.84, f.y));
@@ -287,12 +287,12 @@ function masonry() {
  */
 function land(block, art, sharp) {
   const { world, far, ground } = block;
-  const flat = new Set(['floor', 'rubble', 'chevron', 'track', 'redstar', 'ring', 'glow', 'river', 'rails', 'scorch', 'paint', 'banner', 'frontline', 'border', 'sheet', 'field']);
+  const flat = new Set(['floor', 'rubble', 'chevron', 'track', 'redstar', 'ring', 'glow', 'river', 'rails', 'scorch', 'paint', 'banner', 'frontline', 'border', 'sheet', 'field', 'pond', 'den']);
   const lying = art.filter((a) => flat.has(a.kind)), craters = art.filter((a) => a.kind === 'crater'), painter = new Ground({ ...world, art: lying });
   const setts = settPicture(), W = far.x1 - far.x0, H = far.y1 - far.y0, nx = Math.round(W / 640), ny = Math.round(H / 640), w = W / nx, h = H / ny;
   for (let j = 0; j < ny; j++) {
     for (let i = 0; i < nx; i++) {
-      const x = far.x0 + i * w, y = far.y0 + j * h;
+      const x = far.x0 + i * w, y = far.y0 + j * h, wild = world.countryAt(x + w / 2, y + h / 2) || y + h / 2 < 0 || x + w / 2 > world.city.x1;
       block.jobs.push({ x: (x + w / 2) / M, z: (y + h / 2) / M, run() {
         const pad = 6, picture = (k, draw, alpha) => {
           const c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k);
@@ -300,9 +300,9 @@ function land(block, art, sharp) {
           g.setTransform(sx, 0, 0, sy, (pad - x) * sx, (pad - y) * sy); draw(g);
           const t = new CanvasTexture(c); t.anisotropy = 8; return t;
         };
-        const map = picture(sharp, (g) => { painter.paint(g, x - pad, y - pad, x + w + pad, y + h + pad); scorch(g, craters.filter((a) => a.x > x - 90 && a.x < x + w + 90 && a.y > y - 90 && a.y < y + h + 90)); }, false);
+        const map = picture(sharp * (wild ? 0.6 : 1), (g) => { painter.paint(g, x - pad, y - pad, x + w + pad, y + h + pad); scorch(g, craters.filter((a) => a.x > x - 90 && a.x < x + w + 90 && a.y > y - 90 && a.y < y + h + 90)); }, false);
         map.colorSpace = SRGBColorSpace;
-        const mask = picture(0.5, (g) => {
+        const mask = picture(wild ? 0.2 : 0.5, (g) => {
           g.fillStyle = '#000'; g.fillRect(x - 9, y - 9, w + 18, h + 18); g.strokeStyle = '#fff'; g.lineCap = 'butt';
           for (const r of world.roads) { const b = r.line.box; if (r.dirt || b.x1 < x - 80 || b.x0 > x + w + 80 || b.y1 < y - 80 || b.y0 > y + h + 80) { continue; } g.lineWidth = r.hw * 2 - 4; g.beginPath(); for (const p of r.line) { g.lineTo(p.x, p.y); } g.stroke(); }
         }, false);
@@ -380,12 +380,14 @@ function scorch(g, art) {
   }
 }
 
-/** The rest of the city, as shapes in the haze. */
-function skyline(far) {
-  const m = new Mesher(), rng = makeRng(7), cx = (far.x0 + far.x1) / 2 / M, cz = (far.y0 + far.y1) / 2 / M, rx = (far.x1 - far.x0) / 2 / M, rz = (far.y1 - far.y0) / 2 / M;
-  for (let i = 0; i < 120; i++) {
-    const a = (i / 120) * TAU + rng() * 0.05, k = rng.range(1.02, 1.9), c = Math.cos(a), s = Math.sin(a), e = Math.min(rx / Math.abs(c || 1e-6), rz / Math.abs(s || 1e-6));
-    const x = cx + c * (e * k + 10), z = cz + s * (e * k + 10), w = rng.range(8, 20), d = rng.range(8, 14), h = rng.range(5, 13), tone = shade(TONES[rng.int(0, 4)][0], 0.62);
+/** What lies past the map, as shapes in the haze: more of the city to the west and south, woods to the north and east. */
+function skyline(world, far) {
+  const m = new Mesher(), rng = makeRng(7), cx = (far.x0 + far.x1) / 2 / M, cz = (far.y0 + far.y1) / 2 / M, rx = (far.x1 - far.x0) / 2 / M, rz = (far.y1 - far.y0) / 2 / M, c0 = world.city;
+  for (let i = 0; i < 300; i++) {
+    const a = (i / 300) * TAU + rng() * 0.02, k = rng.range(1.02, 1.6), c = Math.cos(a), s = Math.sin(a), e = Math.min(rx / Math.abs(c || 1e-6), rz / Math.abs(s || 1e-6));
+    const x = cx + c * (e * k + 10), z = cz + s * (e * k + 10);
+    if (x > c0.x1 / M || z < c0.y0 / M) { woods(m, rng, cx + c * (e * (1.02 + (k - 1.02) * 0.5) + 8), cz + s * (e * (1.02 + (k - 1.02) * 0.5) + 8), k > 1.3 ? 1.6 : 1); continue; }
+    const w = rng.range(8, 20), d = rng.range(8, 14), h = rng.range(5, 13), tone = shade(TONES[rng.int(0, 4)][0], 0.62);
     m.box(-w / 2, 0, 0, h, -d / 2, d / 2, tone, { turn: a + 1.57 + rng.range(-0.3, 0.3), at: [x, 0, z] });
     m.box(0, w / 2, 0, h * rng.range(0.4, 1.1), -d / 2, d / 2, tone, { turn: a + 1.57, at: [x, 0, z] });
   }
@@ -399,6 +401,7 @@ const DARK = '#332e27', RUST = '#7a4a33', WOOD = '#4c3a2a', GLASS = '#3d4a50', L
 /** What a house is like: how many floors, how high it still stands. The same for the shells as for the eye. */
 function houseOf(a) {
   const rng = makeRng(seedOf(a)), small = Math.min(a.w, a.h) / M < 9;
+  if (a.logs) { return { rng, small: true, floors: 1, lo: 2.9, hi: 2.9, whole: true }; }
   if (a.state === 'roof') { const floors = small ? 1 : rng.pick([1, 2, 2]); return { rng, small, floors, lo: floors * FLOOR, hi: floors * FLOOR, whole: true }; }
   const floors = small ? 2 : rng.pick([2, 3, 3, 4]);
   return { rng, small, floors, lo: FLOOR * (small ? 1.05 : 1.3), hi: floors * FLOOR + 0.6 };
@@ -493,6 +496,7 @@ const round = (a, k = 1, n = 12) => Array.from({ length: n }, (_, i) => [a.x + M
 
 /** Outlines with a height, for hulls' shells and eyes: { kind: (thing, list) }. Low ones are half cover. */
 const SOLID = {
+  ...SOLID_OUT,
   house(a, to) { if (!a.open) { const h = houseOf(a); to.push(prism(a.poly, h.whole ? h.hi + 1 : h.lo + 0.8, 'house')); } },
   wall(a, to) { to.push(prism(a.poly, wallOf(a)[0], 'wall')); },
   heap(a, to) { to.push(prism(a.poly, heapTall(a.poly, a.tall) * (a.steep ? 0.85 : 0.78), 'rubble')); },
@@ -515,13 +519,14 @@ const SOLID = {
 };
 
 const STAND = {
+  ...STAND_OUT,
   house(a, b) {
     if (a.open) { return; }                                     // its walls come by themselves
     const p = metres(a.poly), c = middle(p), m = b.m, { rng, small, floors, lo, hi, whole } = houseOf(a);
-    p.forEach((q, i) => {
+    if (a.logs) { izba(a, b, p, hi); } else { p.forEach((q, i) => {
       const r = p[(i + 1) % 4], l = Math.hypot(r[0] - q[0], r[1] - q[1]);
       front(m, rng, q, r, [(r[1] - q[1]) / l, -(r[0] - q[0]) / l], { lo, hi, tone: a.tone, whole, windows: whole ? 0.62 : 0.8 });
-    });
+    }); }
     const at = (u, v, y) => [c[0] + (p[1][0] - p[0][0]) * u + (p[2][0] - p[1][0]) * v, y, c[1] + (p[1][1] - p[0][1]) * u + (p[2][1] - p[1][1]) * v];
     if (whole) { roof(m, rng, a, at, hi); return; }
     // what is left of the floors inside, and a chimney
@@ -673,64 +678,6 @@ function roof(m, rng, a, at, y) {
   const q = P(rng.range(-0.3, 0.3), rng.range(-0.15, 0.15), 0); m.box(-0.45, 0.45, y, top + 0.9, -0.45, 0.45, snow ? '#7a5a48' : wall[2], { turn: a.a, at: q });
 }
 
-/* ------------------------------------------------------------------ trees, that fall when a tank leans on them */
-
-class Trees {
-  constructor(list, ground, group, posts) {
-    const bare = (seed) => {
-      const m = new Mesher(), rng = makeRng(seed), H = 6;
-      m.drum(0, 0, 0.2, -0.2, H, '#3d352c', 6, 0.08);
-      for (let i = 0; i < 8; i++) { const l = rng.range(1, 2.7); m.box(0, l, -0.05, 0.05, -0.05, 0.05, '#463d33', { turn: rng() * TAU, tilt: rng.range(0.3, 1), at: [0, H * rng.range(0.4, 0.95), 0] }); }
-      return m.geometry();
-    };
-    const pine = () => { const m = new Mesher(); m.drum(0, 0, 0.22, -0.2, 1.6, '#4a3b2c', 6); [[2.2, 1.2, 3.4], [1.75, 2.6, 4.9], [1.25, 4.1, 6.2], [0.75, 5.5, 7.4]].forEach(([r, a, b], i) => { m.drum(0, 0, r, a, b, shade('#4c5f4a', 0.9 + i * 0.06), 8, 0.12); m.drum(0, 0, r * 0.72, a + (b - a) * 0.3, b + 0.03, SNOW, 8, 0.1); }); return m.geometry(); };
-    const mat = new MeshLambertMaterial({ vertexColors: true });
-    this.sets = [[bare(3), (a, i) => a.kind === 'tree' && i % 2 === 0, 6], [bare(11), (a, i) => a.kind === 'tree' && i % 2 === 1, 6], [pine(), (a) => a.kind === 'pine', 5]].map(([geo, want, tall]) => {
-      const all = list.filter(want), mesh = new InstancedMesh(geo, mat, Math.max(1, all.length)); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.count = all.length; group.add(mesh);
-      return { mesh, tall, all: all.map((a, i) => { const x = a.x / M, z = a.y / M; return { i, x, z, y: ground.height(x, z), k: (a.r / M / 3.4) * (a.kind === 'pine' ? 1.25 : 1), turn: (seedOf(a) % 628) / 100, fall: 0, v: 0, way: 0 }; }) };
-    });
-    for (const s of this.sets) { for (const t of s.all) { this._put(s, t); } s.mesh.instanceMatrix.needsUpdate = true; }
-    this.sets.push({ posts: true, all: posts.map((p) => ({ ...p, y: ground.height(p.x, p.z), fall: 0, v: 0, way: 0, turn: 0 })) });
-    this.falling = [];
-  }
-
-  _put(s, t) {
-    if (s.posts) { const g = t.group; g.quaternion.setFromAxisAngle(new Vector3(Math.sin(t.way), 0, -Math.cos(t.way)), -t.fall); g.updateMatrix(); g.updateMatrixWorld(true); return; }
-    const q = new Quaternion().setFromAxisAngle(new Vector3(Math.sin(t.way), 0, -Math.cos(t.way)), -t.fall).multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), t.turn));
-    s.mesh.setMatrixAt(t.i, new Matrix4().compose(new Vector3(t.x, t.y, t.z), q, new Vector3(t.k, t.k, t.k)));
-  }
-
-  /** The first trunk still standing in the way of a line. */
-  hit(o, d, max) {
-    let best = null; const l2 = d.x * d.x + d.z * d.z; if (l2 < 1e-6) { return null; }
-    for (const s of this.sets) {
-      for (const t of s.all) {
-        if (t.fall) { continue; }
-        if (s.posts) { const h = Math.hypot(t.x - o.x, t.z - o.z) < max + 5 && t.tris.hit({ x: o.x - t.x, y: o.y - t.y, z: o.z - t.z }, d, best ? best.t : max); if (h) { best = { ...h, tree: [s, t] }; } continue; }
-        const dx = t.x - o.x, dz = t.z - o.z, at = (dx * d.x + dz * d.z) / l2; if (at < 0 || at > max) { continue; }
-        const off = Math.hypot(dx - d.x * at, dz - d.z * at), y = o.y + d.y * at - t.y, r = 0.2 * t.k * (1 - (0.6 * y) / (6 * t.k));
-        if (off > r || y < 0 || y > s.tall * t.k || (best && best.t < at)) { continue; }
-        const l = Math.sqrt(l2); best = { t: Math.max(0, at - r / l), n: [-d.x / l, 0, -d.z / l], kind: 'tree', tree: [s, t] };
-      }
-    }
-    return best;
-  }
-
-  /** Over it goes, along `way`. */
-  fell([s, t], way, v = 1.2) { if (!t.fall) { t.fall = 0.02; t.v = v; t.way = way; this.falling.push([s, t]); } }
-
-  /** A hull at (x, z) heading `a`: what it touches goes over. True if something just did. */
-  push(x, z, a, way) {
-    let hit = false; const c = Math.cos(a), n = Math.sin(a);
-    for (const s of this.sets) { for (const t of s.all) { const dx = t.x - x, dz = t.z - z; if (t.fall || Math.abs(dx) > 5 || Math.abs(dz) > 5) { continue; } if (Math.abs(dx * c + dz * n) < 3.7 && Math.abs(-dx * n + dz * c) < 1.9) { t.fall = 0.02; t.v = 0.7; t.way = way; this.falling.push([s, t]); hit = true; } } }
-    return hit;
-  }
-
-  step(dt) {
-    this.falling = this.falling.filter(([s, t]) => { t.v += Math.sin(t.fall) * 5 * dt + 0.6 * dt; t.fall = Math.min(1.5, t.fall + t.v * dt); this._put(s, t); if (s.mesh) { s.mesh.instanceMatrix.needsUpdate = true; } return t.fall < 1.5; });
-  }
-}
-
 /* ------------------------------------------------------------------ signposts */
 
 /** The arms of the fingerposts, lettering and all: one picture shared by every one of them. */
@@ -775,6 +722,9 @@ export function planOf(block, k = 2) {
   g.setTransform(s, 0, 0, s, -a.x0 * s, -a.y0 * s); g.lineCap = 'round'; g.lineJoin = 'round';
   const trace = (l) => { g.beginPath(); for (const p of l) { g.lineTo(p.x, p.y); } g.stroke(); };
   g.fillStyle = '#e6e2d6'; g.beginPath(); for (const p of world.river.line) { g.lineTo(p.x, p.y); } g.lineTo(a.x1 + 900, a.y1); g.lineTo(a.x1 + 900, a.y0); g.fill();
+  const art = world.art, dots = (kind, c, k) => { g.fillStyle = c; for (const a of art) { if (kind.includes(a.kind) && world.countryAt(a.x, a.y)) { g.beginPath(); g.arc(a.x, a.y, a.r * k, 0, 7); g.fill(); } } };
+  g.fillStyle = 'rgba(150,132,92,0.22)'; for (const a of art) { if (a.kind === 'field') { g.beginPath(); for (const [x, y] of a.poly) { g.lineTo(x, y); } g.fill(); } }
+  dots(['den'], 'rgba(200,83,45,0.35)', 1); dots(['pond'], '#a9c0c4', 1); dots(['tree', 'pine'], 'rgba(96,112,82,0.4)', 0.8);
   g.strokeStyle = '#8fb0b8'; g.lineWidth = world.river.hw * 2; trace(world.river.line);
   for (const r of world.rooms) { g.fillStyle = r.accent || '#c98f4b'; g.globalAlpha = 0.22; g.fillRect(r.x * T, r.y * T, r.w * T, r.h * T); g.globalAlpha = 1; }
   g.strokeStyle = '#8a7c62'; g.lineWidth = 9; g.setLineDash([10, 9]); trace(world.rail.line); g.setLineDash([]);

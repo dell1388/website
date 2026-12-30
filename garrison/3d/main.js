@@ -16,7 +16,7 @@
  */
 import { Scene, PerspectiveCamera, WebGLRenderer, DirectionalLight, HemisphereLight, Fog, Color, Vector3, Mesh, SphereGeometry, ShaderMaterial, BackSide, PCFShadowMap, ACESFilmicToneMapping, SRGBColorSpace } from './vendor/three.js';
 import { PLAYER_TANKS } from '../content/tanks.js';
-import { CITY, ENEMIES } from '../content/site.js';
+import { ENEMIES } from '../content/site.js';
 import { TILE } from '../world/world.js';
 import { Audio } from '../core/audio.js';
 import { clearLine } from '../entities/enemy.js';
@@ -45,9 +45,6 @@ const AWAY = 30;                                                         // s be
 const EXPOSED = 8;                                                       // s after hitting somebody that the rear is no shelter, as in 2D
 const SEE = 330;                                                         // m: the haze closes at 340
 
-/** The crews of the city. Those of the country round it have nowhere to drive yet. */
-const CREWS = ENEMIES.filter((e) => (e.route || e.posts || [e.at]).every(([x, y]) => y > CITY.y && x < CITY.x + CITY.w));
-
 class Game {
   constructor() {
     const small = matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 500;
@@ -69,7 +66,7 @@ class Game {
 
     const mine = lastTank(); this.garage = new Garage(this.block, this.scene, $('signs'), mine);
     this.me = new Player(this.block, mine, PLAYER_TANKS[mine], this.start, this.garage.models[mine]);
-    this.foes = CREWS.map((def, i) => Object.assign(new Foe(this.block, def), { eyeT: i * 0.03, seenT: -99, tag: this._tag() }));
+    this.foes = ENEMIES.map((def, i) => Object.assign(new Foe(this.block, def), { eyeT: i * 0.03, seenT: -99, tag: this._tag() }));
     this.tanks = [this.me, ...this.foes];
     for (const f of this.foes) { this.scene.add(f.model3.root); }
     for (const f of this.foes) { f.tag.name.textContent = f.spec.name; }
@@ -106,7 +103,7 @@ class Game {
   /** What is worth drawing from here: near things, and only the crews inside the haze. */
   _show(dt) {
     this.showT -= dt; if (this.showT > 0) { return; } this.showT = 0.2;
-    const { x, z } = this.cam.position, zoom = this.inScope ? ZOOMS[this.zoom] : 1, fine = (this.small ? 55 : 80) * Math.min(3, zoom);
+    const { x, z } = this.cam.position, zoom = this.inScope ? ZOOMS[this.zoom] : 1, fine = (this.small ? 55 : 80) * (this.lean ? 0.6 : 1) * Math.min(3, zoom);
     this.block.show(x, z, this.reachM, fine);
     for (const f of this.foes) { const d = Math.hypot(f.x / M - x, f.y / M - z); f.near = d < this.reachM; f.model3.root.visible = f.near; f.model3.fineLines(d < 75 * zoom, d < 42 * zoom); }
     this.garage.show(x, z, zoom);
@@ -144,13 +141,14 @@ class Game {
     for (const m of [...this.foes.map((f) => f.model3), ...Object.values(this.garage.models)]) { m.rim.uniforms.size.value.set(w, h); }
   }
 
-  /** Too slow? Draw fewer pixels, then less of the distance, then no shadows. Never the other way within a visit, so it doesn't see-saw. */
+  /** Too slow? Draw fewer pixels, then plainer trees and no grass, then less of the distance, then no shadows. Never the other way within a visit, so it doesn't see-saw. */
   _pace(ms) {
     this.frames.push(ms); if (this.frames.length < 90) { return; }
     const f = this.frames.sort((a, b) => a - b), typical = f[45]; this.frames = [];
     $('fps').textContent = `${Math.round(1000 / typical)} fps`;
     if (typical < 21 || this.state !== 'play') { return; }
     if (this.sharp > this.sharpest * 0.56) { this.sharp = Math.max(this.sharpest * 0.55, this.sharp * (typical > 32 ? 0.7 : 0.85)); this.fit(); }
+    else if (!this.lean) { this.lean = true; this.block.grass.off(); }
     else if (this.reachM > 200) { this.reachM -= 60; this.scene.fog.far = this.reachM + 10; }
     else if (this.sun.castShadow && typical > 28) { this.sun.castShadow = false; }
   }
@@ -198,6 +196,7 @@ class Game {
     } else if (this.state === 'ready') { this.look.yaw += dt * 0.05; }
     for (const k of this.tanks) { k.model3.wind(); }
     this._camera(dt); this._show(dt);
+    this.block.trees.draw(this.cam.position, this.me.model3.root.position);
     this.block.work(this.me.x / M, this.me.y / M, this.state === 'play' ? 3 : 14);
     this.fx.lens(innerHeight * this.sharp, this.cam.fov); this.fx.step(this.state === 'paused' ? 0 : dt, this.cam.position);
     this._shadow(); this.snow.step(this.state === 'paused' ? 0 : dt, this.cam, innerHeight * this.sharp); this.trails.step(this.state === 'play' ? dt : 0, this.shells);
@@ -366,7 +365,7 @@ class Game {
   _px(p) { return Math.hypot(p.x * M - this.me.x, p.z * M - this.me.y); }
 
   _fire(tk) {
-    const s = tk.shoot(), gun = s.gun; tk.spend();
+    const s = tk.shoot(), gun = s.gun; tk.spend(); tk.loud = 4;
     this.shells.push(s); this.stats.fired++; this.shake += (gun > 150 ? 5.5 : gun > 90 ? 2.6 : 0.8) * (this.inScope ? 1.6 : 1);
     this.fx.muzzle(s.tip, s.v.clone().normalize(), s.gun); this.audio.fire(tk.spec);
   }
@@ -423,7 +422,7 @@ class Game {
     this.shells = this.shells.filter((b) => {
       // everything with a hull is in its way; what it can't hurt (wrecks, its own side, your parked tanks for them) just stops it
       const against = [...foes.filter((f) => f !== b.by), ...this.garage.list, ...(b.by === me ? [] : [me])], fair = (t) => !t.dead && (b.team === 'player' ? true : t === me);
-      const hit = leg(this.block, b.p, b.v, b.spent ? [] : against, dt);
+      const hit = leg(this.block, b.p, b.v, b.spent ? [] : against, dt, true);
       b.life -= dt;
       if (!b.spent && b.inside <= 0) { fx.shed(b, dt); }                                              // nothing to see until it is out of the barrel
       b.inside -= b.v.length() * dt;
@@ -438,7 +437,12 @@ class Game {
         return true;
       }
       const w = hit.wall, col = { bags: [0.55, 0.47, 0.32], steel: [0.36, 0.34, 0.32], tree: [0.36, 0.3, 0.24] }[STUFF[w.kind] || w.kind] || (w.kind ? [0.52, 0.44, 0.38] : [0.5, 0.46, 0.39]);
-      if (w.tree) { this.block.trees.fell(w.tree, Math.atan2(b.v.z, b.v.x)); }
+      if (w.tree) {
+        // a trunk doesn't stop a tank shell: it goes over, and the shell goes on
+        this.block.trees.fell(w.tree, Math.atan2(b.v.z, b.v.x)); fx.puff(hit.p, 4, { spread: 1.5, size: 0.3, grow: 1.6, life: 0.8, c: col, a: 0.5 }); for (let i = 0; i < 4; i++) { fx.bit(hit.p, new Vector3(hit.d.x * 5 + (Math.random() - 0.5) * 6, 1 + Math.random() * 4, hit.d.z * 5 + (Math.random() - 0.5) * 6), 0.08 + Math.random() * 0.12, '#8a6b48'); }
+        this.audio.thud(clamp(0.7 - this._px(hit.p) / 1100, 0.05, 0.6));
+        if (!b.spent) { b.p.copy(hit.p).addScaledVector(hit.d, 0.4); return b.life > 0; }
+      }
       if (b.spent) { fx.puff(hit.p, 3, { spread: 1, size: 0.4, grow: 1.4, life: 0.8, c: [0.6, 0.55, 0.47], a: 0.35 }); this.audio.thud(Math.max(0.08, 0.4 - this._px(hit.p) / 1400)); return false; }
       if (!b.spent) {
         if (!hit.plate) { this.marks.scorch(hit.p, [w.nx, w.ny, w.nz], 0.5 + b.gun / 130); }
@@ -485,7 +489,7 @@ class Game {
     const { me } = this, dead = tk.hp - n < 1;
     if (tk !== me) {
       tk.hurt(n);
-      if (dead) { this.score[0]++; tk.dead = true; tk.backT = AWAY; this._wreck(tk, d); this.say(`${tk.spec.name} destroyed`, 'it will be back in a while'); }
+      if (dead) { this.score[0]++; tk.dead = true; tk.backT = AWAY; this._wreck(tk, d); this.say(`${tk.spec.name} destroyed`, tk.spec.boss ? 'the lair is quiet, for now' : 'it will be back in a while'); }
     } else {
       if (n) { me.hp -= n; this.audio.hurt(); this.redT = Math.max(this.redT || 0, n < me.maxHp * 0.03 ? 0.18 : 0.5); }
       if (dead) { me.hp = 0; me.dead = true; me.backT = 4.5; this.score[1]++; this._wreck(me, d); this.controls.toggled = this.controls.hold = false; this.say('Knocked out', 'back to the Motor Pool in a moment'); }
@@ -643,8 +647,9 @@ class Game {
   /** Where you are; and a word about a room as you come into it. */
   _where() {
     const w = this.block.world, { x, y } = this.me, r = w.roomAtPx(x, y);
-    $('place').textContent = r ? r.name : Math.abs(x - w.riverX(y)) < w.river.hw + 14 ? 'The river' : w.isEast(this.me) ? 'The East Bank' : y > w.safeY ? 'The Rear' : y > w.frontY + 80 ? 'Between the lines' : 'The Ruins';
-    const id = r ? r.id : null; if (id !== this.room) { this.room = id; if (r && !this.me.dead) { this.say(r.name, r.blurb || ''); } }
+    const land = r ? null : w.inLair(this.me) ? { ...w.lair, id: 'lair' } : w.countryAt(x, y);
+    $('place').textContent = r ? r.name : land ? land.name : Math.abs(x - w.riverX(y)) < w.river.hw + 14 ? 'The river' : w.isEast(this.me) ? 'The East Bank' : y > w.safeY ? 'The Rear' : y > w.frontY + 80 ? 'Between the lines' : 'The Ruins';
+    const id = r ? r.id : land ? land.id : null; if (id !== this.room) { this.room = id; if ((r || land) && !this.me.dead) { this.say((r || land).name, (r || land).blurb || ''); } }
   }
 
   /** Tanks and pads on a map. X, Y: from px to its own. */
@@ -672,7 +677,7 @@ class Game {
 
   _cone(g, x, y, r) { const half = Math.atan(Math.tan((this.cam.fov * Math.PI) / 360) * this.cam.aspect); g.fillStyle = 'rgba(200,83,45,0.20)'; g.beginPath(); g.moveTo(x, y); g.arc(x, y, r, this.facing - half, this.facing + half); g.fill(); }
 
-  /** The whole city, with the names of its rooms. */
+  /** The whole map, with the names of its rooms and the country. */
   _chart() {
     const c = this.chart, p = this.plan, w = Math.min(innerWidth - 40, ((innerHeight - 90) * p.width) / p.height, 1180), h = (w * p.height) / p.width, d = Math.min(2, devicePixelRatio || 1), W = Math.round(w * d), H = Math.round(h * d);
     if (c.width !== W || c.height !== H) { c.width = W; c.height = H; c.style.width = `${w}px`; }
@@ -680,6 +685,8 @@ class Game {
     g.setTransform(d, 0, 0, d, 0, 0); g.drawImage(p, 0, 0, w, h);
     this._cone(g, X(this.me.x), Y(this.me.y), 80 * u); this._marks(g, X, Y, u);
     g.textAlign = 'center'; g.lineJoin = 'round'; g.font = `600 ${Math.max(9, 14 * u)}px Oswald, sans-serif`;
+    for (const { name, box: [bx, by, bw, bh] } of this.block.world.country) { g.fillStyle = 'rgba(38,42,29,0.5)'; g.fillText(name.toUpperCase(), clamp(X((bx + bw / 2) * TILE), 70, w - 70), clamp(Y((by + bh / 2) * TILE), 30, h - 20)); }
+    { const l = this.block.world.lair; g.fillStyle = '#a83a1c'; g.fillText(l.name.toUpperCase(), Math.min(X(l.x * TILE), w - 40), Y((l.y + l.r) * TILE) + 14 * u); }
     for (const r of this.block.world.rooms) { const x = X((r.x + r.w / 2) * TILE), y = Y((r.y + r.h) * TILE) - 5 * u; g.strokeStyle = '#efe9d6'; g.lineWidth = 4; g.strokeText(r.name, x, y); g.fillStyle = '#262a1d'; g.fillText(r.name, x, y); }
   }
 }
