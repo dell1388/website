@@ -10,6 +10,7 @@ import { ROLL, KMH } from '../content/tanks.js';
 import { clamp, angleDelta, TAU } from '../core/rng.js';
 import { Model } from './tanks.js';
 import { M, ray } from './block.js';
+import { Modules, BREAK } from './modules.js';
 import { Vector3 } from './vendor/three.js';
 
 const G = 9.81;
@@ -37,6 +38,7 @@ const near = (v, to, rate, dt) => v + (to - v) * (1 - Math.exp(-rate * dt));
 const Bodied = (Base) => class extends Base {
   dress(block, model) {
     this.block = block; this.model3 = typeof model === 'string' ? new Model(model) : model;
+    if (this.inside) { this.inside.clear(); } else { this.inside = new Modules(this); }
     this.tip = 0; this.lean = 0;                                      // the ground under it
     this.rock = [0, 0]; this.rockV = [0, 0];                          // pitch and roll on the springs
     this.yaw = 0; this.lift = 0;                                      // the gun, as the turret sees it
@@ -47,6 +49,7 @@ const Bodied = (Base) => class extends Base {
 
   /** Put the model where the sums say. */
   pose(dt) {
+    this.model3.thrown(this.inside.track[0] > 0, this.inside.track[1] > 0);
     const m = this.model3, g = this.block.ground, x = this.x / M, z = this.y / M, c = Math.cos(this.angle), s = Math.sin(this.angle);
     const h = (u, v) => g.height(x + u * c - v * s, z + u * s + v * c);
     const f = (h(2.5, -1.3) + h(2.5, 1.3)) / 2, b = (h(-2.5, -1.3) + h(-2.5, 1.3)) / 2, r = (h(1.5, 1.4) + h(-1.5, 1.4)) / 2, l = (h(1.5, -1.4) + h(-1.5, -1.4)) / 2;
@@ -121,7 +124,7 @@ const Bodied = (Base) => class extends Base {
   }
 
   /** Rest the wreck: the turret comes off in its own time (main.js throws it). */
-  renew() { this.model3.renew(); this.blown = null; this.rock = [0, 0]; this.rockV = [0, 0]; this.lift = 0; this.wasV = 0; this.wasA = this.angle; }
+  renew() { this.model3.renew(); this.inside.clear(); this.blown = null; this.rock = [0, 0]; this.rockV = [0, 0]; this.lift = 0; this.wasV = 0; this.wasA = this.angle; }
 };
 
 /* ------------------------------------------------------------------ you */
@@ -147,7 +150,7 @@ export class Player extends Bodied(Tank) {
 
   /** Climb into another tank: full armor, a full clip. */
   become(id, spec, model) {
-    this.applySpec(id, spec);
+    this.applySpec(id, spec); this.wait = 0;
     this.feel = handling(spec, id); this.maxSpeed = this.feel.top;
     this.dress(this.block, model);
   }
@@ -162,17 +165,20 @@ export class Player extends Bodied(Tank) {
   home() {
     this.x = this.spawn.x; this.y = this.spawn.y; this.angle = this.turret = this.wasA = this.spawn.angle;
     this.hp = this.maxHp; this.dead = false; this.speed = 0; this.spin = 0; this.yaw = 0; this.shield = 2; this.calm = 9; this.vx = this.vy = 0;
-    this.reload = 0; this.clipLeft = this.spec.clip ? this.spec.clip.size : 0; this.clipRefill = false;
+    this.reload = 0; this.wait = 0; this.inside.kits = BREAK.kits.full; this.clipLeft = this.spec.clip ? this.spec.clip.size : 0; this.clipRefill = false;
     this.high = undefined; this.renew(); this.pose(0);
   }
 
   /** A round out of the rack, or out of the clip: as Tank.fire() has it. */
   spend() {
     const clip = this.spec.clip;
-    if (!clip) { this.reload = this.reloadTime; return; }
+    const load = this.inside.load;                                                  // shells burnt or out of their racks: it takes longer
+    if (!clip) { this.reload = this.reloadTime * load; this.wait = this.reload; return; }
     this.clipLeft--;
-    if (this.clipLeft > 0) { this.reload = clip.gap; } else { this.reload = this.reloadTime; this.clipRefill = true; }
+    if (this.clipLeft > 0) { this.reload = clip.gap; } else { this.reload = this.reloadTime * load; this.clipRefill = true; } this.wait = this.reload;
   }
+
+  get reloadSpan() { return this.wait || super.reloadSpan; }
 
   /** drive, turn: -1..1. `aim`: the point (m) the gun is wanted on. */
   step(dt, drive, turn, aim) {
@@ -181,16 +187,17 @@ export class Player extends Bodied(Tank) {
     if (lay !== null) { turn = clamp(lay * 5, -1, 1); }
     const top = this.maxSpeed / M, v = this.speed / M;
     this.throttle = drive;
+    const lame = this.inside.lame; if (lame) { drive = 0; }                          // a track is off: it can only drag itself round
     let a = 0;
     if (drive > 0) { a = v < 0 ? 13 : this.feel.pull * (1 - 0.72 * (v / top)) * drive; } else if (drive < 0) { a = v > 0.2 ? -13 : -5.5; }
     let w = v + a * dt;
     const cap = drive < 0 ? -top * 0.38 : top * Math.max(0.35, Math.abs(drive) || 1);
     if (drive > 0 && w > cap) { w = Math.max(cap, v - 4 * dt); } else if (drive < 0 && w < cap) { w = cap; }
-    if (!drive) { const drag = 4.6 * dt; w = Math.abs(v) <= drag ? 0 : v - Math.sign(v) * drag; }
+    if (!drive) { const drag = (lame ? 9 : 4.6) * dt; w = Math.abs(v) <= drag ? 0 : v - Math.sign(v) * drag; }
     w -= w * Math.min(0.5, Math.abs(this.spin) * 0.28) * dt;                    // turning scrubs off pace
     this.speed = clamp(w, -top * 0.38, top) * M;
 
-    const pivot = this.feel.pivot * (1 - 0.22 * Math.min(1, Math.abs(v) / top)), want = turn * pivot * (v < -0.6 && lay === null ? -1 : 1);
+    const pivot = this.feel.pivot * (1 - 0.22 * Math.min(1, Math.abs(v) / top)), want = turn * pivot * (v < -0.6 && lay === null ? -1 : 1) * (lame ? BREAK.track.turn : 1);
     this.spin = near(this.spin, want, lay !== null ? 14 : turn ? 6 : 9, dt);
     const before = this.angle;
     this.angle = (this.angle + this.spin * dt + TAU * 2) % TAU;
@@ -244,9 +251,10 @@ export class Foe extends Bodied(Enemy) {
 
   /** Think as on the map, then do it with a heavy tank's hands. Returns a shell when it fires. */
   live(dt, player, crews, drawn = true) {
-    const a0 = this.angle, v0 = this.speed, t0 = this.turret;
+    const a0 = this.angle, v0 = this.speed, t0 = this.turret, x0 = this.x, y0 = this.y, lame = this.inside.lame;
     this.time3 = (this.time3 || 0) + dt; this.others = crews;
     const shot = this.think(dt, { player, world: this.world, enemies: crews });
+    if (lame) { this.x = x0; this.y = y0; this.speed = 0; this.stuckT = 0; this.angle = a0 + angleDelta(a0, this.angle) * BREAK.track.turn; }
     this.speed = clamp(this.speed, v0 - 5 * M * dt, v0 + this.heft[2] * M * dt);
     this.turnedBy = angleDelta(a0, this.angle);
     const wants = angleDelta(t0, this.turret);
@@ -270,7 +278,7 @@ export class Foe extends Bodied(Enemy) {
     // the farther off you are the longer it takes over the next one: its guns are truer here than on the flat map, and
     // this way as many shells find you in a minute as there
     const wide = this.ai.spread * Math.hypot(player.x - this.x, player.y - this.y) / M;
-    this.layT = this.reloadTime / Math.max(0.2, 1 - Math.exp(-2.4 / (wide * wide)));
+    this.layT = (this.reloadTime * this.inside.load) / Math.max(0.2, 1 - Math.exp(-2.4 / (wide * wide)));
     return this.shoot();
   }
 

@@ -155,17 +155,18 @@ export class Model {
 
   /** Wheels turn about their axles and links slide on by one, by how far each track has run. */
   _gearPaint() {
-    const m = new MeshLambertMaterial({ vertexColors: true }), look = this.look; this.ran = { uRoll: { value: new Vector2() }, uRun: { value: new Vector2() } };
+    const m = new MeshLambertMaterial({ vertexColors: true }), look = this.look; this.ran = { uRoll: { value: new Vector2() }, uRun: { value: new Vector2() }, uOff: { value: new Vector2() } };
     m.customProgramCacheKey = () => 'tank gear';
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, this.ran, { uChar: look.char });
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
-          attribute vec4 hub; attribute vec2 go; uniform vec2 uRoll, uRun; varying float vLow;
+          attribute vec4 hub; attribute vec2 go; uniform vec2 uRoll, uRun, uOff; varying float vLow, vGone;
           mat2 spin(){ float a = -(hub.w < 0.0 ? uRoll.x : uRoll.y) * hub.z, c = cos(a), s = sin(a); return mat2(c, s, -s, c); }`)
         .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nif (hub.z > 0.0) { objectNormal.xy = spin() * objectNormal.xy; }')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nif (hub.z > 0.0) { transformed.xy = hub.xy + spin() * (position.xy - hub.xy); } else { transformed.xy += go * (hub.w < 0.0 ? uRun.x : uRun.y); } vLow = transformed.y;');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vLow; uniform float uChar;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nif (hub.z > 0.0) { transformed.xy = hub.xy + spin() * (position.xy - hub.xy); } else { transformed.xy += go * (hub.w < 0.0 ? uRun.x : uRun.y); } vLow = transformed.y; vGone = hub.z > 0.0 ? 0.0 : (hub.w < 0.0 ? uOff.x : uOff.y);');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vLow, vGone; uniform float uChar;')
         .replace('#include <color_fragment>', `#include <color_fragment>
+          if (vGone > 0.5 && vLow > 0.16) discard;                                                     // a thrown track lies on the ground
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.27, 0.235, 0.18), 0.4 * (1.0 - smoothstep(0.05, 1.0, vLow)));
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.045, 0.038, 0.032), uChar * 0.9);`);
     };
@@ -173,7 +174,10 @@ export class Model {
   }
 
   /** Metres each track has run since the last call. Shown by wind(). */
-  run(left, right) { this.due[0] += left; this.due[1] += right; }
+  run(left, right) { const o = this.ran.uOff.value; this.due[0] += o.x ? 0 : left; this.due[1] += o.y ? 0 : right; }
+
+  /** Which tracks are off their wheels. */
+  thrown(left, right) { this.ran.uOff.value.set(left ? 1 : 0, right ? 1 : 0); }
 
   /**
    * Once a picture: turn the wheels and move the links on. Forward, the links run down the front and back along the

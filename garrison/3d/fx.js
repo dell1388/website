@@ -148,7 +148,7 @@ export class Fx {
 
   exhaust(p, k) { this.smoke.add({ x: p.x, y: p.y, z: p.z, vx: R(-0.3, 0.3), vy: R(0.6, 1.4), vz: R(-0.3, 0.3), drag: 0.8, rise: 0.4, size: 0.25, grow: 0.9, life: R(0.6, 1.2), c: [0.22, 0.21, 0.2], a: 0.12 + 0.24 * k }); }
 
-  burn(at, secs, k = 1) { const f = { at, t: 0, k, left: secs }; this.fires.push(f); return f; }
+  burn(at, secs, k = 1, every = 0.14) { const f = { at, t: 0, k, left: secs, every }; this.fires.push(f); return f; }
 
   tracer(i, p, v) {
     const m = this.streaks[i]; m.visible = !!p;
@@ -163,7 +163,7 @@ export class Fx {
       f.t -= dt;
       if (f.t > 0) { continue; }
       if (d > 300) { f.t = 1; continue; }
-      f.t = d > 90 ? 0.34 : 0.14;
+      f.t = d > 90 ? 0.34 : f.every;
       const k = f.k, far = d > 90 ? 1.5 : 1;
       this.smoke.add({ x: p.x + R(-0.5, 0.5) * k, y: p.y + 0.8, z: p.z + R(-0.5, 0.5) * k, vx: 0.9 + R(-0.4, 0.4), vy: R(2, 3.4), vz: 0.4 + R(-0.4, 0.4), drag: 0.12, rise: 0.12, size: 1.1 * k * far, grow: 1.5 * k * far, life: R(3.5, 6), c: [0.13, 0.12, 0.11], to: [0.36, 0.34, 0.32], a: 0.42 });
       if (d < 120) { this.glow.add({ x: p.x + R(-0.7, 0.7) * k, y: p.y + R(0.1, 0.5), z: p.z + R(-0.7, 0.7) * k, vx: 0.2, vy: R(1.5, 3), vz: 0.1, drag: 0.6, size: R(1.3, 2.4) * k, grow: -0.7, life: R(0.4, 0.9), c: [1, 0.62, 0.2], to: [0.9, 0.2, 0.02], a: 1, quick: true }); }

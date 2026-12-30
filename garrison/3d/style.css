@@ -104,3 +104,6 @@ kbd { font: 600 10.5px var(--label); letter-spacing: 0.06em; border: 1.5px solid
 @media (max-width: 700px) { .beast-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); } .beast-list { display: flex; overflow-x: auto; border-right: 0; border-bottom: 2px solid var(--ink); padding: 0; } .beast-list h3 { display: grid; place-content: center; } .beast { width: auto; flex: none; white-space: nowrap; } }
 .touch #logGo { display: none; }
 .touch #tally { display: none; }
+#crit { display: flex; flex-wrap: wrap; gap: 3px 5px; padding: 0 12px 7px; margin-top: -2px; font: 600 11px/15px var(--label); letter-spacing: 0.04em; } #crit b { font-weight: 600; color: #fff; background: #c8532d; padding: 0 6px 1px; } #crit b.fire { background: #e0370c; animation: blaze 0.5s infinite alternate; } #crit span { color: var(--soft); font-weight: 400; } #crit span.none { color: #a29c88; } .broken #crit span:not(.none) { color: #55702a; font-weight: 600; }
+@keyframes blaze { to { background: #f08a1c; } }
+.touch #tMend { width: 64px; height: 64px; font-size: 13px; right: calc(36px + env(safe-area-inset-right)); bottom: 214px; background: rgba(85, 112, 42, 0.9); display: none; } .touch.broken #tMend { display: block; } .touch #crit { padding-bottom: 5px; } .touch #crit span { display: none; }
