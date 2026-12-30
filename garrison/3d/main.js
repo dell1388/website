@@ -34,6 +34,7 @@ import { Controls } from './controls.js';
 
 const $ = (id) => document.getElementById(id);
 const HAZE = '#c9c1b1', FOV = 60, ZOOMS = [3, 5, 8], BACK = [6, 15];
+const NEAR = 24;                               // m: closer than this the gun does not climb to the crosshair
 const AWAY = 30;                                                         // s before a crew you knocked out has a new tank, as in 2D
 const EXPOSED = 8;                                                       // s after hitting somebody that the rear is no shelter, as in 2D
 const SEE = 330;                                                         // m: the haze closes at 340
@@ -70,7 +71,7 @@ class Game {
     this.pads = new Pads(this.block, this.scene, $('signs'));
 
     this.shells = []; this.flying = []; this.look = { yaw: this.start.angle, pitch: -0.06 }; this.back = clamp(+load('garrison3d.back') || (small ? 9.5 : 10.5), ...BACK); this.zoom = 0; this.inScope = false; this.shake = 0;
-    this.aim = new Vector3(); this.time = 0; this.score = [0, 0]; this.state = 'ready'; this.reachM = small ? 250 : SEE; this.scene.fog.far = this.reachM + 10; this.showT = 0; this.stats = { fired: 0, hit: 0, px: 0, opened: 0, ...loadJSON('garrison3d.stats') }; this.logs = { dealt: [], taken: [] }; this.swapT = 0;
+    this.aim = new Vector3(); this.layTo = new Vector3(); this.time = 0; this.score = [0, 0]; this.state = 'ready'; this.reachM = small ? 250 : SEE; this.scene.fog.far = this.reachM + 10; this.showT = 0; this.stats = { fired: 0, hit: 0, px: 0, opened: 0, ...loadJSON('garrison3d.stats') }; this.logs = { dealt: [], taken: [] }; this.swapT = 0;
     this.plan = planOf(this.block, small ? 1.5 : 2); this.map = $('map'); this.map.width = this.map.height = 400; this.chart = $('chart');
     this.controls = new Controls(this.view, {
       playing: () => this.state === 'play', pause: () => this.pause(), mute: () => this.mute(), reset: () => { this.me.home(); this.look.yaw = this.start.angle; }, chart: () => this.unfold(), beasts: () => this.beasts.toggle(!this.beasts.open), log: () => $('log').classList.toggle('shut'),
@@ -254,10 +255,24 @@ class Game {
   _findAim() {
     const d = this.dirNow, eye = this._eye(), skip = this.inScope ? 0.5 : Math.max(0, eye.distanceTo(new Vector3(this.me.x / M, eye.y, this.me.y / M)) - 1);
     const o = eye.addScaledVector(d, skip), h = ray(this.block, o, d, 330);
-    let t = h ? h.t : 330;
-    for (const f of this.foes) { if (f.dead || !f.near) { continue; } const p = f.model3.root.position, u = (p.x - o.x) * d.x + (p.y + 1.4 - o.y) * d.y + (p.z - o.z) * d.z; if (u < -6 || u > t + 6 || Math.hypot(o.x + d.x * u - p.x, o.y + d.y * u - p.y - 1.4, o.z + d.z * u - p.z) > 7) { continue; } const q = f.model3.plateAt(o, d); if (q && q.t < t) { t = q.t; } }
-    for (const f of this.garage.list) { if (f.near) { const q = f.model3.plateAt(o, d); if (q && q.t < t) { t = q.t; } } }
+    let t = h ? h.t : 330, tank = false;
+    for (const f of this.foes) { if (f.dead || !f.near) { continue; } const p = f.model3.root.position, u = (p.x - o.x) * d.x + (p.y + 1.4 - o.y) * d.y + (p.z - o.z) * d.z; if (u < -6 || u > t + 6 || Math.hypot(o.x + d.x * u - p.x, o.y + d.y * u - p.y - 1.4, o.z + d.z * u - p.z) > 7) { continue; } const q = f.model3.plateAt(o, d); if (q && q.t < t) { t = q.t; tank = true; } }
+    for (const f of this.garage.list) { if (f.near) { const q = f.model3.plateAt(o, d); if (q && q.t < t) { t = q.t; tank = true; } } }
     this.aim.copy(o).addScaledVector(d, Math.max(4, t));
+    this._layTo(o, d, tank);
+  }
+
+  /**
+   * Where the gun is sent. You look from over the turret, so the spot under the crosshair on a wall in front of the
+   * tank is above the gun, and to hit it the gun would have to point at the sky. It goes no further up from your line
+   * of sight than it needs to for a spot NEAR away: closer than that it strikes the wall lower, where its own mark is.
+   */
+  _layTo(o, d, tank) {
+    const g = this.me.model3.point('gun', [0, 0, 0]), to = this.layTo.copy(this.aim), level = Math.hypot(d.x, d.z) || 1e-6;
+    let flat = Math.hypot(to.x - g.x, to.z - g.z);
+    if (flat < 3) { to.x = g.x + (d.x / level) * 3; to.z = g.z + (d.z / level) * 3; flat = 3; }
+    const over = Math.max(0, o.y + (d.y / level) * Math.hypot(g.x - o.x, g.z - o.z) - g.y), up = Math.asin(clamp(d.y, -1, 1)) + Math.atan(over / (tank ? NEAR / 5 : NEAR));
+    to.y = Math.min(to.y, g.y + Math.tan(up) * flat);
   }
 
   _hidden(q) {
@@ -276,7 +291,7 @@ class Game {
       me.speed = 0; me.vx = me.vy = 0; me.pose(dt); me.backT -= dt;
       if (me.backT <= 0) { me.home(); this.look.yaw = this.start.angle; this.look.pitch = -0.06; this.reach = undefined; this.shells = this.shells.filter((b) => b.team !== 'enemy'); }
     } else {
-      me.step(dt, c.drive, c.turn, this.aim);
+      me.step(dt, c.drive, c.turn, this.layTo);
       if (me.thump > 0.15) { this.shake += me.thump * 3; this.audio.thud(me.thump); }
       if (c.takeFire() && !this.letGo && this.swapT <= 0 && me.reload <= 0) { this._fire(me); }
       this._dust(me, dt); this._fell(me, true); this.stats.px += Math.abs(me.speed) * dt;
@@ -409,12 +424,13 @@ class Game {
     if (mine) {
       if (r.damage) { this.stats.hit++; }
       me.exposedT = EXPOSED; this._alarm(foe);
-      this._note(r.damage ? `−${r.damage}` : verdict(r), r.damage ? (dead ? 'kill' : 'good') : 'bad');
+      this._note('note', r.damage ? `−${r.damage}` : verdict(r), r.damage ? (dead ? 'dealt kill' : 'dealt') : 'none');
       foe.hurt(r.damage);
       if (dead) { this.score[0]++; foe.dead = true; foe.backT = AWAY; this._wreck(foe, hit.d); this.say(`${foe.spec.name} destroyed`, 'it will be back in a while'); }
     } else {
       me.calm = 0; this.shake += r.damage ? 6 : 3.5; this.struck = { a: Math.atan2(b.from.z - me.y / M, b.from.x - me.x / M), t: 2.2, bad: !!r.damage };
-      if (r.damage) { me.hp -= r.damage; this.audio.hurt(); this.redT = 0.5; } else { this._note(verdict(r), 'saved'); }
+      this._note('ouch', r.damage ? `−${r.damage}` : verdict(r), r.damage ? 'taken' : 'none');
+      if (r.damage) { me.hp -= r.damage; this.audio.hurt(); this.redT = 0.5; }
       if (dead) { me.hp = 0; me.dead = true; me.backT = 4.5; this.score[1]++; this._wreck(me, hit.d); this.controls.toggled = this.controls.hold = false; this.say('Knocked out', 'back to the Motor Pool in a moment'); }
     }
     return r;
@@ -446,7 +462,8 @@ class Game {
 
   say(a, b) { $('toast').innerHTML = `<b>${a}</b><span>${b}</span>`; $('toast').classList.add('on'); clearTimeout(this.toastT); this.toastT = setTimeout(() => $('toast').classList.remove('on'), 3200); }
 
-  _note(text, tone) { const n = $('note'); n.textContent = text; n.className = `note ${tone}`; void n.offsetWidth; n.classList.add('on'); }
+  /** What a hit did, in the middle: yours above the crosshair and green, theirs below it and red, grey for one that did nothing. */
+  _note(id, text, tone) { const n = $(id); n.textContent = text; n.className = `note ${tone}`; void n.offsetWidth; n.classList.add('on'); }
 
   /** Newest first, five a side, as on the 2D map. */
   _log(which, l) {
