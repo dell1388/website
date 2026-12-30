@@ -4,11 +4,11 @@
  * Your six tanks, the one you drive and five parked: shoot one and it is yours, as on the 2D map.
  * There is one model of each, which goes where its tank goes.
  */
-import { PLAYER_TANKS, REPLACED } from '../content/tanks.js';
-import { MOTOR_POOL } from '../content/site.js';
-import { TILE } from '../world/world.js';
-import { rectPoly, bbox } from '../world/geom.js';
-import { load, save } from '../core/storage.js';
+import { PLAYER_TANKS, REPLACED } from './base/content/tanks.js';
+import { MOTOR_POOL } from './base/content/site.js';
+import { TILE } from './base/world/world.js';
+import { rectPoly, bbox } from './base/world/geom.js';
+import { load, save } from './base/core/storage.js';
 import { Model } from './tanks.js';
 import { M } from './block.js';
 import { Mesh, BufferGeometry, Float32BufferAttribute, MeshLambertMaterial, CanvasTexture, SRGBColorSpace, Vector3 } from './vendor/three.js';

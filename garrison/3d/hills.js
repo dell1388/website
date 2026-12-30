@@ -6,9 +6,9 @@
  * boss's lair and the shooting range, gentle along the tracks (so those run through the valleys), a level terrace under every
  * house, and nothing left of them where the city starts. No slope is steeper than STEEP, which every tank can climb.
  */
-import { nearLine } from '../world/geom.js';
-import { TILE } from '../world/world.js';
-import { ENEMIES } from '../content/site.js';
+import { nearLine } from './base/world/geom.js';
+import { TILE } from './base/world/world.js';
+import { ENEMIES } from './base/content/site.js';
 import { RANGE_BOX as BOX } from './country.js';
 
 export const STEEP = 0.4;

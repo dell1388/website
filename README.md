@@ -59,11 +59,14 @@ from other repos (Word War 3, Aetherfall, Vehicle Spotter, Транссиб) car
 `garrison/index.html`, its own files in `garrison/3d/`: the whole map in 3D with everything the main page does there
 (your six tanks, every enemy crew and the boss, the page pads, the bestiary, the hit log). On the main page it opens
 from the pad in the boss's lair (`pad` in `LAIR`, `content/site.js`); in Garrison that pad is left out. It used to be at
-`/garrison/3d/`, which now only redirects. It reads the main page's own files (map, tank numbers, armor rules, enemy
-crews, pads, bestiary, sound), so a change there shows here too, a new room or enemy included. A new tank needs a shape in
-`3d/tanks.js`; an enemy one also a line in HEFT in `3d/crews.js`. What its files do is at the top of `3d/main.js`. What it
+`/garrison/3d/`, which now only redirects.
+
+The two games share no files (since December 30, 2026). What Garrison once read from the main page (map, tank numbers, armor
+rules, enemy crews, pads, bestiary, sound) are its own copies in `3d/base/`, so a change to one game never shows in the
+other: a new page or pad wanted in both goes into both `content/site.js` files. A new tank needs its numbers in
+`3d/base/content/tanks.js` and a shape in `3d/`. What its files do is at the top of `3d/main.js`. What it
 remembers in the browser starts with `garrison3d.`.
-Changed one of them, or a main-page file it loads? Bump the versions in `garrison/index.html`.
+Changed anything in `garrison/3d/`? Run `node ops/bump-garrison.mjs`: it puts every file, new ones too, in the import map one version up.
 
 `3d/vendor/three.js` is three.js 0.188 (MIT) cut down with esbuild to the names the page imports.
 To add one, list every name imported from it in an entry file, `export { ... } from 'three'`, and

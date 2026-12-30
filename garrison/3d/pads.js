@@ -4,7 +4,7 @@
  * One in every room, as on the 2D map and counted by the same rules (entities/target.js): stand on it for
  * three seconds and its page opens. Here each has a column of light over it, so it can be found from the street.
  */
-import { buildTargets, onPad, markVisited, PAD_R, PAD_WAIT } from '../entities/target.js';
+import { buildTargets, onPad, markVisited, PAD_R, PAD_WAIT } from './base/entities/target.js';
 import { M } from './block.js';
 import { Group, Mesh, CircleGeometry, CylinderGeometry, MeshBasicMaterial, ShaderMaterial, CanvasTexture, SRGBColorSpace, Color, DoubleSide, AdditiveBlending, Vector3 } from './vendor/three.js';
 

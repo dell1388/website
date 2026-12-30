@@ -6,8 +6,8 @@
  * as it got in, square to the face it touched, and what is left of its way goes along that face. So it slides, never hops.
  * All in map pixels, 8 to the metre.
  */
-import { TILE } from '../world/world.js';
-import { TONS } from '../entities/ram.js';
+import { TILE } from './base/world/world.js';
+import { TONS } from './base/entities/ram.js';
 import { M } from './block.js';
 
 const HARD = 0.0001, ROUNDS = 6;

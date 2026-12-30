@@ -1,5 +1,5 @@
 /** Keys, mouse and touch, boiled down to: drive, turn, look, fire, scope, map. */
-import { clamp } from '../core/rng.js';
+import { clamp } from './base/core/rng.js';
 
 export class Controls {
   constructor(view, on) {

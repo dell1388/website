@@ -6,9 +6,9 @@
  * camera meet here too just what is drawn. The pines are old ones, bare up to twice a tank's height: you see and
  * shoot between the trunks.
  */
-import { rectPoly, bbox } from '../world/geom.js';
-import { TILE } from '../world/world.js';
-import { makeRng, TAU } from '../core/rng.js';
+import { rectPoly, bbox } from './base/world/geom.js';
+import { TILE } from './base/world/world.js';
+import { makeRng, TAU } from './base/core/rng.js';
 import { Mesher, shade, mix } from './mesh.js';
 import { M, metres, prism } from './block.js';
 import { InstancedMesh, MeshLambertMaterial, Matrix4, Quaternion, Vector3, DynamicDrawUsage } from './vendor/three.js';

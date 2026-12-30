@@ -3,11 +3,11 @@
  * its own classes: Tank knows how a hull meets a wall, Enemy knows how a crew thinks. What is added
  * is weight: tanks here gather way, lean, and take their time to swing a turret.
  */
-import { Tank } from '../entities/tank.js';
-import { Enemy } from '../entities/enemy.js';
-import { RICOCHET } from '../entities/armor.js';
-import { ROLL, KMH } from '../content/tanks.js';
-import { clamp, angleDelta, TAU } from '../core/rng.js';
+import { Tank } from './base/entities/tank.js';
+import { Enemy } from './base/entities/enemy.js';
+import { RICOCHET } from './base/entities/armor.js';
+import { ROLL, KMH } from './base/content/tanks.js';
+import { clamp, angleDelta, TAU } from './base/core/rng.js';
 import { Model } from './tanks.js';
 import { M, ray } from './block.js';
 import { Modules, BREAK } from './modules.js';

@@ -1,5 +1,5 @@
 /** The bestiary of the 2D game, its numbers and all, with the tank itself turning on a stand instead of a drawing. */
-import { Bestiary } from '../ui/bestiary.js';
+import { Bestiary } from './base/ui/bestiary.js';
 import { Model } from './tanks.js';
 import { Scene, PerspectiveCamera, HemisphereLight, DirectionalLight, Color } from './vendor/three.js';
 

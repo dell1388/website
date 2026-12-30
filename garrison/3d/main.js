@@ -2,7 +2,8 @@
  * GARRISON
  * ========
  * The page at /garrison/ (garrison/index.html). The whole map of the main page, its crews and its page pads, seen
- * from behind the turret instead of from above. The main page's files are used as they are (map, numbers, rules, crews, sound).
+ * from behind the turret instead of from above. What it once shared with the main page (map, numbers,
+ * rules, crews, sound) are copies of its own in base/: the two games have no file in common.
  *
  *   block.js     the map stood up: streets, ruins, rooms, river, and what stops a shell
  *   tanks.js     the models and their armor as shapes
@@ -14,24 +15,24 @@
  *   vendor/three.js   the 3D library, cut down to what is used (see README.md)
  */
 import { Scene, PerspectiveCamera, WebGLRenderer, DirectionalLight, HemisphereLight, Fog, Color, Vector3, Mesh, SphereGeometry, ShaderMaterial, BackSide, PCFShadowMap, ACESFilmicToneMapping, SRGBColorSpace } from './vendor/three.js';
-import { PLAYER_TANKS } from '../content/tanks.js';
-import { ENEMIES } from '../content/site.js';
-import { TILE } from '../world/world.js';
-import { Audio } from '../core/audio.js';
-import { clearLine } from '../entities/enemy.js';
-import { clamp, angleDelta } from '../core/rng.js';
+import { PLAYER_TANKS } from './base/content/tanks.js';
+import { ENEMIES } from './base/content/site.js';
+import { TILE } from './base/world/world.js';
+import { Audio } from './base/core/audio.js';
+import { clearLine } from './base/entities/enemy.js';
+import { clamp, angleDelta } from './base/core/rng.js';
 import { buildBlock, planOf, ray, M } from './block.js';
 import { Player, Foe, flight, leg, odds, strike3, G } from './crews.js';
 import { BREAK } from './modules.js';
 import { press } from './hulls.js';
-import { Rams, touch } from '/garrison/entities/ram.js';
+import { Rams, touch } from './base/entities/ram.js';
 import { breech, dry, notch, crunch, debris, bite } from './feel.js';
 import { RANGE, RIDES, BACK as BACK_IN, inRange, buildTargetsOn, paintRange } from './range.js';
 import { Pads, PAD_WAIT } from './pads.js';
 import { Garage, lastTank } from './garage.js';
 import { Beasts } from './beasts.js';
 import { Marks, Trails, Snow } from './trace.js';
-import { load, save, loadJSON, saveJSON } from '../core/storage.js';
+import { load, save, loadJSON, saveJSON } from './base/core/storage.js';
 import { Fx } from './fx.js';
 import { Controls } from './controls.js';
 

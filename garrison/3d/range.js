@@ -9,9 +9,9 @@
 import { Foe } from './crews.js';
 import { M } from './block.js';
 import { RANGE_BOX as BOX, inRange } from './country.js';
-import { TILE } from '../world/world.js';
-import { KMH } from '../content/tanks.js';
-import { angleDelta, clamp, TAU } from '../core/rng.js';
+import { TILE } from './base/world/world.js';
+import { KMH } from './base/content/tanks.js';
+import { angleDelta, clamp, TAU } from './base/core/rng.js';
 import { Mesh, BufferGeometry, Float32BufferAttribute, MeshLambertMaterial, CanvasTexture, SRGBColorSpace } from './vendor/three.js';
 
 const LINE = 132, MID = 106, W = Math.PI;                       // W: facing the gun line

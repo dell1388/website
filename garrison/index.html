@@ -10,55 +10,56 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Saira+Stencil+One&family=Oswald:wght@400;600&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet" />
   <link rel="icon" href="/favicon.ico" sizes="48x48" />
-  <link rel="stylesheet" href="/garrison/3d/style.css?v=33" />
+  <link rel="stylesheet" href="/garrison/3d/style.css?v=34" />
   <!-- As on the main page: every module with a version, so that no browser mixes old and new.
-       The 2D game's files carry a number of this page's own. Changed one of them, or one here? Bump them all. -->
+       Changed one? Bump them all (node ops/bump-garrison.mjs). Nothing here is shared with the main page. -->
   <script type="importmap">
   { "imports": {
-    "/garrison/3d/axis.js": "/garrison/3d/axis.js?v=33",
-    "/garrison/3d/east.js": "/garrison/3d/east.js?v=33",
-    "/garrison/3d/parts.js": "/garrison/3d/parts.js?v=33",
-    "/garrison/3d/west.js": "/garrison/3d/west.js?v=33",
-    "/garrison/3d/beasts.js": "/garrison/3d/beasts.js?v=33",
-    "/garrison/3d/block.js": "/garrison/3d/block.js?v=33",
-    "/garrison/3d/controls.js": "/garrison/3d/controls.js?v=33",
-    "/garrison/3d/crews.js": "/garrison/3d/crews.js?v=33",
-    "/garrison/3d/fx.js": "/garrison/3d/fx.js?v=33",
-    "/garrison/3d/garage.js": "/garrison/3d/garage.js?v=33",
-    "/garrison/3d/mesh.js": "/garrison/3d/mesh.js?v=33",
-    "/garrison/3d/solid.js": "/garrison/3d/solid.js?v=33",
-    "/garrison/3d/plates.js": "/garrison/3d/plates.js?v=33",
-    "/garrison/3d/country.js": "/garrison/3d/country.js?v=33",
-    "/garrison/3d/hills.js": "/garrison/3d/hills.js?v=33",
-    "/garrison/entities/ram.js": "/garrison/entities/ram.js?v=3d10",
-    "/garrison/3d/feel.js": "/garrison/3d/feel.js?v=33",
-    "/garrison/3d/hulls.js": "/garrison/3d/hulls.js?v=33",
-    "/garrison/3d/modules.js": "/garrison/3d/modules.js?v=33",
-    "/garrison/3d/range.js": "/garrison/3d/range.js?v=33",
-    "/garrison/3d/pads.js": "/garrison/3d/pads.js?v=33",
-    "/garrison/3d/tanks.js": "/garrison/3d/tanks.js?v=33",
-    "/garrison/3d/trace.js": "/garrison/3d/trace.js?v=33",
-    "/garrison/3d/vendor/three.js": "/garrison/3d/vendor/three.js?v=33",
-    "/garrison/content/site.js": "/garrison/content/site.js?v=3d9",
-    "/garrison/content/tanks.js": "/garrison/content/tanks.js?v=3d6",
-    "/garrison/core/audio.js": "/garrison/core/audio.js?v=3d6",
-    "/garrison/core/rng.js": "/garrison/core/rng.js?v=3d6",
-    "/garrison/core/storage.js": "/garrison/core/storage.js?v=3d6",
-    "/garrison/entities/armor.js": "/garrison/entities/armor.js?v=3d6",
-    "/garrison/entities/enemy.js": "/garrison/entities/enemy.js?v=3d6",
-    "/garrison/entities/tank.js": "/garrison/entities/tank.js?v=3d6",
-    "/garrison/entities/target.js": "/garrison/entities/target.js?v=3d9",
-    "/garrison/render/brush.js": "/garrison/render/brush.js?v=3d6",
-    "/garrison/render/ground.js": "/garrison/render/ground.js?v=3d7",
-    "/garrison/render/models-enemy.js": "/garrison/render/models-enemy.js?v=3d6",
-    "/garrison/render/models.js": "/garrison/render/models.js?v=3d6",
-    "/garrison/render/palette.js": "/garrison/render/palette.js?v=3d6",
-    "/garrison/ui/bestiary.js": "/garrison/ui/bestiary.js?v=3d6",
-    "/garrison/world/city.js": "/garrison/world/city.js?v=3d8",
-    "/garrison/world/geom.js": "/garrison/world/geom.js?v=3d6",
-    "/garrison/world/nav.js": "/garrison/world/nav.js?v=3d6",
-    "/garrison/world/wilds.js": "/garrison/world/wilds.js?v=3d6",
-    "/garrison/world/world.js": "/garrison/world/world.js?v=3d7"
+    "/garrison/3d/axis.js": "/garrison/3d/axis.js?v=34",
+    "/garrison/3d/base/content/site.js": "/garrison/3d/base/content/site.js?v=34",
+    "/garrison/3d/base/content/tanks.js": "/garrison/3d/base/content/tanks.js?v=34",
+    "/garrison/3d/base/core/audio.js": "/garrison/3d/base/core/audio.js?v=34",
+    "/garrison/3d/base/core/rng.js": "/garrison/3d/base/core/rng.js?v=34",
+    "/garrison/3d/base/core/storage.js": "/garrison/3d/base/core/storage.js?v=34",
+    "/garrison/3d/base/entities/armor.js": "/garrison/3d/base/entities/armor.js?v=34",
+    "/garrison/3d/base/entities/enemy.js": "/garrison/3d/base/entities/enemy.js?v=34",
+    "/garrison/3d/base/entities/ram.js": "/garrison/3d/base/entities/ram.js?v=34",
+    "/garrison/3d/base/entities/tank.js": "/garrison/3d/base/entities/tank.js?v=34",
+    "/garrison/3d/base/entities/target.js": "/garrison/3d/base/entities/target.js?v=34",
+    "/garrison/3d/base/render/brush.js": "/garrison/3d/base/render/brush.js?v=34",
+    "/garrison/3d/base/render/ground.js": "/garrison/3d/base/render/ground.js?v=34",
+    "/garrison/3d/base/render/models-enemy.js": "/garrison/3d/base/render/models-enemy.js?v=34",
+    "/garrison/3d/base/render/models.js": "/garrison/3d/base/render/models.js?v=34",
+    "/garrison/3d/base/render/palette.js": "/garrison/3d/base/render/palette.js?v=34",
+    "/garrison/3d/base/ui/bestiary.js": "/garrison/3d/base/ui/bestiary.js?v=34",
+    "/garrison/3d/base/world/city.js": "/garrison/3d/base/world/city.js?v=34",
+    "/garrison/3d/base/world/geom.js": "/garrison/3d/base/world/geom.js?v=34",
+    "/garrison/3d/base/world/nav.js": "/garrison/3d/base/world/nav.js?v=34",
+    "/garrison/3d/base/world/wilds.js": "/garrison/3d/base/world/wilds.js?v=34",
+    "/garrison/3d/base/world/world.js": "/garrison/3d/base/world/world.js?v=34",
+    "/garrison/3d/beasts.js": "/garrison/3d/beasts.js?v=34",
+    "/garrison/3d/block.js": "/garrison/3d/block.js?v=34",
+    "/garrison/3d/controls.js": "/garrison/3d/controls.js?v=34",
+    "/garrison/3d/country.js": "/garrison/3d/country.js?v=34",
+    "/garrison/3d/crews.js": "/garrison/3d/crews.js?v=34",
+    "/garrison/3d/east.js": "/garrison/3d/east.js?v=34",
+    "/garrison/3d/feel.js": "/garrison/3d/feel.js?v=34",
+    "/garrison/3d/fx.js": "/garrison/3d/fx.js?v=34",
+    "/garrison/3d/garage.js": "/garrison/3d/garage.js?v=34",
+    "/garrison/3d/hills.js": "/garrison/3d/hills.js?v=34",
+    "/garrison/3d/hulls.js": "/garrison/3d/hulls.js?v=34",
+    "/garrison/3d/main.js": "/garrison/3d/main.js?v=34",
+    "/garrison/3d/mesh.js": "/garrison/3d/mesh.js?v=34",
+    "/garrison/3d/modules.js": "/garrison/3d/modules.js?v=34",
+    "/garrison/3d/pads.js": "/garrison/3d/pads.js?v=34",
+    "/garrison/3d/parts.js": "/garrison/3d/parts.js?v=34",
+    "/garrison/3d/plates.js": "/garrison/3d/plates.js?v=34",
+    "/garrison/3d/range.js": "/garrison/3d/range.js?v=34",
+    "/garrison/3d/solid.js": "/garrison/3d/solid.js?v=34",
+    "/garrison/3d/tanks.js": "/garrison/3d/tanks.js?v=34",
+    "/garrison/3d/trace.js": "/garrison/3d/trace.js?v=34",
+    "/garrison/3d/vendor/three.js": "/garrison/3d/vendor/three.js?v=34",
+    "/garrison/3d/west.js": "/garrison/3d/west.js?v=34"
   } }
   </script>
 </head>
@@ -148,6 +149,6 @@
     </div>
   </div>
 
-  <script type="module" src="/garrison/3d/main.js?v=33"></script>
+  <script type="module" src="/garrison/3d/main.js?v=34"></script>
 </body>
 </html>

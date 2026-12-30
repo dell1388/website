@@ -13,13 +13,13 @@
  *
  * x is east and z is south, as on the map; y is up.
  */
-import { buildWorld, TILE } from '../world/world.js';
-import { buildNav } from '../world/nav.js';
-import { rectPoly, bbox, insideConvex, nearLine, lineNear } from '../world/geom.js';
-import { MAP, CHASE_LINE } from '../content/site.js';
-import { TONES as MAP_TONES, FONT } from '../render/palette.js';
-import { Ground } from '../render/ground.js';
-import { makeRng, TAU, clamp } from '../core/rng.js';
+import { buildWorld, TILE } from './base/world/world.js';
+import { buildNav } from './base/world/nav.js';
+import { rectPoly, bbox, insideConvex, nearLine, lineNear } from './base/world/geom.js';
+import { MAP, CHASE_LINE } from './base/content/site.js';
+import { TONES as MAP_TONES, FONT } from './base/render/palette.js';
+import { Ground } from './base/render/ground.js';
+import { makeRng, TAU, clamp } from './base/core/rng.js';
 import { Mesher, shade, mix } from './mesh.js';
 import { Tris } from './solid.js';
 import { hulk } from './tanks.js';
