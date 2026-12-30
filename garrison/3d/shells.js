@@ -3,10 +3,9 @@
  * ======
  * What a gun can be loaded with, and what each kind does to a plate. Garrison only: the main page has one shell a tank.
  *
- * The angles past which a shell skips off (degrees from square on): 70 for full-caliber AP and 80 for darts are the site owner's
- * own figures (December 2026); the rest are War Thunder's, the angle at which half of them skip off there
- * (its old wiki's ammunition tables: HEAT 65/72/77, HESH 73/77/80, APDS 75/78/80, darts 78/80/81, HE 79/80/81, AP 47-48/60-63/65-71
- * for none/half/all). Here there is no luck in it: one angle, so the same shot always does the same.
+ * How steeply a shell must meet a plate to skip off is War Thunder's, as the site owner asked (December 2026), off its old wiki's
+ * ammunition tables: degrees from square on at which none, half and all of them skip off. In between the chance rises evenly. Capped AP and
+ * plain AP differ there, and so do spun and finned HEAT; a round says which it is with `skip`.
  *
  *   sheet    what a skirt, a track or a stowage bin in front of the armor does: `adds` its own thickness, or leaves only a share of the shell
  *   square   the slope of the plate makes it no thicker
@@ -17,17 +16,23 @@ import { ROLL } from './base/content/tanks.js';
 
 const deg = Math.PI / 180;
 
+export const SKIP = {
+  capped: [48, 63, 71], plain: [47, 60, 65], sabot: [75, 78, 80], dart: [78, 80, 81], heat: [62, 69, 73], finned: [65, 72, 77], hesh: [73, 77, 80], he: [79, 80, 81],
+};
+/** The chance, 0 to 1, that a shell with these three angles skips off a plate it meets `off` rad from square on. */
+export const skips = (kind, off) => { const [a, b, c] = SKIP[kind], d = off / deg; return d <= a ? 0 : d >= c ? 1 : d < b ? (0.5 * (d - a)) / (b - a) : 0.5 + (0.5 * (d - b)) / (c - b); };
+
 export const KINDS = {
-  ap: { name: 'AP', long: 'armor-piercing shell', skip: 70 * deg, sheet: 'adds', inside: 1, say: 'does what it says' },
-  apds: { name: 'APDS', long: 'sabot shot', skip: 78 * deg, sheet: 'adds', inside: 0.8, say: 'fast, and bites into slopes that turn AP away' },
-  apfsds: { name: 'DART', long: 'fin-stabilized dart, APFSDS', skip: 80 * deg, sheet: 'adds', inside: 0.5, say: 'goes through the most and hardly ever skips, but does little beyond the hole' },
-  heat: { name: 'HEAT', long: 'shaped charge', skip: 72 * deg, sheet: 0.7, inside: 1, say: 'goes through as much at any range, but slow, and a skirt or a track spoils it' },
-  hesh: { name: 'HESH', long: 'squash head', skip: 77 * deg, square: true, sheet: 0.8, inside: 1, say: 'slope makes no difference to it; skirts and tracks do' },
-  he: { name: 'HE', long: 'high explosive', skip: 80 * deg, sheet: 'adds', inside: 1.3, burst: 0.4, say: 'a disaster for thin armor, and it hurts a little whatever it hits' },
+  ap: { name: 'AP', long: 'armor-piercing shell', skip: 'capped', sheet: 'adds', inside: 1, say: 'does what it says' },
+  apds: { name: 'APDS', long: 'sabot shot', skip: 'sabot', sheet: 'adds', inside: 0.8, say: 'fast, and bites into slopes that turn AP away' },
+  apfsds: { name: 'DART', long: 'fin-stabilized dart, APFSDS', skip: 'dart', sheet: 'adds', inside: 0.5, say: 'goes through the most and hardly ever skips, but does little beyond the hole' },
+  heat: { name: 'HEAT', long: 'shaped charge', skip: 'heat', sheet: 0.7, inside: 1, say: 'goes through as much at any range, but slow, and a skirt or a track spoils it' },
+  hesh: { name: 'HESH', long: 'squash head', skip: 'hesh', square: true, sheet: 0.8, inside: 1, say: 'slope makes no difference to it; skirts and tracks do' },
+  he: { name: 'HE', long: 'high explosive', skip: 'he', sheet: 'adds', inside: 1.3, burst: 0.4, say: 'a disaster for thin armor, and it hurts a little whatever it hits' },
 };
 
-/** Everything a tank carries, its main shell first: { ammo, round, pen, damage, shell }. */
-export const rounds = (spec) => (spec.rounds ||= [{ ammo: spec.ammo || 'ap', round: spec.round, pen: spec.pen, damage: spec.damage, shell: spec.shell }, ...(spec.also || [])]);
+/** Everything a tank carries, its main shell first: { ammo, skip, round, pen, damage, shell }. */
+export const rounds = (spec) => (spec.rounds ||= [{ ammo: spec.ammo || 'ap', skip: spec.skip, round: spec.round, pen: spec.pen, damage: spec.damage, shell: spec.shell }, ...(spec.also || [])].map((r) => ({ ...r, skip: r.skip || KINDS[r.ammo].skip })));
 
 /** Seconds to change what is loaded, as a share of loading: the shell in the gun has to come out first. */
 export const SWAP = 0.5;
@@ -48,14 +53,14 @@ const singe = (pen, damage, w) => Math.round(damage * KINDS.he.burst * Math.max(
 export function odds(hit, round) {
   const K = KINDS[round.ammo], w = worth(hit, round.ammo), harm = K.burst ? singe(round.pen, round.damage, w.worth) : 0;
   if (!hit.mm) { return { ...w, harm, say: K.burst ? 'burst' : 'track' }; }
-  if (w.slant > K.skip) { return { ...w, say: 'skip' }; }
-  return { ...w, harm, say: round.pen * (1 - ROLL) >= w.worth ? 'through' : round.pen * (1 + ROLL) > w.worth ? 'maybe' : K.burst ? 'burst' : 'no' };
+  const off = skips(round.skip, w.slant); if (off >= 1) { return { ...w, off, say: 'skip' }; }
+  return { ...w, harm, off, say: round.pen * (1 - ROLL) >= w.worth ? 'through' : round.pen * (1 + ROLL) > w.worth ? 'maybe' : K.burst ? 'burst' : 'no' };
 }
 
 /** What becomes of a shell on a tank. result: 'through', 'stopped', 'ricochet', or 'burst' (it went off outside and still did harm). */
 export function strike3(hit, b, rnd = Math.random) {
   const K = KINDS[b.ammo] || KINDS.ap, w = worth(hit, b.ammo), base = { ...hit, ...w }, some = (n) => Math.max(1, Math.round(n * (1 - ROLL + rnd() * ROLL * 2)));
-  if (hit.mm && w.slant > K.skip) { return { ...base, result: 'ricochet', over: hit.n.y > 0.5, damage: 0 }; }
+  if (hit.mm && rnd() < skips(b.skip || K.skip, w.slant)) { return { ...base, result: 'ricochet', over: hit.n.y > 0.5, damage: 0 }; }
   const roll = b.pen * (1 - ROLL + rnd() * ROLL * 2);
   if (hit.mm && roll >= w.worth) { return { ...base, roll, result: 'through', damage: some(b.damage) }; }
   if (K.burst) { return { ...base, roll, result: 'burst', damage: some(singe(b.pen, b.damage, w.worth)) }; }

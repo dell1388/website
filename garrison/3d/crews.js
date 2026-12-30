@@ -204,7 +204,7 @@ const Bodied = (Base) => class extends Base {
     const rel = this.yaw, big = (this.spec.gun / 105) * (this.reloadTime < 1 ? 0.3 : 1);                // an autocannon taps
     this.kick(Math.cos(rel) * 0.62 * big, -Math.sin(rel) * 0.75 * big);
     if (Math.abs(this.speed) > 8) { this.speed -= 6 * big * Math.cos(rel); }                                  // standing still, the brakes hold it
-    return { p: o.clone(), v: d.clone().multiplyScalar(this.shellSpeed3), team: this.team, by: this, spec: this.spec, gun: this.spec.gun, ammo: this.round.ammo, round: this.round.round, pen: this.pen, damage: this.damage, life: 2.6, from: o.clone(), tip, inside: tip.distanceTo(o) };
+    return { p: o.clone(), v: d.clone().multiplyScalar(this.shellSpeed3), team: this.team, by: this, spec: this.spec, gun: this.spec.gun, ammo: this.round.ammo, skip: this.round.skip, round: this.round.round, pen: this.pen, damage: this.damage, life: 2.6, from: o.clone(), tip, inside: tip.distanceTo(o) };
   }
 
   /** Rest the wreck: the turret comes off in its own time (main.js throws it). */

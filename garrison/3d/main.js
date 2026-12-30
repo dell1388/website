@@ -472,9 +472,9 @@ class Game {
     const l = this.lands, me = this.me, g = me.model3.point('gun', [0, 0, 0]); if (me.dead || !l) { this.reach3 = null; this.word = null; return; }
     this.reach3 = this._glide(this.reach3, clamp(l.p.distanceTo(g), 1, 330), !!l.tank, dt);
     const o = l.odds, parked = l.tank && l.tank.parked, short = !l.tank && !l.sky && this.aim.distanceTo(g) - l.p.distanceTo(g) > 6 && me.off < 0.03;
-    const now = { say: o ? o.say : parked ? 'mine' : short ? 'short' : '', plate: o ? l.plate.name : parked ? l.tank.spec.name : '', mm: o ? Math.round(o.say === 'burst' ? o.harm : o.worth) : 0 }, w = this.word ||= { ...now, t: 0, u: 0 };
+    const now = { say: o ? o.say : parked ? 'mine' : short ? 'short' : '', plate: o ? l.plate.name : parked ? l.tank.spec.name : '', mm: o ? Math.round(o.say === 'burst' ? o.harm : o.worth) : 0, off: o && o.off < 1 && o.say !== 'no' ? Math.round((o.off || 0) * 20) * 5 : 0 }, w = this.word ||= { ...now, t: 0, u: 0 };
     w.u -= dt;
-    if (now.say === w.say && now.plate === w.plate) { w.t = 0; if (now.mm !== w.mm && w.u <= 0) { w.mm = now.mm; w.u = 0.15; } }
+    if (now.say === w.say && now.plate === w.plate) { w.t = 0; if ((now.mm !== w.mm || now.off !== w.off) && w.u <= 0) { w.mm = now.mm; w.off = now.off; w.u = 0.15; } }
     else { w.t += dt; if (w.t > (w.say && !now.say ? 0.12 : 0.06)) { Object.assign(w, now, { t: 0, u: 0.15 }); } }
     this.rangeT = (this.rangeT || 0) - dt; const m = this.aim.distanceTo(me.model3.root.position); if (this.rangeT <= 0 && !(Math.abs(m - this.rangeM) < 0.8)) { this.rangeM = Math.round(m); this.rangeT = 0.12; }
   }
@@ -752,15 +752,15 @@ class Game {
     const mark = $('gun'), l = this.lands;
     const at3 = playing && l && !me.dead && this.reach3 ? this._mark() : null, at = at3 && this._screen(at3.p), w = this.word, plate = $('plate');
     put(mark, at);
-    const say = at3 && w ? w.say : '';
-    mark.dataset.odds = say === 'mine' ? 'through' : say === 'short' ? '' : say === 'burst' ? 'maybe' : say; mark.dataset.ready = me.reload <= 0 ? '1' : '';
+    const say = at3 && w ? w.say : '', tint = say === 'mine' ? 'through' : say === 'burst' || (say === 'through' && w.off >= 25) ? 'maybe' : say;
+    mark.dataset.odds = say === 'short' ? '' : tint; mark.dataset.ready = me.reload <= 0 ? '1' : '';
     // the circle every shell lands in: to scale in a strong sight, drawn larger where to scale it would be too small to see
     this.bloom = me.dead ? 1 : (this.bloom || 1) + (me.bloom - (this.bloom || 1)) * (1 - Math.exp((me.bloom > this.bloom ? -30 : -22) * dt));
     const f = innerHeight / 2 / Math.tan((this.cam.fov * Math.PI) / 360), sp = $('spread'), wide = at ? (Math.tan((me.spread / me.bloom) * this.bloom) * at3.l * f * Math.max(CIRCLE.least, (CIRCLE.tall * innerHeight) / (CIRCLE.of * f))) / Math.max(1, at3.p.distanceTo(this.cam.position)) : 0;
     put(sp, at && [at[0] - wide, at[1] - wide]); if (at) { sp.style.width = sp.style.height = `${(wide * 2).toFixed(1)}px`; }
     mark.classList.toggle('short', say === 'short');
-    const text = say === 'mine' ? `${w.plate} · shoot to take it` : say === 'short' ? 'something in the way' : say === 'burst' ? `${w.plate} · bursts on it · about ${w.mm} damage` : say ? `${w.plate} · ${w.mm} mm · ${{ track: 'nothing behind it', through: 'goes through', maybe: 'might go through', no: 'too thick', skip: 'will skip off' }[say]}` : ''; if (plate.textContent !== text) { plate.textContent = text; }
-    plate.dataset.odds = say === 'mine' ? 'through' : say === 'short' ? 'no' : say === 'burst' ? 'maybe' : say;
+    const text = say === 'mine' ? `${w.plate} · shoot to take it` : say === 'short' ? 'something in the way' : say === 'burst' ? `${w.plate} · bursts on it · about ${w.mm} damage` : say ? `${w.plate} · ${w.mm} mm · ${{ track: 'nothing behind it', through: 'goes through', maybe: 'might go through', no: 'too thick', skip: 'will skip off' }[say]}${w.off ? ` · ${w.off}% skips off` : ''}` : ''; if (plate.textContent !== text) { plate.textContent = text; }
+    plate.dataset.odds = say === 'short' ? 'no' : tint;
     this._ring(); this._insides();
     const span = me.reloadSpan, clip = me.spec.clip, ready = me.reload <= 0 || (span < 1 && !me.clipRefill); $('load').textContent = ready ? (clip ? `${me.clipLeft} READY` : 'READY') : me.reloadLeft; $('load').classList.toggle('ready', ready);
     $('hp').style.transform = `scaleX(${clamp(me.hp / me.maxHp, 0, 1)})`; $('hpn').textContent = me.dead ? 'KNOCKED OUT' : `${Math.ceil(me.hp).toLocaleString('en-US')} / ${me.maxHp.toLocaleString('en-US')} HP`; $('hp').classList.toggle('low', me.hp <= me.maxHp * 0.4);

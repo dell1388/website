@@ -1,8 +1,8 @@
 import { PLAYER_TANKS, ENEMY_TANKS, KMH, ROLL } from '../content/tanks.js';
 import { drawModel, hullBox } from '../render/models.js';
-import { plate, RICOCHET } from '../entities/armor.js';
+import { plate } from '../entities/armor.js';
 import { TONS } from '../entities/ram.js';
-import { rounds, KINDS } from '../../shells.js';
+import { rounds, KINDS, SKIP } from '../../shells.js';
 
 const $ = (s) => document.querySelector(s);
 const PX = 8;                                              // px of world to the metre
@@ -18,7 +18,7 @@ const perMinute = (s) => (s.clip ? (s.damage * s.clip.size * 60) / (s.clip.gap *
 /** The front plate as a shell from dead ahead meets it. */
 function front(spec, part) {
   const p = plate(spec, part, 'front');
-  if (p.slant > RICOCHET) { return `leans back ${Math.round(p.lean * DEG)}°: AP from ahead skips off`; }
+  if (p.slant * DEG > SKIP.capped[2]) { return `leans back ${Math.round(p.lean * DEG)}°: AP from ahead skips off`; }
   return p.lean ? `leans back ${Math.round(p.lean * DEG)}°: worth ${n(p.worth)} mm from ahead` : 'upright';
 }
 
@@ -77,7 +77,7 @@ export class Bestiary {
     row('Damage', n(s.damage), 'damage', `per shell that goes through, give or take ${ROLL * 100}%`);
     row('Reload', s.clip ? `${s.clip.size} shells, ${s.clip.gap} s apart` : `${s.reload} s`, null, s.clip ? `then ${s.reload} s for a new clip` : '');
     row('Damage a minute', n(perMinute(s)), 'dpm', 'if every shell goes through');
-    for (const [i, r] of rounds(s).entries()) { const K = KINDS[r.ammo]; row(i ? '' : t.enemy ? 'Shell' : 'Shells', `${K.name} ${r.round}`, i ? null : 'pen', `${r.pen} mm, ${n(r.damage)} damage, ${n(r.shell / PX)} m/s, skips off past ${Math.round(K.skip * DEG)}°: ${K.say}`); }
+    for (const [i, r] of rounds(s).entries()) { const K = KINDS[r.ammo]; row(i ? '' : t.enemy ? 'Shell' : 'Shells', `${K.name} ${r.round}`, i ? null : 'pen', `${r.pen} mm, ${n(r.damage)} damage, ${n(r.shell / PX)} m/s, skips off from ${SKIP[r.skip][0]}°, always past ${SKIP[r.skip][2]}°: ${K.say}`); }
     row('Gun', `${s.gun} mm`);
     row('Hull', `${s.hull.join(' / ')} mm`, null, `front / side / rear, front ${front(s, 'hull')}`);
     if (s.turret) { row(casemate ? 'Casemate' : 'Turret', `${s.turret.join(' / ')} mm`, null, `front / side / rear, front ${front(s, 'turret')}`); }

@@ -16,7 +16,7 @@
  *   hull, turret   [front, sides, rear] plate in mm; no `turret` means there isn't one; on a tank with fixedTurret it is the casemate
  *   slope    { hull, turret }: degrees the front plate leans back from upright
  *   gun      caliber, mm (how it sounds)   pen   mm of plate it goes through
- *   round    the shell that figure is for   ammo   what kind it is (shells.js KINDS), AP if not given
+ *   round    the shell that figure is for   ammo   what kind it is (shells.js KINDS), AP if not given; skip: how it bounces, if not as its kind does
  *   also     what else it carries: { ammo, round, pen, damage, shell }, as the real gun did
  *
  * Damage and penetration are the middle of a range: every shell rolls each within ROLL of it.
@@ -82,8 +82,8 @@ export const PLAYER_TANKS = {
   },
   strv103: {
     name: 'Strv 103', nation: 'Sweden', kind: 'Sniper', role: 'Turretless tank · 105 mm',
-    tip: 'Shells skip off its nose, but its sides stop nothing and two hits finish it. Keep it pointed at them.',
-    hp: 1000, speed: 230, turn: 1.25, reload: 2.5, damage: 450, r: 17, muzzle: 43, shell: 2700, fixedTurret: true,
+    tip: 'Shells skip off its nose, but its sides stop nothing. Keep it pointed at them.',
+    hp: 1800, speed: 230, turn: 1.25, reload: 2.5, damage: 450, r: 17, muzzle: 43, shell: 2700, fixedTurret: true,
     hull: [40, 30, 30], slope: { hull: 78 }, gun: 105, pen: 336, round: 'slpprj m/80', ammo: 'apfsds',
     also: [{ ammo: 'hesh', round: 'slspgr m/61', pen: 127, damage: 580, shell: 1350 }, { ammo: 'he', round: 'slsgr m/61A', pen: 25, damage: 560, shell: 1250 }],
     engine: { cyl: 12, idle: 640, max: 2500, rough: 0.7 },
