@@ -95,26 +95,23 @@ export class Bot extends Foe {
   /** Its turn. Returns a shell when it fires. */
   live(dt) {
     this._choose(dt);
-    this.calmT = 0; this.loud = Math.max(0, (this.loud || 0) - dt);                                                    // no mending
+    this.calmT = 0;                                                    // no mending
     const shot = super.live(dt, this.quarry, this.friends, true);
     this.vx = Math.cos(this.angle) * this.speed; this.vy = Math.sin(this.angle) * this.speed;
     // it sees somebody, is loaded and still can't get a shot off: come round
     this.waits = !shot && this.seen && this.reload <= 0 && !(this.layT > 0) ? (this.waits || 0) + dt : 0; if (this.waits > 2) { this.blockT = Math.max(this.blockT || 0, 3); }
     if (shot) {
-      this.loud = 4; const { clip } = this.spec; this.layT = clamp(this.layT * HANDS.calm, HANDS.least, Math.max(this.reloadTime, 1.2) * HANDS.most);
+      const { clip } = this.spec; this.layT = clamp(this.layT * HANDS.calm, HANDS.least, Math.max(this.reloadTime, 1.2) * HANDS.most);
       if (clip) { this.left--; if (this.left > 0) { this.reload = this.layT = Math.max(HANDS.least, clip.gap * 1.5); } else { this.left = clip.size; this.reload = this.layT = this.reloadTime * this.inside.load * 1.5; } }
     }
     return shot;
   }
 
-  /** Somebody shot at it, or at a friend it can see. */
+  /** Somebody hit it: if it was busy with nobody, that is the one to go for. */
   rouse(by) { if (this.dead) { return; } if (!this.seen && !by.dead) { this.quarry = by; } super.rouse(by); }
 
   /** Its own, still in one piece, and every wreck: a shell would stop there. */
   _inWay(o, d, l) { this.others = this.field.filter((t) => t.dead || t.team === this.team || (this.ally && t.team === 'player')); return super._inWay(o, d, l); }
-
-  /** You have no radio to call. */
-  _radio(friends) { super._radio(friends.filter((t) => t.hear)); }
 
   /** Hurt, it takes cover once. Then it fights on. */
   setState(s) { if (this.state === 'retreat' && s !== 'retreat') { this.ai.retreat = 0; } super.setState(s); }

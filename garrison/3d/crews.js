@@ -29,8 +29,14 @@ const WADE = 3.4;
 /** m/s it is slowed to, and how soon, where it is deeper than it can ford: too slow to be across before it drowns (main.js DROWN). */
 const SINK = 2.3, SOAK = 4.5;
 
-/** How far a gun with no turret swings in its mount; the rest is up to the driver. */
-const TRAIN = 0.16;
+/**
+ * How far a gun with no turret swings in its mount, degrees to the left and to the right; the rest is up to the driver. The real tanks':
+ * Jagdtiger Wikipedia; Jagdpanther US War Department handbook TM-E 30-451 (other books: 11 or 12); ISU-152, Object 268, Ikv 103 War
+ * Thunder. For the ISU's long BL-10 nobody gives a figure: this is the same mount with its usual gun. The Strv 103's gun is fixed in the hull.
+ */
+export const MOUNT = { jagdtiger: [10, 10], jagdpanther: [13, 13], isu152: [3, 7], obj268: [6, 6], ikv103: [10, 10], strv103: [0, 0] };
+/** The same for any tank, rad: [left, right], or null where the gun goes all the way round. */
+export const train = (id, spec) => (spec.fixedTurret ? (MOUNT[id] || [9, 9]).map((v) => (v * Math.PI) / 180) : spec.arc ? [spec.arc, spec.arc] : null);
 
 /**
  * How true each gun shoots: [radius of the circle at 100 m once settled, how many times wider at full speed, seconds to
@@ -186,11 +192,11 @@ const Bodied = (Base) => class extends Base {
 
   /** Swing the turret and lift the gun toward a direction (world), at `rate` rad/s. First the gun is kept on what it was on, whatever the hull under it did: turned, tipped, was rammed or kicked. */
   swing(d, rate, dt) {
-    const tips = this.model3.d.tips, v = d.clone().transformDirection(this.model3.inv.hull), ask = Math.atan2(v.z, v.x), far = this.spec.fixedTurret ? TRAIN : this.spec.arc || 0, want = tips ? 0 : far ? clamp(ask, -far, far) : ask, rise = Math.asin(clamp(v.y, -1, 1)) + (tips ? this.lift : 0), up = clamp(rise, tips ? TIPS[0] : DOWN, tips ? TIPS[1] : UP);
+    const tips = this.model3.d.tips, v = d.clone().transformDirection(this.model3.inv.hull), ask = Math.atan2(v.z, v.x), far = train(this.model, this.spec), want = tips ? 0 : far ? clamp(ask, -far[0], far[1]) : ask, rise = Math.asin(clamp(v.y, -1, 1)) + (tips ? this.lift : 0), up = clamp(rise, tips ? TIPS[0] : DOWN, tips ? TIPS[1] : UP);
     this.short = Math.abs(rise - up);                                               // by how much the gun can't dip or lift to it
     if (this.held) {
       const h = this.held.clone().transformDirection(this.model3.inv.hull), y = Math.atan2(h.z, h.x);
-      this.yaw = tips ? 0 : far ? clamp(y, -far, far) : y; this.lift = clamp(Math.asin(clamp(h.y, -1, 1)) + (tips ? this.lift : 0), tips ? TIPS[0] : DOWN, tips ? TIPS[1] : UP);
+      this.yaw = tips ? 0 : far ? clamp(y, -far[0], far[1]) : y; this.lift = clamp(Math.asin(clamp(h.y, -1, 1)) + (tips ? this.lift : 0), tips ? TIPS[0] : DOWN, tips ? TIPS[1] : UP);
     } else { this.yaw = angleDelta(0, this.yaw - (this.turnedBy || 0)); }
     const e = far ? want - this.yaw : angleDelta(this.yaw, want), step = Math.min(rate, Math.abs(e) * 9 + 0.05) * dt;
     this.yaw += clamp(e, -step, step);
@@ -291,7 +297,6 @@ export class Player extends Bodied(Hulled(Tank)) {
     if (lay !== null) { turn = clamp(lay * 5, -1, 1); }
     const v = this.speed / M, hill = this.grade(), deep = this.block.ground.water(this.x / M, this.y / M), wet = this.wet = Math.min(1, deep / DEEP), dry = (this.maxSpeed / M) * pace(hill * (drive < 0 ? -1 : 1)), top = dry + (Math.min(dry, WADE) - dry) * wet;
     this.throttle = drive;
-    this.loud = Math.max(0, (this.loud || 0) - dt);
     const lame = this.inside.lame; if (lame) { drive = 0; }                          // a track is off: it can only drag itself round, and with both off not even that
     let a = 0;
     if (drive > 0) { a = v < 0 ? DRIVE.brake : Math.min(DRIVE.grip * (this.feel.power / 18) ** 0.4, (DRIVE.watts * this.feel.power) / Math.max(v, 0.1)) * Math.max(0.12, 1 - (v / top) ** 6) * drive; } else if (drive < 0) { a = v > 0.2 ? -DRIVE.brake : -DRIVE.back * (this.feel.power / 18) ** 0.4; }
@@ -428,10 +433,10 @@ export class Foe extends Bodied(Hulled(Enemy)) {
   _spot(world, player) {
     if (this.time3 < (this.spotAt || 0)) { return this.mark3 && this.pick ? this._at(player) : null; }
     this.spotAt = this.time3 + 0.12;
-    const m = player.model3, eye = this.model3.point('turret', [0, this.model3.d.roof - this.model3.d.ring[1] + 0.2, 0]), gun = this.model3.point('gun', [0, 0, 0]), reach = this.sight / M;
+    const m = player.model3, eye = this.model3.point('turret', [0, this.model3.d.roof - this.model3.d.ring[1] + 0.2, 0]), gun = this.model3.point('gun', [0, 0, 0]), reach = this.reach(player) / M;
     this.mark3 = null; this.open = false; this.pick = null;
-    // trees between you hide you, until you fire
-    if (!(player.loud > 0)) { const p = m.point('body', [0, 1.6, 0]).sub(eye), far = p.length(); if (far > 45 && far < reach && this.block.trees.veil(eye, p.normalize(), far) >= VEIL) { return null; } }
+    // a wood between you is as good as a wall
+    const w = m.point('body', [0, 1.6, 0]).sub(eye), deep = w.length(); if (deep > 45 && deep < reach && this.block.trees.veil(eye, w.normalize(), deep) >= VEIL) { return null; }
     for (const q of m.d.armor.turret.length ? MARKS : LOW) {
       const p = m.point(...q), far = p.distanceTo(eye); if (far > reach || ray(this.block, eye, p.clone().sub(eye).normalize(), far - 0.6)) { continue; }
       if (!this.pick) { this.pick = q; this.mark3 = {}; }

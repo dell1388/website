@@ -6,9 +6,8 @@ import { Tank } from './tank.js';
 import { clamp, angleDelta, TAU } from '../core/rng.js';
 
 const SIGHT = 840;          // px an enemy can spot you from (with a clear line); destroyers have their own
-const RADIO = 820;          // px a spotting report reaches other crews
 const FORGET = 3;           // s it keeps tracking after losing sight
-const ROUSED = 12;          // s after being shot at (or seeing a friend shot at) that distance is no object
+const ROUSED = 12;          // s after you hit it that distance is no object
 const LOOK = 0.1;           // s between looks round while it sees nobody
 // Main page only: Garrison (the 3D game) keeps a time of its own. Picked by simulated drives from the Motor
 // Pool to Россия and the lair, deaths and the way home included, so that what you clear stays clear.
@@ -22,7 +21,7 @@ const PATCH = 4;            // s between repairs, an eighth of its health each, 
  * AI tanks from content/site.js ENEMIES.
  *
  * Every crew runs the same loop: do its job (drive a route, or sit on a
- * guard post) until it sees you or hears about you on the radio, then
+ * guard post) until it is aware of you, then
  *   engage  - hold its preferred range (spec.ai.range): close in, back off or
  *             slide sideways; lead its shots and never fire through a friend;
  *   hunt    - lost sight: drive to where you were last seen (pathfinding);
@@ -30,14 +29,14 @@ const PATCH = 4;            // s between repairs, an eighth of its health each, 
  *   retreat - badly hurt: break line of sight behind cover, then come back
  *             round for another go (crews patch up when it's quiet).
  * Guards keep to a leash round their post. Tank destroyers ('sniper') never leave theirs: they turn on
- * the spot and shoot. Shoot at anybody and it knows where you are however far off you are, and
- * so does everyone who can see it (rouse). Nobody drives
+ * the spot and shoot. Nobody drives
  * south of the chase line or fires into the rear, unless you have just hit somebody. Nor do
  * crews cross the river: each keeps to the bank it started on.
  * A gun with no turret (spec.fixedTurret) is aimed by turning the hull.
  *
- * A crew sees you when it can see any part of your tank, a corner round a wall included, and
- * shoots at that part. No crew shoots perfectly straight: every shot goes off by a random
+ * A crew is aware of you in two cases only, as the site owner asked (December 2026): you are inside its
+ * radius (spec.ai.sight) with nothing solid between you, a corner of you past a wall being enough, or you hit it, from however
+ * far off (rouse). It keeps that to itself: nobody else is told. It shoots at the part of you it sees. No crew shoots perfectly straight: every shot goes off by a random
  * angle, small most of the time (spec.ai.spread).
  */
 export class Enemy extends Tank {
@@ -73,8 +72,8 @@ export class Enemy extends Tank {
     this.alert = 0;            // > 0 while it knows where you are
     this.lkp = null;           // last known position {x, y, vx, vy}
     this.seen = false;
-    this.rousedT = 0;          // > 0: it, or a friend it can see, was shot at from `rousedAt` px away
-    this.rousedAt = 0;
+    this.rousedT = 0;          // > 0: `rousedBy` hit it a moment ago
+    this.rousedBy = null;
     this.lookT = Math.random() * LOOK;
     this.path = null; this.pathGoal = null; this.replanT = 0;
     this.stuckT = 0; this.reverseT = 0; this.reverseTurn = 1;
@@ -83,7 +82,6 @@ export class Enemy extends Tank {
     this.strafeT = 0; this.strafeSide = Math.random() < 0.5 ? -1 : 1;
     this.fixedTurn = 0;
     this.spotT = 0;
-    this.hurtPing = false;
     this.reload = 1 + Math.random();
     this.hitFlash = 0; this.noteT = 0;
     this.sweep = Math.random() * TAU;
@@ -91,7 +89,7 @@ export class Enemy extends Tank {
 
   setState(s) { if (this.state !== s) { this.state = s; this.stateT = 0; this.path = null; } }
 
-  /** A spotting report from another crew. */
+  /** Told where to look (battle.js, when nothing has happened for a while). */
   hear(lkp) {
     if (this.dead || this.seen || this.state === 'retreat' || !this._mySide(lkp)) { return; }
     this.lkp = { ...lkp };
@@ -99,26 +97,18 @@ export class Enemy extends Tank {
     if (this.state !== 'engage') { this.setState(this.mode === 'sniper' ? 'route' : 'hunt'); }
   }
 
-  /** Somebody has been shot at, this crew or one it can see: it knows where you are, from any distance. */
+  /** `player` hit it: it knows where from, at any distance. */
   rouse(player) {
     if (this.dead) { return; }
-    this.rousedT = ROUSED;
-    this.rousedAt = Math.hypot(player.x - this.x, player.y - this.y);
-    this.hurtPing = true;
+    this.rousedT = ROUSED; this.rousedBy = player;
+    if (!this.seen) { this.lkp = { x: player.x, y: player.y, vx: player.vx || 0, vy: player.vy || 0 }; }
     this.alert = Math.max(this.alert, ROUSED);
     this.lookT = 0;
     if (this.mode !== 'sniper' && this.state !== 'engage' && this.state !== 'retreat') { this.setState('hunt'); }
   }
 
-  /** How far it can make you out just now. */
-  get sight() { return this.rousedT > 0 ? Math.max(this.ai.sight, this.rousedAt + 300) : this.ai.sight; }
-
-  _radio(allies) {
-    for (const a of allies) {
-      if (a === this || a.dead) { continue; }
-      if (Math.hypot(a.x - this.x, a.y - this.y) < RADIO) { a.hear(this.lkp); }
-    }
-  }
+  /** How far it can make a tank out just now, px: its radius, or as far as need be if that is who hit it. */
+  reach(player) { return this.rousedT > 0 && this.rousedBy === player ? Infinity : this.ai.sight; }
 
   /** Returns a shell {x, y, angle, speed, damage} when it fires this frame. */
   think(dt, ctx) {
@@ -145,15 +135,13 @@ export class Enemy extends Tank {
     if (this.rousedT > 0) { this.rousedT -= dt; }
     this.lookT -= dt;
     // while it sees nobody it looks round ten times a second; that is most of the crews most of the time
-    const look = !safe && dist < this.sight + 40 && (this.seen || this.lookT <= 0);
+    const look = !safe && dist < this.reach(player) + 40 && (this.seen || this.lookT <= 0);
     if (look) { this.lookT = LOOK; }
     const mark = look ? this._spot(world, player) : null, sees = !!mark;
-    if (sees || (this.hurtPing && !safe)) {
+    if (sees) {
       this.lkp = { x: player.x, y: player.y, vx: player.vx || 0, vy: player.vy || 0 };
       this.alert = Math.max(FORGET, this.rousedT);
-      if (!this.seen || this.hurtPing) { this._radio(allies); }
     } else if (this.alert > 0) { this.alert -= dt; }
-    this.hurtPing = false;
     this.seen = sees;
     this.spotT = sees ? this.spotT + dt : 0;      // it takes a moment to lay the gun on a fresh target
     if (safe) { this.alert = 0; this.lkp = null; }
@@ -204,7 +192,7 @@ export class Enemy extends Tank {
    */
   _spot(world, player) {
     let seen = null;
-    const far = this.sight, marks = player.marks();
+    const far = this.reach(player), marks = player.marks();
     for (let i = 0; i < marks.length; i++) {
       const [x, y] = marks[i];
       const d = Math.hypot(x - this.x, y - this.y) || 1;

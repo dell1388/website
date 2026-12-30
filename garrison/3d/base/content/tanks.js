@@ -168,7 +168,7 @@ export const PLAYER_TANKS = {
   breda: {
     name: 'Breda 501', nation: 'Italy', kind: 'Tank destroyer', role: 'Truck gun · 90 mm',
     tip: 'A 90 mm anti-aircraft gun on an armored truck. All gun: it can only fire forward and to the sides.',
-    hp: 1100, speed: 261, turn: 1.05, ford: 0.7, reload: 2.9, damage: 380, r: 16, muzzle: 31, shell: 1950, traverse: 2.6, arc: 1.45,
+    hp: 1100, speed: 261, turn: 1.05, ford: 0.7, reload: 2.9, damage: 380, r: 16, muzzle: 31, shell: 1950, traverse: 2.6, arc: 1.571,
     hull: [30, 8, 8], turret: [30, 5, 5], gun: 90, pen: 152, round: 'Granata Perforante',
     also: [{ ammo: 'he', round: 'Granata Dirompente', pen: 20, damage: 520, shell: 1900 }],
     engine: { cyl: 6, idle: 600, max: 2200, rough: 1 },

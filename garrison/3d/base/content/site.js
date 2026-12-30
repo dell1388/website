@@ -327,9 +327,8 @@ const NEW_POSTS = { fieldsNorth: [[15, -24, 0.4], [29, -30, 1.95], [27, -20, 0]]
  *   sniper: tank destroyers, and in the town whatever lies in wait like one. `posts` are its firing positions, [x, y, facing]: at the edge of
  *           a street or square, with a long clear view and something behind it. It takes one and
  *           stays there, turning on the spot; destroyed, it comes back at another.
- * A tank you shoot at knows where you are from any distance, and so does every crew that can
- * see it: for a while patrols then come for you however far it takes them.
- * Crews radio sightings to each other; see entities/enemy.js for the AI.
+ * A crew you hit knows where you are from any distance: for a while a patrol then comes for you however far it takes it.
+ * Nobody passes a sighting on; see entities/enemy.js for the AI.
  */
 const enemies = [
   // the town: what a tank of the first tier can take on, and the Jagdtiger, which is too slow to follow one

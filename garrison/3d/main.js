@@ -21,7 +21,6 @@ import { PLAYER_TANKS } from './base/content/tanks.js';
 import { ENEMIES } from './base/content/site.js';
 import { TILE } from './base/world/world.js';
 import { Audio } from './base/core/audio.js';
-import { clearLine } from './base/entities/enemy.js';
 import { clamp, angleDelta } from './base/core/rng.js';
 import { buildBlock, planOf, ray, M } from './block.js';
 import { Player, Foe, flight, leg, G } from './crews.js';
@@ -462,17 +461,11 @@ class Game {
     if (this.block.trees.push(tk.x / M, tk.y / M, tk.angle, tk.angle + (tk.speed < 0 ? Math.PI : 0))) { this.audio.thud(clamp(0.6 - this._px({ x: tk.x / M, z: tk.y / M }) / 900, 0, 0.5)); if (mine) { tk.speed *= 0.86; this.shake += 0.8; } }
   }
 
-  /** Is there a hill between two tanks? */
-  _ridge(a, b) { const o = a.model3.root.position, d = b.model3.root.position.clone().sub(o), l = d.length(); return this.block.ground.meet({ x: o.x, y: o.y + 2.4, z: o.z }, d.normalize(), l) >= 0; }
-
-  /** You (or `by`) shot at `e`: it knows where from, however far that is, and so does every crew that can see it. */
-  _alarm(e, by = this.me) { for (const a of this.battle ? this.battle.beside(e).filter((t) => t.rouse) : this.foes) { if (a === e || (!a.dead && Math.hypot(a.x - e.x, a.y - e.y) < a.ai.sight && clearLine(this.block.world, a.x, a.y, e.x, e.y) && !this._ridge(a, e))) { a.rouse(by); } } }
-
   /** Metres to the 2D game's px, for how far off a sound is. */
   _px(p) { return Math.hypot(p.x * M - this.seat.x, p.z * M - this.seat.y); }
 
   _fire(tk) {
-    const s = tk.shoot(), gun = s.gun; tk.spend(); tk.loud = 4;
+    const s = tk.shoot(), gun = s.gun; tk.spend();
     this.shells.push(s); this.stats.fired++; this.shake += (gun > 150 ? 5.5 : gun > 90 ? 2.6 : 0.8) * (this.inScope ? 1.6 : 1);
     this.fx.muzzle(s.tip, s.v.clone().normalize(), s.gun); this.audio.fire(tk.spec);
   }
@@ -515,7 +508,7 @@ class Game {
     const { me } = this; if (me.dead || foe.dead || me.shield > 0) { return; }
     const far = Math.hypot(foe.x - me.x, foe.y - me.y) > 300, r = this.rams.meet(me, foe, hit ? 0 : far ? 99 : Math.max(0.01, touch(me, foe).gap / M), hit ? hit.closing : 0, this.time); if (!r) { return; }
     const [mine, its] = r.tons, down = me.hp - r.a < 1, gone = foe.hp - r.b < 1, row = (damage, dead, t) => ({ ram: true, damage, dead, speed: r.speed, tons: t, thin: [] });
-    if (!foe.dummy) { me.exposedT = EXPOSED; this._alarm(foe); } me.calm = 0;
+    if (!foe.dummy) { me.exposedT = EXPOSED; foe.rouse(me); } me.calm = 0;
     this._log('dealt', foe, foe.spec.name, row(r.b, gone, [mine, its])); this._log('taken', foe, foe.spec.name, row(r.a, down, [its, mine]));
     this._note('note', `${r.b} · RAMMED`, gone ? 'dealt kill' : 'dealt'); this._note('ouch', `${r.a}`, 'taken');
     foe.hitFlash3 = me.hitFlash3 = 1; const d = new Vector3(hit.nx, 0, hit.ny); this._harm(foe, r.b, d); this._harm(me, r.a, d.clone().negate());
@@ -609,7 +602,6 @@ class Game {
         if (!hit.plate) { this.marks.scorch(hit.p, [w.nx, w.ny, w.nz], 0.5 + b.gun / 130); }
         fx.wall(w, hit.d, b.gun, col); if (b.ammo === 'he') { this._burst(hit.p, b); }
         const d = this._px(hit.p); this.audio.thud(clamp(1 - d / 1100, 0.15, 1) * 1.4); this.shake += clamp(1.6 - d / 200, 0, 1.6);
-        if (battle || b.team === 'player') { for (const f of battle ? battle.against(b.by).filter((t) => t !== me) : foes) { if (!f.dead && Math.hypot(f.x / M - hit.p.x, f.y / M - hit.p.z) < 14) { f.rouse(b.by); } } }
       }
       return false;
     });
@@ -634,13 +626,13 @@ class Game {
     const tail = dead ? '' : crit.broke.map((q) => ` · ${CRIT[q]}`).join('');
     if (dealt) {
       if (r.damage) { this.stats.hit++; }
-      if (!foe.dummy) { me.exposedT = EXPOSED; this._alarm(foe); }
+      if (!foe.dummy) { me.exposedT = EXPOSED; foe.rouse(me); }
       this._note('note', r.damage ? `${r.damage}${tail}` : tail ? tail.slice(3) : word(r), r.damage ? (dead ? 'dealt kill' : 'dealt') : tail ? 'dealt' : 'none');
     } else if (!mine) {
       me.calm = 0; this.shake += r.damage ? 6 : 3.5; this.struck = { a: Math.atan2(b.from.z - me.y / M, b.from.x - me.x / M), t: 2.2, bad: !!r.damage };
       this._note('ouch', r.damage ? `${r.damage}${tail}` : tail ? tail.slice(3) : word(r), r.damage || tail ? 'taken' : 'none');
     }
-    if (this.battle && b.by !== me) { this._alarm(tk, b.by); }
+    if (this.battle && b.by !== me) { tk.rouse?.(b.by); }
     this._harm(tk, r.damage, hit.d, b.by);
     return r;
   }
@@ -663,7 +655,7 @@ class Game {
       const q = p.clone().applyMatrix4(t.model3.inv.hull), { f, b: r, hw } = t.model3.d.foot, d = Math.hypot(Math.max(0, q.x - f, -r - q.x), Math.max(0, Math.abs(q.z) - hw), Math.max(0, q.y - 2)), n = blast(b, t, d); if (n < 1) { continue; }
       const mine = t !== this.me, dealt = mine && b.by === this.me, dead = t.hp - n < 1, row = { blast: true, damage: n, dead, thin: [], gun: `${b.spec.gun} mm ${KINDS[b.ammo].name} ${b.round}`, far: Math.hypot(p.x - b.from.x, p.z - b.from.z) };
       if (dealt || !mine) { this._log(mine ? 'dealt' : 'taken', mine ? t : b.by, mine ? t.spec.name : b.spec.name, row); this._note(mine ? 'note' : 'ouch', `${n} · BLAST`, mine ? (dead ? 'dealt kill' : 'dealt') : 'taken'); }
-      if (dealt && !t.dummy) { this.me.exposedT = EXPOSED; this._alarm(t); this.cause = { b, whole: false, far: row.far }; } this._harm(t, n, new Vector3(0, 1, 0), b.by);
+      if (dealt && !t.dummy) { this.me.exposedT = EXPOSED; t.rouse(this.me); this.cause = { b, whole: false, far: row.far }; } this._harm(t, n, new Vector3(0, 1, 0), b.by);
     }
   }
 
