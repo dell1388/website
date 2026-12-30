@@ -1,9 +1,8 @@
 /*
- * GARRISON 3D: A TEST
- * ===================
- * The city of the 2D game, its crews and its page pads, seen from behind the turret instead of from
- * above. The country round the city, and who lives there, is not here yet. The 2D game's
- * files are used as they are (map, numbers, rules, crews, sound); nothing in them knows this page exists.
+ * GARRISON
+ * ========
+ * The page at /garrison/ (garrison/index.html). The whole map of the main page, its crews and its page pads, seen
+ * from behind the turret instead of from above. The main page's files are used as they are (map, numbers, rules, crews, sound).
  *
  *   block.js     the map stood up: streets, ruins, rooms, river, and what stops a shell
  *   tanks.js     the models and their armor as shapes
@@ -716,7 +715,7 @@ async function start() {
   } catch (e) {
     console.error(e);
     const able = !!document.createElement('canvas').getContext('webgl2');
-    wait.textContent = able ? `It didn't start: ${e.message}` : 'No 3D graphics (WebGL 2) in this browser. Turning on hardware acceleration in its settings may help; the 2D game is on the front page.';
+    wait.textContent = able ? `It didn't start: ${e.message}` : 'No 3D graphics (WebGL 2) in this browser. Turning on hardware acceleration in its settings may help; the main page has the flat version.';
   }
 }
 // let the page paint its curtain before the city is built

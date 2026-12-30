@@ -34,11 +34,10 @@ classic.html      Field Notes, the plain list of pages
 sitemap.xml       sitemap
 robots.txt        what well-behaved crawlers may read
 logo.png, favicon.ico, favicon-32.png, apple-touch-icon.png   the L logo
-friends/          friends page + their logos
 baby-names/       Name Nursery (page + backend, see below)
 city-coverage/    City Coverage, the city population quiz (static, no backend)
 russian/          the Россия section: front page, stories, 83-subjects quiz
-garrison/         the whole directory, folders intact
+garrison/         the whole directory, folders intact (the main page's files, and Garrison at /garrison/)
 bg.jpg            an old background, not used any more
 ```
 

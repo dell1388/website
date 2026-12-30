@@ -1,6 +1,9 @@
-# Garrison
+# benpewitt.com
 
-The front page is a small top-down tank game. It drops you straight into the
+Two names: **the main page** is the front page, a top-down tank game, and **Garrison** is the 3D one at `/garrison/`.
+(The folder `garrison/` holds both; only what visitors read goes by the names.)
+
+The main page is a small top-down tank game. It drops you straight into the
 motor pool - no splash screen. You drive with **WASD**, aim the turret with the
 mouse (or the arrow keys), and open a page by standing on the pad in its room
 for three seconds. Driving off calls it off.
@@ -23,7 +26,9 @@ garrison/
                     (pads and signs), renderer.js (everything that moves)
   ui/               HUD, minimap, bestiary, pause and way-out overlays
   modules/          the plug-in system + the modules that ship with it
-  3d/               the 3D test, a page of its own (below)
+  logos/            the friends' logos, on the pads in Friends & Allies
+  index.html        Garrison, the 3D game, a page of its own (below)
+  3d/               its files
 ```
 
 Everything the game owns lives under `garrison/`, deliberately: the site
@@ -43,23 +48,22 @@ new module needs a line there too.
 
 ## The look of the other pages
 
-`garrison/pages.css` is the 2D game's HUD for ordinary pages: floor and brick wall, `.panel` with an
-`.eyebrow`, the `.top` header (room panel and the `.chip` back to the tank), `.btn`, `.room` links, `.input`.
+`garrison/pages.css` is the main page's HUD for ordinary pages: floor and brick wall, `.panel` with an
+`.eyebrow`, the `.top` header (room panel and the `.chip` back to the main page), `.btn`, `.room` links, `.input`.
 A new page starts from it, with the fonts line from `classic.html`, and adds only what it needs itself.
-Bump `?v=` where the pages link it after a change. The game itself and the 3D test don't load it. The games
+Bump `?v=` where the pages link it after a change. The main page and Garrison don't load it. The games
 from other repos (Word War 3, Aetherfall, Vehicle Spotter, Транссиб) carry the same colours in their own files.
 
-## Garrison 3D (a test)
+## Garrison (the 3D game)
 
-`garrison/3d/` is a page of its own, `/garrison/3d/`: the city of the map in 3D with everything the 2D
-game does there (your six tanks, the ten enemy crews, the page pads, the bestiary, the hit log), to try
-whether the game is better seen from behind the turret. The country round the city, its crews and the
-boss are not in it yet; the boss's model is. Nothing links to it and the 2D game doesn't use it. It reads
-the 2D game's own files (map, tank numbers, armor rules, enemy crews, pads, bestiary, sound), so a change
-there shows here too, a new room or enemy included. A new tank needs a shape in `3d/tanks.js`; an enemy
-one also a line in HEFT in `3d/crews.js`. What its files do is at the top of `3d/main.js`. What it
+`garrison/index.html`, its own files in `garrison/3d/`: the whole map in 3D with everything the main page does there
+(your six tanks, every enemy crew and the boss, the page pads, the bestiary, the hit log). On the main page it opens
+from the pad in the boss's lair (`pad` in `LAIR`, `content/site.js`); in Garrison that pad is left out. It used to be at
+`/garrison/3d/`, which now only redirects. It reads the main page's own files (map, tank numbers, armor rules, enemy
+crews, pads, bestiary, sound), so a change there shows here too, a new room or enemy included. A new tank needs a shape in
+`3d/tanks.js`; an enemy one also a line in HEFT in `3d/crews.js`. What its files do is at the top of `3d/main.js`. What it
 remembers in the browser starts with `garrison3d.`.
-Changed one of them, or a 2D file it loads? Bump the versions in `garrison/3d/index.html`.
+Changed one of them, or a main-page file it loads? Bump the versions in `garrison/index.html`.
 
 `3d/vendor/three.js` is three.js 0.188 (MIT) cut down with esbuild to the names the page imports.
 To add one, list every name imported from it in an entry file, `export { ... } from 'three'`, and

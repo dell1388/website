@@ -10,6 +10,7 @@ export const PAD_WAIT = 3;           // s on a pad before its page opens
  * Rooms with `locked` get a boarded-over pad instead, which only says why.
  * A room with a `targets` list gets one pad per entry instead; those
  * can carry a `logo` image that replaces the arrow.
+ * The boss's lair has a pad of its own (LAIR in content/site.js).
  */
 export function buildTargets(world) {
   const targets = [];
@@ -18,6 +19,8 @@ export function buildTargets(world) {
     const spots = targetSpots(r);
     (r.targets || [null]).forEach((sub, i) => targets.push(makeTarget(r, sub, spots[i])));
   }
+  const { lair } = world;
+  if (lair.pad) { targets.push(makeTarget({ ...lair, id: 'lair' }, lair.pad, { tx: lair.x + lair.pad.dx, ty: lair.y + lair.pad.dy })); }
   return targets;
 }
 

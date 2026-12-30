@@ -28,7 +28,8 @@ const LINKS = [
   ['/vehicle-spotter/', 'Vehicle Spotter'],
   ['/russian/', 'Россия'],
   ['/baby-names/', 'Name Nursery'],
-  ['/friends/', 'Friends'],
+  ['/city-coverage/', 'City Coverage'],
+  ['/garrison/', 'Garrison'],
   ['/classic.html', 'Field Notes'],
 ];
 

@@ -36,7 +36,8 @@ function paint(t) {
 
 export class Pads {
   constructor(block, scene, labels, rides = []) {
-    this.block = block; this.list = [...buildTargets(block.world), ...rides]; this.dim = { value: 1 };
+    // the pad in the boss's lair opens this very page, so it is not put up here
+    this.block = block; this.list = [...buildTargets(block.world).filter((t) => t.id !== 'lair.garrison'), ...rides]; this.dim = { value: 1 };
     const flat = new CircleGeometry(R, 40); flat.rotateX(-Math.PI / 2);
     const tall = new CylinderGeometry(R * 0.93, R * 0.93, 26, 32, 1, true); tall.translate(0, 13, 0);
     this.all = new Group(); scene.add(this.all);

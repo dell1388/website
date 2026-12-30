@@ -557,12 +557,12 @@ tr.day td,tbody tr.day:hover td{background:var(--khaki);font:600 13px/1.4 var(--
 
 
 def top(here, title, sub):
-    """The head of each page: what it is, the way back to the tank, and the other pages of the log."""
+    """The head of each page: what it is, the way back to the main page, and the other pages of the log."""
     tabs = [('index.html', './', 'Visits'), ('requests.html', 'requests.html', 'Requests'), ('nursery.html', 'nursery.html', 'Name Nursery'),
             ('', '/baby-names/#admin', 'Admin (nicknames, mutes)')]
     nav = ''.join(f'<a class="chip" href="{href}"{" aria-current=page" if f == here else ""}>{t}</a>' for f, href, t in tabs)
     return (f'<header class="top"><div class="panel room-panel"><span class="eyebrow">now entering</span><h1>{title}</h1><p>{sub}</p></div>'
-            '<a class="chip" href="/" aria-label="Back to the tank"><span class="ico">↰</span><span><span class="long">Back to the </span>tank</span></a></header>'
+            '<a class="chip" href="/" aria-label="Back to the main page"><span class="ico">↰</span><span><span class="long">Back to the </span>main page</span></a></header>'
             f'<nav aria-label="Pages of the log">{nav}</nav>')
 
 

@@ -1,4 +1,4 @@
-/* Garrison 3D: the field-map cards of the 2D game, over a picture instead of a map. */
+/* Garrison: the field-map cards of the main page, over a picture instead of a map. */
 :root { --ink: #262a1d; --soft: #5a5e4b; --paper: #efe9d6; --signal: #c8532d; --amber: #d9a441; --good: #7fb14a; --head: 'Saira Stencil One', 'Oswald', sans-serif; --label: 'Oswald', 'Arial Narrow', sans-serif; --body: 'IBM Plex Mono', ui-monospace, monospace; }
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }

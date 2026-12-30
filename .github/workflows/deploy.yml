@@ -79,7 +79,7 @@ jobs:
       - name: Smoke test
         if: steps.cfg.outputs.ok == 'true'
         run: |
-          for p in / /garrison/main.js /garrison/content/site.js /robots.txt /baby-names/ /baby-names/api/names /wizardgame/; do
+          for p in / /garrison/ /garrison/main.js /garrison/content/site.js /robots.txt /baby-names/ /baby-names/api/names /wizardgame/; do
             code=$(curl -s -o /dev/null -w '%{http_code}' -L "http://benpewitt.com$p")
             echo "$p -> $code"
             [ "$code" = 200 ] || exit 1

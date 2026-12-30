@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="description" content="Garrison: a tank game in 3D. A ruined city, nineteen enemy crews and a boss in the forest." />
+  <meta name="theme-color" content="#3f4630" />
+  <title>Garrison</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Saira+Stencil+One&family=Oswald:wght@400;600&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet" />
+  <link rel="icon" href="/favicon.ico" sizes="48x48" />
+  <link rel="stylesheet" href="/garrison/3d/style.css?v=29" />
+  <!-- As on the main page: every module with a version, so that no browser mixes old and new.
+       The 2D game's files carry a number of this page's own. Changed one of them, or one here? Bump them all. -->
+  <script type="importmap">
+  { "imports": {
+    "/garrison/3d/axis.js": "/garrison/3d/axis.js?v=29",
+    "/garrison/3d/east.js": "/garrison/3d/east.js?v=29",
+    "/garrison/3d/parts.js": "/garrison/3d/parts.js?v=29",
+    "/garrison/3d/west.js": "/garrison/3d/west.js?v=29",
+    "/garrison/3d/beasts.js": "/garrison/3d/beasts.js?v=29",
+    "/garrison/3d/block.js": "/garrison/3d/block.js?v=29",
+    "/garrison/3d/controls.js": "/garrison/3d/controls.js?v=29",
+    "/garrison/3d/crews.js": "/garrison/3d/crews.js?v=29",
+    "/garrison/3d/fx.js": "/garrison/3d/fx.js?v=29",
+    "/garrison/3d/garage.js": "/garrison/3d/garage.js?v=29",
+    "/garrison/3d/mesh.js": "/garrison/3d/mesh.js?v=29",
+    "/garrison/3d/solid.js": "/garrison/3d/solid.js?v=29",
+    "/garrison/3d/plates.js": "/garrison/3d/plates.js?v=29",
+    "/garrison/3d/country.js": "/garrison/3d/country.js?v=29",
+    "/garrison/3d/modules.js": "/garrison/3d/modules.js?v=29",
+    "/garrison/3d/range.js": "/garrison/3d/range.js?v=29",
+    "/garrison/3d/pads.js": "/garrison/3d/pads.js?v=29",
+    "/garrison/3d/tanks.js": "/garrison/3d/tanks.js?v=29",
+    "/garrison/3d/trace.js": "/garrison/3d/trace.js?v=29",
+    "/garrison/3d/vendor/three.js": "/garrison/3d/vendor/three.js?v=29",
+    "/garrison/content/site.js": "/garrison/content/site.js?v=3d9",
+    "/garrison/content/tanks.js": "/garrison/content/tanks.js?v=3d6",
+    "/garrison/core/audio.js": "/garrison/core/audio.js?v=3d6",
+    "/garrison/core/rng.js": "/garrison/core/rng.js?v=3d6",
+    "/garrison/core/storage.js": "/garrison/core/storage.js?v=3d6",
+    "/garrison/entities/armor.js": "/garrison/entities/armor.js?v=3d6",
+    "/garrison/entities/enemy.js": "/garrison/entities/enemy.js?v=3d6",
+    "/garrison/entities/tank.js": "/garrison/entities/tank.js?v=3d6",
+    "/garrison/entities/target.js": "/garrison/entities/target.js?v=3d9",
+    "/garrison/render/brush.js": "/garrison/render/brush.js?v=3d6",
+    "/garrison/render/ground.js": "/garrison/render/ground.js?v=3d7",
+    "/garrison/render/models-enemy.js": "/garrison/render/models-enemy.js?v=3d6",
+    "/garrison/render/models.js": "/garrison/render/models.js?v=3d6",
+    "/garrison/render/palette.js": "/garrison/render/palette.js?v=3d6",
+    "/garrison/ui/bestiary.js": "/garrison/ui/bestiary.js?v=3d6",
+    "/garrison/world/city.js": "/garrison/world/city.js?v=3d8",
+    "/garrison/world/geom.js": "/garrison/world/geom.js?v=3d6",
+    "/garrison/world/nav.js": "/garrison/world/nav.js?v=3d6",
+    "/garrison/world/wilds.js": "/garrison/world/wilds.js?v=3d6",
+    "/garrison/world/world.js": "/garrison/world/world.js?v=3d7"
+  } }
+  </script>
+</head>
+<body>
+  <canvas id="view" aria-label="Tank game in 3D. W A S D to drive, mouse to aim, click to fire, right mouse button for the gunner's sight."></canvas>
+
+  <div id="scope" aria-hidden="true">
+    <svg viewBox="-500 -500 1000 1000">
+      <g fill="none" stroke="#11130c" stroke-width="2.2">
+        <path d="M-470 0H-60M60 0H470M0 60V470" /><path d="M0 -60V-300" stroke-width="1.2" />
+        <path d="M-300 -14V14M-240 -9V9M-180 -14V14M-120 -9V9M120 -9V9M180 -14V14M240 -9V9M300 -14V14" />
+        <path d="M-14 120H14M-9 180H9M-14 240H14M-9 300H9" />
+      </g>
+    </svg>
+    <span id="power">5×</span>
+  </div>
+
+  <div id="hud">
+    <div id="red"></div>
+    <div id="cross"><i></i><i></i><i></i><i></i></div>
+    <div id="gun"><svg viewBox="-22 -22 44 44"><circle r="15" class="back" /><circle r="15" id="ring" pathLength="1" /><path d="M-3 0H3M0 -3V3" /></svg></div>
+    <div id="spread"></div>
+    <div id="plate"></div>
+    <div id="note" class="note"></div>
+    <div id="ouch" class="note"></div>
+    <div id="from"><svg viewBox="-150 -150 300 300"><path d="M-46 -118A127 127 0 0 1 46 -118L0 -142Z" /></svg></div>
+    <div id="eyes"></div>
+    <div id="signs"></div>
+    <div id="tags"></div>
+    <div id="seen">SEEN</div>
+    <div id="onpad"><b></b><span></span><div class="bar"><i></i></div></div>
+    <div id="toast"></div>
+
+    <div class="tl panel"><span class="eyebrow" id="place">The Motor Pool</span><div class="score"><b id="score">0 : 0</b><span>you : them</span></div></div>
+    <div class="tr"><button id="mute" class="chip" title="Mute (M)">♪</button><button id="pause" class="chip" title="Pause (Esc)">☰</button><button id="logGo" class="chip" title="Hit log (H)">HITS</button><span id="fps"></span></div>
+    <div id="log" class="panel"><span class="eyebrow">last hits dealt</span><ul id="dealt"><li class="none">none yet</li></ul><span class="eyebrow">last hits received</span><ul id="taken"><li class="none">none yet</li></ul></div>
+    <div class="bl panel">
+      <span class="eyebrow" id="mine">OF-40</span>
+      <div class="hp"><i id="hp"></i><b id="hpn">1800</b></div>
+      <div class="row"><span><b id="kmh">0</b> km/h</span><span><b id="range"></b></span><b id="load" class="ready">READY</b></div>
+      <div id="crit"></div>
+      <div id="tally"></div>
+    </div>
+    <div class="br panel"><canvas id="map"></canvas></div>
+    <div id="pad"><i id="nub"></i></div>
+    <button id="tScope" class="round">SIGHT</button>
+    <button id="tMend" class="round">FIX</button>
+    <button id="tFire" class="round">FIRE</button>
+  </div>
+
+  <div id="chartbox" class="panel"><span class="eyebrow">The map</span><canvas id="chart"></canvas></div>
+
+  <div id="curtain">
+    <div class="panel card">
+      <span class="eyebrow">Garrison</span>
+      <h1>The whole map</h1>
+      <p>You start in the Motor Pool, where nobody shoots at you. Shoot a parked tank to take it. Ten crews hold the north and Россия, over the bridges. Nine more wait in the open country beyond, one of them the boss in the forest to the east. The circle shows where your gun points and turns green when a shell would go through. Stand on a lit pad for three seconds to open its page.</p>
+      <ul class="keys">
+        <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>drive</span></li>
+        <li><kbd>MOUSE</kbd><span>look and aim</span></li>
+        <li><kbd>CLICK</kbd><span>fire (or space)</span></li>
+        <li><kbd>RIGHT CLICK</kbd><span>hold for the gunner's sight</span></li>
+        <li><kbd>SHIFT</kbd><span>sight on and off</span></li>
+        <li><kbd>WHEEL</kbd><span>sight power, or camera distance</span></li>
+        <li><kbd>C</kbd><span>hold to look round, gun stays put</span></li>
+        <li><kbd>X</kbd><span>hold to free the mouse</span></li>
+        <li><kbd>F</kbd><span>repair kit: tracks, ammo rack, fire</span></li>
+        <li><kbd>TAB</kbd><span>the big map</span></li>
+        <li><kbd>B</kbd><span>bestiary: every tank's numbers</span></li>
+        <li><kbd>H</kbd><span>hit log on and off (X, then point at a hit)</span></li>
+        <li><kbd>R</kbd><span>back to the start</span></li>
+        <li><kbd>ESC</kbd><span>pause</span></li>
+      </ul>
+      <p class="keysTouch">Drag on the left to drive, on the right to aim. FIRE and SIGHT are on the right. Tap the map to open it. Turn the phone sideways.</p>
+      <div class="go"><button id="go" disabled>…</button><button id="beastsGo" type="button">TANKS</button><a href="/">the main page</a></div>
+      <p class="links"><a href="/clockwords/">Word War 3</a> <a href="/wizardgame/">Aetherfall</a> <a href="/vehicle-spotter/">Vehicle Spotter</a> <a href="/russian/">Россия</a> <a href="/baby-names/">Name Nursery</a> <a href="/city-coverage/">City Coverage</a> <a href="/classic.html">Field Notes</a></p>
+      <p id="wait">Building the city…</p>
+    </div>
+  </div>
+
+  <div id="bestiary" class="hidden" role="dialog" aria-label="Bestiary">
+    <div class="panel beast-panel">
+      <div class="beast-top"><h2>BESTIARY</h2><button type="button" class="chip" data-close>✕ close</button></div>
+      <div class="beast-body"><div id="bestiaryList" class="beast-list"></div><div id="bestiaryCard" class="beast-card"></div></div>
+    </div>
+  </div>
+
+  <script type="module" src="/garrison/3d/main.js?v=29"></script>
+</body>
+</html>

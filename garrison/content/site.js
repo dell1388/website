@@ -21,8 +21,8 @@
  * The blocks between the streets fill themselves with ruins (world/city.js).
  *
  * Round the city lies open COUNTRY (world/wilds.js): the Fields to the north of it, and over
- * the river the Steppe and the Forest, where the tank destroyers shoot from far off. No page
- * links out there, so none is a long drive from the Motor Pool.
+ * the river the Steppe and the Forest, where the tank destroyers shoot from far off. One page
+ * opens out there: Garrison, the 3D game, from a pad in the boss's lair.
  */
 
 /** The whole map, and where the city (120 x 81) sits on it. */
@@ -157,17 +157,15 @@ const rooms = [
     x: 72, y: 65, w: 17, h: 12, look: 'park',
     floor: 'grass',
     accent: '#e8b44a',
-    href: '/friends/',
     // Several pads instead of one: each shows the friend's logo and
     // opens their site. dx/dy are tile offsets from the room centre.
     targets: [
       { id: 'ryan', label: 'Ryan Moffitt', blurb: 'sintfoap.xyz', href: 'https://sintfoap.xyz',
-        logo: '/friends/ryan-moffitt.svg', accent: '#d6ae5e', dx: -5, dy: 0.5 },
+        logo: '/garrison/logos/ryan-moffitt.svg', accent: '#d6ae5e', dx: -5, dy: 0.5 },
       { id: 'josh', label: 'Josh Hammer', blurb: 'joshammer.com', href: 'https://joshammer.com',
-        logo: '/friends/josh-hammer.png', accent: '#40e0d0', dx: 0, dy: -0.5 },
+        logo: '/garrison/logos/josh-hammer.png', accent: '#40e0d0', dx: 0, dy: -0.5 },
       { id: 'rhys', label: 'Rhys Fuller', blurb: 'rhysfuller.com', href: 'https://rhysfuller.com',
-        logo: '/friends/rhys-fuller.png', accent: '#46beff', dx: 5, dy: 0.5 },
-      { id: 'page', label: 'In Orbit', blurb: 'All of them on one page.', href: '/friends/', accent: '#e8b44a', dx: 2.5, dy: 3.4, later: true },
+        logo: '/garrison/logos/rhys-fuller.png', accent: '#46beff', dx: 5, dy: 0.5 },
     ],
   },
   {
@@ -255,8 +253,14 @@ const country = [
   { id: 'meadows', name: 'The Meadows', blurb: 'nobody shoots at you here, unless you just hit them', box: [120, 49, 62, 34] },
 ];
 
-/** The boss's lair, a clearing in the forest: where it is, and how wide (tiles). Built in world/wilds.js. */
-const lair = { x: 166, y: 34, r: 6.4, name: 'The Lair', blurb: 'a Leopard 2A7+ lives here: go for its sides' };
+/**
+ * The boss's lair, a clearing in the forest: where it is, and how wide (tiles). Built in world/wilds.js.
+ * Its pad, behind the boss, opens Garrison. Garrison itself, which reads this file too, leaves that one out.
+ */
+const lair = {
+  x: 166, y: 34, r: 6.4, name: 'The Lair', blurb: 'a Leopard 2A7+ lives here: go for its sides',
+  pad: { id: 'garrison', label: 'Garrison', blurb: 'The whole map in 3D, from behind the turret.', href: '/garrison/', accent: '#c8532d', dx: 3.5, dy: 0 },
+};
 
 /** Open ground in the middle of the city: no ruins here, only craters and cover. [x, y, radius] in tiles. */
 const squares = [[45.6, 23.6, 4.6], [24, 20.6, 3.6], [64.6, 30.8, 3]];
