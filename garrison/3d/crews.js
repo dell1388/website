@@ -5,7 +5,7 @@
  */
 import { Tank } from '../entities/tank.js';
 import { Enemy } from '../entities/enemy.js';
-import { plate, RICOCHET } from '../entities/armor.js';
+import { RICOCHET } from '../entities/armor.js';
 import { ROLL, KMH } from '../content/tanks.js';
 import { clamp, angleDelta, TAU } from '../core/rng.js';
 import { Model } from './tanks.js';
@@ -16,11 +16,20 @@ const G = 9.81;
 const DOWN = (-8 * Math.PI) / 180, UP = (20 * Math.PI) / 180;         // how far a gun dips and lifts
 /** Shells fly this much faster than on the flat map: the same sums at eye level felt like lobbing. */
 const SHELL = 2;
-/** mm for the top of a tank. The 2D game has no roofs, so this one is made up; nearly everything skips off it anyway. */
-const ROOF = 30;
 
 /** How far a gun with no turret swings in its mount; the rest is up to the driver. */
 const TRAIN = 0.16;
+
+/**
+ * How true each gun shoots: [radius of the circle at 100 m once settled, how many times wider at full speed, seconds to
+ * settle]. Every shell lands inside the circle, most of them near its middle. Turning the hull, swinging the turret and
+ * firing open it too, more on a tank that is bad on the move. About half of World of Tanks' spread, and quicker to settle.
+ */
+const AIM = {
+  strv103: [0.1, 5, 1], of40: [0.15, 2, 0.9], hstvl: [0.15, 2, 0.8], is7: [0.2, 3, 1.1], amx50: [0.2, 3, 1], fv4005: [0.25, 3.5, 1.8],
+  pz4: [0.22, 3, 0.9], leopard1: [0.16, 2.6, 0.9], panther: [0.16, 3, 1], tiger1: [0.18, 3, 1.1], tiger2: [0.15, 3.2, 1.2], leopard2: [0.1, 1.7, 0.8],
+  jagdpanther: [0.12, 3.4, 1.2], is4: [0.22, 3.2, 1.3], isu152: [0.24, 3.5, 1.6], obj268: [0.18, 3.5, 1.4],
+};
 
 const near = (v, to, rate, dt) => v + (to - v) * (1 - Math.exp(-rate * dt));
 
@@ -31,7 +40,7 @@ const Bodied = (Base) => class extends Base {
     this.tip = 0; this.lean = 0;                                      // the ground under it
     this.rock = [0, 0]; this.rockV = [0, 0];                          // pitch and roll on the springs
     this.yaw = 0; this.lift = 0;                                      // the gun, as the turret sees it
-    this.kickT = 0; this.wasV = 0; this.wasA = this.angle;
+    this.kickT = 0; this.bloom = 1; this.wasV = 0; this.wasA = this.angle;
     this.shellSpeed3 = (this.spec.shell / M) * SHELL;
     const { f, b, hw } = this.model3.d.foot; this.box = { f: f * M, b: b * M, hw: hw * M };          // the hull you see is the hull that bumps into things
   }
@@ -68,6 +77,16 @@ const Bodied = (Base) => class extends Base {
     return { o, d: tip.clone().sub(o).normalize(), tip };
   }
 
+  /** The circle opens at once and closes in its own time. `swung`: rad the turret or the gun moved in `dt`. */
+  steady(dt, swung = 0) {
+    const [, wide, settle] = AIM[this.model], k = wide - 1;
+    const want = 1 + k * Math.min(1, Math.abs(this.speed) / this.maxSpeed) + k * 0.6 * Math.min(1, Math.abs(this.turnedBy || 0) / dt / 0.7) + k * 0.6 * Math.min(1, Math.abs(swung) / dt / 0.9);
+    this.bloom = want > this.bloom ? want : want + (this.bloom - want) * Math.exp((-3 / settle) * dt);
+  }
+
+  /** The circle's radius as an angle, rad. */
+  get spread() { return (AIM[this.model][0] / 100) * this.bloom; }
+
   /** The direction to lay the gun in to hit a point: straight at it, and up a little for the drop. */
   layOn(p) {
     const from = this.model3.point('gun', [0, 0, 0]), d = p.clone().sub(from), flat = Math.hypot(d.x, d.z), t = flat / this.shellSpeed3;
@@ -81,13 +100,19 @@ const Bodied = (Base) => class extends Base {
     this.yaw = angleDelta(0, this.yaw - (this.turnedBy || 0));
     const e = angleDelta(this.yaw, want), step = Math.min(rate, Math.abs(e) * 9 + 0.05) * dt;
     this.yaw += clamp(e, -step, step);
-    const s = 0.7 * dt; this.lift += clamp(up - this.lift, -s, s);
+    const s = 0.7 * dt, l = clamp(up - this.lift, -s, s); this.lift += l;
+    this.steady(dt, Math.hypot(clamp(e, -step, step), l));
     this.turret = (this.angle + this.yaw + TAU * 2) % TAU;
     return Math.abs(angleDelta(this.yaw, ask));
   }
 
   shoot() {
     const { o, d, tip } = this.bore();
+    // somewhere in the circle, most often near the middle
+    let r; do { r = 0.42 * Math.sqrt(-2 * Math.log(1 - Math.random())); } while (r > 1);
+    const a = Math.random() * TAU, u = new Vector3(-d.z, 0, d.x).normalize(), v = u.clone().cross(d); r *= Math.tan(this.spread);
+    d.addScaledVector(u, Math.cos(a) * r).addScaledVector(v, Math.sin(a) * r).normalize();
+    this.bloom += (AIM[this.model][1] - 1) * (this.reloadTime < 1 ? 0.25 : 1);
     this.kickT = 1;
     const rel = this.yaw, big = (this.spec.gun / 105) * (this.reloadTime < 1 ? 0.3 : 1);                // an autocannon taps
     this.rockV[0] += Math.cos(rel) * 0.62 * big; this.rockV[1] -= Math.sin(rel) * 0.75 * big;
@@ -229,6 +254,7 @@ export class Foe extends Bodied(Enemy) {
     // the 2D crew has said which way; how high is worked out here
     let d;
     const sees = this.seen && !player.dead;
+    this.layT = Math.max(0, (this.layT || 0) - dt);
     if (sees) {
       const mark = this.markOn(player, dt), lead = Math.hypot(mark.x - this.x / M, mark.z - this.y / M) / this.shellSpeed3;
       mark.x += (player.vx / M) * lead * 0.85; mark.z += (player.vy / M) * lead * 0.85;
@@ -240,11 +266,12 @@ export class Foe extends Bodied(Enemy) {
     const off = this.swing(d, this.heft[1] * (this.alert > 0 ? 1 : 0.55), dt);
     if (drawn || shot || this.alert > 0) { this.pose(dt); }                       // nobody is looking: the sums are enough
     if (!shot) { return null; }
-    if (off > 0.02 || !sees || !this.open) { this.reload = 0; return null; }                    // not laid yet: hold it
-    const s = this.shoot(), wild = () => clamp(Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(TAU * Math.random()), -2.4, 2.4) * this.ai.spread;
-    const flat = Math.atan2(s.v.z, s.v.x) + wild(), up = Math.asin(s.v.y / s.v.length()) + wild() * 0.5;
-    s.v.set(Math.cos(flat) * Math.cos(up), Math.sin(up), Math.sin(flat) * Math.cos(up)).multiplyScalar(this.shellSpeed3);
-    return s;
+    if (off > 0.02 || !sees || !this.open || this.layT > 0) { this.reload = 0; return null; }                    // not laid yet: hold it
+    // the farther off you are the longer it takes over the next one: its guns are truer here than on the flat map, and
+    // this way as many shells find you in a minute as there
+    const wide = this.ai.spread * Math.hypot(player.x - this.x, player.y - this.y) / M;
+    this.layT = this.reloadTime / Math.max(0.2, 1 - Math.exp(-2.4 / (wide * wide)));
+    return this.shoot();
   }
 
   /**
@@ -289,25 +316,27 @@ const MARKS = [['body', [0.4, 1.15, 0]], ['turret', [0.2, 0.42, 0]], ['body', [2
 
 /* ------------------------------------------------------------------ shell on plate */
 
-const place = (spec, part) => (part === 'turret' && spec.fixedTurret ? 'casemate' : part);
-
-/** One plate met at an angle: what it is worth, by the rules of entities/armor.js. The angle is the real one now, lean and turn at once. */
-export function worth(spec, hit, hesh) {
-  if (hit.face === 'roof') { return { mm: ROOF, slant: hit.off, worth: hesh ? ROOF : ROOF / Math.max(0.05, Math.cos(hit.off)) }; }
-  const p = plate(spec, hit.part, hit.face), upright = p.mm;                       // its thickness; the slope in the table is in the model's shape
-  return { mm: upright, slant: hit.off, worth: hesh ? upright : upright / Math.max(0.05, Math.cos(hit.off)) };
+/**
+ * What stands in a shell's way, by the rules of entities/armor.js with the plates of plates.js: the armor at the angle it
+ * is met at, and any track or skirt in front of it, which adds to it but turns nothing away. HESH doesn't mind the angle.
+ */
+export function worth(hit, hesh) {
+  const at = (q) => (hesh ? q.mm : q.mm / Math.max(0.05, Math.cos(q.off))), spaced = hit.thin.reduce((s, q) => s + at(q), 0);
+  return { mm: hit.mm, slant: hit.off, spaced, worth: (hit.mm ? at(hit) : 0) + spaced };
 }
 
-/** What a gun can expect of a plate: 'through', 'maybe', 'no' or 'skip'. */
-export function odds(spec, hit, gun) {
-  const w = worth(spec, hit, gun.hesh);
+/** What a gun can expect of a plate: 'through', 'maybe', 'no', 'skip', or 'track' where there is nothing behind it. */
+export function odds(hit, gun) {
+  const w = worth(hit, gun.hesh);
+  if (!hit.mm) { return { ...w, say: 'track' }; }
   if (w.slant > RICOCHET) { return { ...w, say: 'skip' }; }
   return { ...w, say: gun.pen * (1 - ROLL) >= w.worth ? 'through' : gun.pen * (1 + ROLL) > w.worth ? 'maybe' : 'no' };
 }
 
 /** What becomes of a shell on a tank: the same dice as in 2D. */
-export function strike3(spec, hit, b, rnd = Math.random) {
-  const w = worth(spec, hit, b.spec.hesh), base = { ...hit, ...w, where: place(spec, hit.part), hidden: false };
+export function strike3(hit, b, rnd = Math.random) {
+  const w = worth(hit, b.spec.hesh), base = { ...hit, ...w };
+  if (!hit.mm) { return { ...base, result: 'stopped', damage: 0 }; }
   if (w.slant > RICOCHET) { return { ...base, result: 'ricochet', over: hit.n.y > 0.5, damage: 0 }; }
   const roll = b.pen * (1 - ROLL + rnd() * ROLL * 2), through = roll >= w.worth;
   return { ...base, roll, result: through ? 'through' : 'stopped', damage: through ? Math.max(1, Math.round(b.damage * (1 - ROLL + rnd() * ROLL * 2))) : 0 };

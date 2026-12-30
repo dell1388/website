@@ -73,7 +73,7 @@ export function leopard1() {
   gunAt(g, 1.86, 0, (q) => gunTube(q, [[2.16, 0.115], [3.24, 0.1], [3.27, 0.14], [3.78, 0.14], [3.8, 0.115], [3.88, 0.115], [3.9, 0.088], [5.72, 0.075], [5.73, 0.082], [5.96, 0.082]], 0.053, top));
   const { track, wheels } = LEO();
   return { hull: h, turret: t, gun: g, ring: [0.25, 1.56, 0], trunnion: [1.5, 1.86, 0], muzzle: 5.96, sight: [1.24, 2.38, 0.76], roof: 2.37, track, wheels, wheel: ['#5d6848', '#2f302a'], camo: ['#5a4636', '#2c2d27'],
-    armor: { hull: [zones(slabRings(side, -1.02, 1.02), 'hull', 55), zones(whole(up), 'hull', 55), ...trackZones(track, wheels, 55)], turret: [zones(whole(T), 'turret'), zones(slabRings([[2.16, 1.72], [2.16, 2.0], [1.76, 2.24], [1.4, 2.28], [1.4, 1.62], [1.84, 1.6]], -0.64, 0.64), 'turret', 0, { all: 'front' })] } };
+    armor: { hull: [zones(slabRings(side, -1.02, 1.02), 'hull'), zones(whole(up), 'hull'), ...trackZones(track, wheels)], turret: [zones(whole(T), 'turret'), zones(slabRings([[2.16, 1.72], [2.16, 2.0], [1.76, 2.24], [1.4, 2.28], [1.4, 1.62], [1.84, 1.6]], -0.64, 0.64), 'turret', { all: 'front' })] } };
 }
 
 export function of40() {
@@ -102,7 +102,7 @@ export function of40() {
   gunAt(g, 1.9, 0, (q) => gunTube(q, [[2.22, 0.125], [3.1, 0.118], [3.12, 0.15], [3.72, 0.15], [3.74, 0.115], [4.52, 0.108], [4.54, 0.12], [4.62, 0.12], [4.64, 0.1], [5.68, 0.092], [5.69, 0.105], [5.94, 0.105]], 0.053, top));
   const { track, wheels } = LEO();
   return { hull: h, turret: t, gun: g, ring: [0.1, 1.56, 0], trunnion: [1.5, 1.9, 0], muzzle: 5.94, sight: [1.04, 2.42, 0.52], roof: 2.4, track, wheels, wheel: ['#8d784f', '#3a3932'],
-    armor: { hull: [zones(slabRings(side, -1.02, 1.02), 'hull', 55), zones(whole(up), 'hull', 55), ...trackZones(track, wheels, 55)], turret: [zones(whole(T), 'turret', 0, { nose: 0.45 }), zones(slabRings([[2.24, 1.76], [2.24, 2.04], [1.84, 2.18], [1.4, 2.2], [1.4, 1.64], [1.84, 1.64]], -0.46, 0.46), 'turret', 0, { all: 'front' })] } };
+    armor: { hull: [zones(slabRings(side, -1.02, 1.02), 'hull'), zones(whole(up), 'hull'), ...trackZones(track, wheels)], turret: [zones(whole(T), 'turret', { nose: 0.45 }), zones(slabRings([[2.24, 1.76], [2.24, 2.04], [1.84, 2.18], [1.4, 2.2], [1.4, 1.64], [1.84, 1.64]], -0.46, 0.46), 'turret', { all: 'front' })] } };
 }
 
 /* ------------------------------------------------------------------ Leopard 2A7, the boss: when there is a forest for it to live in */
@@ -133,7 +133,7 @@ export function leopard2() {
   gunAt(g, 2.0, 0, (q) => gunTube(q, [[3.7, 0.118], [4.2, 0.115], [5.44, 0.112], [5.46, 0.1], [5.52, 0.1], [5.54, 0.115], [6.62, 0.11], [6.64, 0.085], [6.72, 0.085], [6.74, 0.105], [6.9, 0.105]], 0.06, top));
   const track = { z: 1.43, w: 0.6, front: [3.3, 0.74, 0.28], back: [-3.4, 0.76, 0.3], drive: 'back', pitch: 0.18, style: 'pad', horns: [-0.1, 0.1], sag: 0.004, rest: [[2.0, 0.98, 0.09], [0.2, 0.98, 0.09], [-1.4, 0.98, 0.09]], sprocket: { teeth: 12, holes: 8 }, idler: { tyre: 0.05, holes: 0 } }, wheels = { x: [2.38, 1.57, 0.77, -0.28, -1.08, -1.88, -2.7], y: 0.436, r: 0.35, w: 0.44, tyre: 0.06, hub: 0.1, dish: 0.3, bolts: 8, boltR: 0.13, holes: 8, holeR: 0.02, holeAt: 0.2 };
   return { hull: h, turret: t, gun: g, ring: [-0.1, 1.7, 0], trunnion: [1.8, 2.0, 0], muzzle: 6.9, sight: [1.7, 2.55, 0.76], roof: 2.45, track, wheels, wheel: ['#5d6848', '#2f302a'], camo: ['#5a4636', '#2c2d27'],
-    armor: { hull: [zones(slabRings(side, -1.76, 1.76), 'hull'), ...trackZones(track, wheels, 0)], turret: [zones(whole(T), 'turret'), zones(whole([at(1.74, [[1.7, 0.22], [1.62, 1.24], [0.0, 1.4]]), at(2.06, [[2.98, 0.22], [2.3, 1.36], [0.0, 1.46]]), at(2.42, [[2.3, 0.22], [1.6, 1.32], [0.0, 1.36]])]), 'turret', 0, { nose: 0.35 })] } };
+    armor: { hull: [zones(slabRings(side, -1.76, 1.76), 'hull'), ...trackZones(track, wheels)], turret: [zones(whole(T), 'turret'), zones(whole([at(1.74, [[1.7, 0.22], [1.62, 1.24], [0.0, 1.4]]), at(2.06, [[2.98, 0.22], [2.3, 1.36], [0.0, 1.46]]), at(2.42, [[2.3, 0.22], [1.6, 1.32], [0.0, 1.36]])]), 'turret', { nose: 0.35, roof: 0.95 })] } };
 }
 
 /* ------------------------------------------------------------------ Strv 103C: no turret at all */
@@ -170,7 +170,7 @@ export function strv103() {
   gunAt(g, 1.72, 0, (q) => gunTube(q, [[2.6, 0.13], [2.72, 0.115], [2.76, 0.088], [4.86, 0.076], [4.88, 0.105], [5.14, 0.105]], 0.053, top));
   const track = { z: 1.32, w: 0.6, front: [2.3, 0.98, 0.28], back: [-2.3, 0.88, 0.27], drive: 'front', pitch: 0.15, style: 'steel', horns: [0], sag: 0.01, rest: [[1.0, 1.02, 0.09], [-1.0, 1.0, 0.09]], sprocket: { teeth: 12, holes: 6 }, idler: { holes: 6 } }, wheels = { x: [1.42, 0.45, -0.48, -1.47], y: 0.476, r: 0.39, w: 0.46, tyre: 0.065, hub: 0.1, dish: 0.3, bolts: 10, boltR: 0.15, holes: 10, holeR: 0.02, holeAt: 0.24, n: 20 };
   return { hull: h, turret: t, gun: g, ring: [0, 1.94, 0], trunnion: [1.8, 1.72, 0], muzzle: 5.14, sight: [-0.34, 2.1, 0.64], roof: 2.08, fixed: true, tips: true, track, wheels, wheel: WHEEL(base), camo: ['#6f5b3d', '#3a452d'],
-    armor: { hull: [zones(slabRings(side, -1.02, 1.02), 'hull', 78, { roof: 0.985 }), zones(slabRings([[3.48, 1.14], [3.44, 1.2], [0.62, 1.74], [-0.3, 1.8], [-2.5, 1.78], [-3.26, 1.66], [-2.6, 1.12]], -1.66, 1.66), 'hull', 78, { roof: 0.985 }), ...trackZones(track, wheels, 78)], turret: [] } };
+    armor: { hull: [zones(slabRings(side, -1.02, 1.02), 'hull', { roof: 0.985 }), zones(slabRings([[3.48, 1.14], [3.44, 1.2], [0.62, 1.74], [-0.3, 1.8], [-2.5, 1.78], [-3.26, 1.66], [-2.6, 1.12]], -1.66, 1.66), 'hull', { roof: 0.985 }), ...trackZones(track, wheels)], turret: [] } };
 }
 
 /* ------------------------------------------------------------------ AMX 50 surbaisse: a turret in two halves */
@@ -205,7 +205,7 @@ export function amx50() {
   const wheels = { x, y: 0.466, r: 0.38, w: 0.11, tyre: 0.06, hub: 0.09, dish: 0.4, bolts: 8, boltR: 0.13, n: 18, lay: [[0.24, 0.0], [0.12, -0.2]] };
   const F = [at(2.1, [[1.05, 0.34], [0.34, 1.08], [-2.05, 0.98]]), at(2.86, [[0.72, 0.3], [0.2, 0.96], [-2.05, 0.88]])];
   return { hull: h, turret: t, gun: g, rock: u, ring: [0.42, 1.63, 0], trunnion: [0.36, 2.28, 0], muzzle: 7.76, sight: [0.4, 2.94, 0.4], roof: 2.88, track, wheels, wheel: WHEEL(base),
-    armor: { hull: [zones(slabRings(side, -0.88, 0.88), 'hull', 50), zones(whole(up), 'hull', 50), ...trackZones(track, wheels, 50)], turret: [zones(whole(F), 'turret', 48), zones(whole([lo, hi].map((r) => r)), 'turret', 48, { nose: 0.5 }), zones(slabRings([[2.6, 2.06], [2.6, 2.5], [0.9, 2.66], [0.9, 1.98]], -0.26, 0.26), 'turret', 48, { all: 'front' })] } };
+    armor: { hull: [zones(slabRings(side, -0.88, 0.88), 'hull'), zones(whole(up), 'hull'), ...trackZones(track, wheels)], turret: [zones(whole(F), 'turret'), zones(whole([lo, hi].map((r) => r)), 'turret', { nose: 0.5 }), zones(slabRings([[2.6, 2.06], [2.6, 2.5], [0.9, 2.66], [0.9, 1.98]], -0.26, 0.26), 'turret', { all: 'front' })] } };
 }
 
 /* ------------------------------------------------------------------ FV4005 stage 2: a barn on a Centurion */
@@ -242,7 +242,7 @@ export function fv4005() {
   gunAt(g, 2.53, 0, (q) => gunTube(q, [[1.56, 0.2], [1.68, 0.18], [1.72, 0.145], [3.34, 0.138], [3.36, 0.152], [3.98, 0.15], [4.0, 0.13], [5.92, 0.118]], 0.0915, top));
   const track = { z: 1.3, w: 0.58, front: [3.32, 0.8, 0.3], back: [-3.05, 0.9, 0.37], drive: 'back', pitch: 0.14, style: 'steel', horns: [0], sag: 0.02, rest: [[1.9, 1.08, 0.1], [0.0, 1.08, 0.1], [-1.8, 1.08, 0.1]], rollers: [[-2.55, 1.02, 0.09]], sprocket: { teeth: 19, holes: 8 }, idler: { holes: 0, spokes: 8 } }, wheels = { x: [2.4, 1.48, 0.47, -0.43, -1.3, -2.2], y: 0.471, r: 0.385, w: 0.4, tyre: 0.075, hub: 0.11, dish: 0.3, bolts: 8, boltR: 0.15, holes: 0 };
   return { hull: h, turret: t, gun: g, ring: [-0.1, 1.72, 0], trunnion: [1.42, 2.53, 0], muzzle: 5.92, sight: [0.8, 3.22, 0.66], roof: 3.42, track, wheels, wheel: WHEEL(base),
-    armor: { hull: [zones(slabRings(side, -0.96, 0.96), 'hull', 57), zones(slabRings([[3.64, 1.2], [2.86, 1.47], [-3.16, 1.47], [-3.16, 1.34], [-1.02, 0.63], [2.98, 0.63]], -1.64, 1.64), 'hull', 57), zones(slabRings([[2.24, 1.47], [2.24, 1.7], [-0.84, 1.7], [-0.84, 1.47]], -1.58, 1.58), 'hull', 57), ...trackZones(track, wheels, 57)], turret: [zones(whole(front), 'turret', 0, { nose: 0.5 }), zones(whole(back), 'turret')] } };
+    armor: { hull: [zones(slabRings(side, -0.96, 0.96), 'hull'), zones(slabRings([[3.64, 1.2], [2.86, 1.47], [-3.16, 1.47], [-3.16, 1.34], [-1.02, 0.63], [2.98, 0.63]], -1.64, 1.64), 'hull'), zones(slabRings([[2.24, 1.47], [2.24, 1.7], [-0.84, 1.7], [-0.84, 1.47]], -1.58, 1.58), 'hull'), ...trackZones(track, wheels)], turret: [zones(whole(front), 'turret', { nose: 0.5 }), zones(whole(back), 'turret')] } };
 }
 
 /* ------------------------------------------------------------------ HSTV-L */
@@ -282,5 +282,5 @@ export function hstvl() {
   gunAt(g, 1.775, 0, (q) => { gunTube(q, [[3.56, 0.075], [3.95, 0.068], [5.56, 0.048], [5.57, 0.07], [5.68, 0.07]], 0.0375, STEEL); q.quiet(() => { for (const z of [-0.09, 0.09]) { q.pipe([[3.56, 0.02, z], [4.28, 0.02, z]], 0.014, dark, 4); } }); q.box(5.58, 5.66, 0.05, 0.15, -0.025, 0.025, dark); });
   const track = { z: 1.13, w: 0.46, front: [2.62, 0.69, 0.22], back: [-2.46, 0.72, 0.21], drive: 'front', pitch: 0.13, style: 'pad', horns: [0], sag: 0.012, rest: [[1.2, 0.84, 0.07], [-0.45, 0.84, 0.07], [-1.4, 0.84, 0.07]], sprocket: { teeth: 12, holes: 8, bolts: 8 }, idler: { tyre: 0.03, holes: 0 } }, wheels = { x: [1.65, 0.75, 0, -0.93, -1.68], y: 0.361, r: 0.275, w: 0.34, tyre: 0.05, hub: 0.075, dish: 0.35, bolts: 8, boltR: 0.1, holes: 0, n: 16 };
   return { hull: h, turret: t, gun: g, ring: [-0.05, 1.46, 0], trunnion: [0.35, 1.775, 0], muzzle: 5.68, sight: [-0.1, 2.18, 0.43], roof: 1.94, track, wheels, wheel: WHEEL(base),
-    armor: { hull: [zones(slabRings(side, -0.92, 0.92), 'hull', 80, { roof: 0.985 }), zones(whole(up), 'hull', 80, { roof: 0.985 }), ...trackZones(track, wheels, 80)], turret: [zones(whole(T), 'turret', 0, { nose: 0.55 }), zones(slabRings([[1.95, 1.66], [1.95, 1.93], [-0.7, 1.93], [-0.7, 1.62]], -0.24, 0.24), 'turret')] } };
+    armor: { hull: [zones(slabRings(side, -0.92, 0.92), 'hull', { roof: 0.985 }), zones(whole(up), 'hull', { roof: 0.985 }), ...trackZones(track, wheels)], turret: [zones(whole(T), 'turret', { nose: 0.55 }), zones(slabRings([[1.95, 1.66], [1.95, 1.93], [-0.7, 1.93], [-0.7, 1.62]], -0.24, 0.24), 'turret')] } };
 }

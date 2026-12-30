@@ -1,0 +1,150 @@
+/**
+ * EVERY PLATE OF EVERY TANK
+ * =========================
+ * What a shell has to go through in 3D: each plate its own thickness, at the angle it has on the model.
+ * The flat map keeps its own table (content/tanks.js); this one is not read there.
+ *
+ * Where a number comes from, best first, as the owner asked (December 2026):
+ *   DOC   a document or a measurement, or a book or article that goes back to one:
+ *         - Tiger I, Tiger II, Panther: Handbook on German Military Forces, TM-E 30-451, US War Department 1945
+ *           (lonesentry.com); roofs and floors: Jentz and Doyle by way of panzerworld.com and F. Prado's Armor Site
+ *         - Jagdpanther: ww2-weapons.com, after the 1943 specification
+ *         - Panzer IV H: Spielberger (hull front), Osprey (skirts)
+ *         - IS-4: weaponsystems.net
+ *         - IS-7: measured at Kubinka by N. Moran, by way of Wikipedia and tankhistoria.com
+ *         - ISU-152: Wikipedia's table. Object 268: Wikipedia, after tankarchives.ca and the Kubinka museum
+ *         - AMX 50: tankarchives.com (hull sides). Strv 103: H. Hogman, hhogman.se (front)
+ *   WT    War Thunder's armour tables (old-wiki.warthunder.com)
+ *   WOT   World of Tanks
+ *   GUESS nobody says, or they say something no single plate can stand for: ours, by its neighbours and by what plays well
+ */
+import { zones, slabRings, hull2 } from './parts.js';
+
+const DOC = 'document', WT = 'War Thunder', GUESS = 'guess';
+
+/**
+ * For each tank its volumes in the order its design lists them (axis.js, east.js, west.js): the plates of each by the
+ * way they look: up (a front that leans back), mid (upright), low (that leans in under), side, rear, roof, belly.
+ * A volume marked `thin` is a sheet hung in front of the armor: what it takes comes off the shell, it stops nothing alone.
+ * `cupolas`: [x, z, radius, foot, top, mm, source]. `skirts`: [[x, top, bottom]..., z, mm, source].
+ */
+const P = (name, mm, src) => ({ name, mm, src });
+export const PLATES = {
+  tiger2: {
+    hull: [{ up: P('glacis', 150, DOC), low: P('lower front', 100, DOC), side: P('lower side', 80, DOC), rear: P('rear', 80, DOC), roof: P('hull roof', 40, DOC), belly: P('floor', 25, DOC) },
+      { up: P('glacis', 150, DOC), side: P('upper side', 80, DOC), rear: P('rear', 80, DOC), roof: P('hull roof', 40, DOC), belly: P('sponson floor', 40, GUESS) }],
+    turret: [{ mid: P('turret front', 180, DOC), side: P('turret side', 80, DOC), rear: P('turret rear', 80, DOC), roof: P('turret roof', 40, DOC) }, { mid: P('mantlet', 150, DOC) }],
+    cupolas: [[-0.06, -0.42, 0.42, 2.82, 3.06, 150, WT]], tracks: [30, WT],
+  },
+  tiger1: {
+    hull: [{ up: P('glacis', 62, DOC), mid: P('nose', 102, DOC), low: P('nose', 102, DOC), side: P('lower side', 62, DOC), rear: P('rear', 82, DOC), roof: P('hull roof', 25, DOC), belly: P('floor', 25, DOC) },
+      { mid: P("driver's plate", 102, DOC), side: P('upper side', 82, DOC), rear: P('rear', 82, DOC), roof: P('hull roof', 25, DOC), belly: P('sponson floor', 25, GUESS) }],
+    turret: [{ mid: P('turret front', 100, DOC), side: P('turret side', 82, DOC), rear: P('turret rear', 82, DOC), roof: P('turret roof', 40, WT) }, { mid: P('mantlet', 120, WT) }],                 // the mantlet is 90 to 200 from place to place
+    cupolas: [[-0.4, -0.48, 0.43, 2.58, 2.82, 80, WT]], tracks: [30, WT],
+  },
+  panther: {
+    hull: [{ up: P('glacis', 80, DOC), low: P('lower front', 60, DOC), side: P('lower side', 40, DOC), rear: P('rear', 40, DOC), roof: P('hull roof', 17, WT), belly: P('floor', 16, WT) },
+      { up: P('glacis', 80, DOC), side: P('upper side', 50, DOC), rear: P('rear', 40, DOC), roof: P('hull roof', 17, WT), belly: P('sponson floor', 17, GUESS) }],
+    turret: [{ mid: P('turret front', 110, DOC), side: P('turret side', 45, DOC), rear: P('turret rear', 45, DOC), roof: P('turret roof', 16, WT) }, { mid: P('mantlet', 110, WT) }],
+    cupolas: [[-0.6, -0.36, 0.42, 2.6, 2.86, 80, WT]], tracks: [20, WT], skirts: { z: 1.64, mm: 5, src: WT, cuts: [[2.95, 1.45, 0.92], [-2.7, 1.45, 0.9]] },
+  },
+  jagdpanther: {
+    hull: [{ up: P('glacis', 80, DOC), low: P('lower front', 60, DOC), side: P('lower side', 40, DOC), rear: P('rear', 40, DOC), roof: P('hull roof', 25, DOC), belly: P('floor', 16, DOC) },
+      { up: P('glacis', 80, DOC), side: P('upper side', 50, DOC), rear: P('rear', 40, DOC), roof: P('hull roof', 25, DOC), belly: P('sponson floor', 16, GUESS) }],
+    turret: [{ up: P('front plate', 80, DOC), side: P('casemate side', 50, DOC), rear: P('casemate rear', 40, DOC), roof: P('casemate roof', 25, DOC) }, { mid: P('mantlet', 100, DOC) }],
+    tracks: [20, WT], skirts: { z: 1.64, mm: 5, src: WT, cuts: [[3.06, 1.48, 0.92], [-2.7, 1.5, 0.9]] },
+  },
+  pz4: {
+    hull: [{ up: P('glacis', 20, WT), mid: P('nose', 80, DOC), low: P('lower nose', 80, WT), side: P('lower side', 30, WT), rear: P('rear', 20, WT), roof: P('hull roof', 10, WT), belly: P('floor', 10, GUESS) },
+      { mid: P("driver's plate", 80, DOC), side: P('upper side', 30, WT), rear: P('rear', 20, WT), roof: P('hull roof', 10, WT), belly: P('sponson floor', 10, GUESS) }],
+    turret: [{ mid: P('turret front', 50, WT), side: P('turret side', 30, WT), rear: P('turret rear', 30, WT), roof: P('turret roof', 16, WT) }, { mid: P('mantlet', 50, WT) }],
+    cupolas: [[-0.66, 0, 0.42, 2.2, 2.48, 95, WT]], tracks: [20, WT], skirts: { z: 1.545, mm: 5, src: DOC, cuts: [[2.5, 1.55, 0.68], [-2.44, 1.55, 0.68]] },
+  },
+  is4: {
+    hull: [{ up: P('glacis', 140, DOC), low: P('lower front', 160, DOC), side: P('lower side', 160, DOC), rear: P('rear', 100, DOC), roof: P('hull roof', 30, DOC), belly: P('floor', 30, DOC) },
+      { up: P('glacis', 140, DOC), side: P('upper side', 160, DOC), rear: P('rear', 100, DOC), roof: P('hull roof', 30, DOC), belly: P('sponson floor', 30, WT) }],
+    turret: [{ up: P('turret front', 250, DOC), side: P('turret side', 200, DOC), rear: P('turret rear', 170, DOC), roof: P('turret roof', 30, DOC) }, { mid: P('mantlet', 250, WT) }],
+    tracks: [30, WT],
+  },
+  isu152: {
+    hull: [{ up: P('glacis', 60, DOC), low: P('lower front', 90, DOC), side: P('lower side', 90, DOC), rear: P('rear', 60, WT), roof: P('hull roof', 30, WT), belly: P('floor', 20, GUESS) },
+      { side: P('engine side', 90, WT), rear: P('rear', 60, WT), roof: P('engine deck', 30, WT) }],
+    turret: [{ up: P('front plate', 90, DOC), side: P('casemate side', 75, DOC), rear: P('casemate rear', 60, WT), roof: P('casemate roof', 30, WT) }, { mid: P('mantlet', 120, DOC) }],
+    tracks: [30, WT],
+  },
+  obj268: {
+    hull: [{ up: P('glacis', 120, DOC), low: P('lower front', 120, DOC), side: P('lower side', 80, WT), rear: P('rear', 60, DOC), roof: P('hull roof', 30, WT), belly: P('floor', 16, GUESS) },
+      { up: P('glacis', 120, DOC), side: P('upper side', 80, WT), rear: P('rear', 60, DOC), roof: P('engine deck', 30, WT), belly: P('sponson floor', 20, GUESS) }],
+    turret: [{ up: P('front plate', 187, DOC), side: P('casemate side', 100, DOC), rear: P('casemate rear', 50, DOC), roof: P('casemate roof', 30, WT) }, { mid: P('mantlet', 157, WT) }],
+    cupolas: [[0.86, 0.66, 0.3, 2.36, 2.52, 40, WT]], tracks: [30, WT],
+  },
+  is7: {
+    hull: [{ up: P('nose', 150, DOC), low: P('lower front', 120, DOC), side: P('lower side', 100, DOC), rear: P('rear', 60, WT), roof: P('hull roof', 30, WT), belly: P('floor', 20, GUESS) },
+      { up: P('nose', 150, DOC), side: P('upper side', 150, DOC), rear: P('rear', 60, WT), roof: P('hull roof', 30, WT), belly: P('sponson floor', 30, GUESS) }],
+    turret: [{ up: P('turret front', 250, DOC), side: P('turret side', 185, WT), rear: P('turret rear', 94, WT), roof: P('turret roof', 30, WT) }, { mid: P('mantlet', 350, DOC) }],                 // sides 139 to 202, rear 63 to 179 from place to place
+    cupolas: [[0.74, 0.53, 0.42, 2.4, 2.53, 30, WT], [0.74, -0.53, 0.42, 2.4, 2.53, 30, WT]], tracks: [30, WT],
+  },
+  leopard1: {
+    hull: [{ up: P('glacis', 70, WT), low: P('lower front', 50, WT), side: P('lower side', 30, WT), rear: P('rear', 25, WT), roof: P('hull roof', 25, WT), belly: P('floor', 15, GUESS) },
+      { up: P('glacis', 70, WT), side: P('upper side', 35, WT), rear: P('rear', 25, WT), roof: P('hull roof', 25, WT), belly: P('sponson floor', 20, GUESS) }],
+    turret: [{ mid: P('turret front', 65, WT), side: P('turret side', 45, WT), rear: P('turret rear', 52, WT), roof: P('turret roof', 25, WT) }, { mid: P('mantlet', 100, WT) }],                 // the mantlet is 45 at the rim and 200 in the middle
+    cupolas: [[0.08, 0.51, 0.4, 2.3, 2.46, 20, WT], [0.08, -0.51, 0.4, 2.3, 2.46, 20, WT]], tracks: [20, WT],
+  },
+  of40: {
+    hull: [{ up: P('glacis', 70, WT), low: P('lower front', 50, WT), side: P('lower side', 30, WT), rear: P('rear', 25, WT), roof: P('hull roof', 25, WT), belly: P('floor', 15, GUESS) },
+      { up: P('glacis', 70, WT), side: P('upper side', 35, WT), rear: P('rear', 25, WT), roof: P('hull roof', 25, WT), belly: P('sponson floor', 20, GUESS) }],
+    turret: [{ mid: P('turret front', 68, WT), side: P('turret side', 65, WT), rear: P('turret rear', 30, WT), roof: P('turret roof', 30, WT) }, { mid: P('mantlet', 75, WT) }],                 // sides: two plates, 30 and 35; mantlet: 30 and 45
+    cupolas: [[-0.24, 0.5, 0.43, 2.3, 2.5, 30, GUESS]], tracks: [20, GUESS], skirts: { z: 1.66, mm: 4, src: GUESS, cuts: [[2.5, 1.38, 0.72], [-3.3, 1.46, 0.78]] },                 // rubber on a steel mesh
+  },
+  leopard2: {
+    hull: [{ up: P('hull front', 650, WT), low: P('lower front', 600, WT), side: P('hull side', 35, WT), rear: P('rear', 20, WT), roof: P('hull roof', 20, WT), belly: P('floor', 25, GUESS) }],
+    turret: [{ mid: P('gun shield', 440, WT), side: P('turret side', 260, WT), rear: P('turret rear', 20, WT), roof: P('turret roof', 35, WT) }, { up: P('turret cheek', 850, WT), side: P('turret cheek', 850, WT), roof: P('turret roof', 35, WT) }],
+    cupolas: [[-0.12, 0.62, 0.36, 2.4, 2.58, 30, GUESS]], tracks: [25, GUESS], skirts: { z: 1.78, mm: 100, src: GUESS, name: 'heavy skirt', cuts: [[3.22, 1.42, 0.78], [1.42, 1.42, 0.76]], more: { mm: 10, cuts: [[1.4, 1.36, 0.76], [-3.8, 1.36, 0.9]] } },
+  },
+  strv103: {
+    hull: [{ up: P('glacis', 40, DOC), low: P('lower front', 60, WT), side: P('lower side', 30, WT), rear: P('rear', 30, WT), roof: P('roof', 20, WT), belly: P('floor', 15, GUESS) },
+      { up: P('glacis', 40, DOC), low: P('lower front', 60, WT), side: P('upper side', 40, WT), rear: P('rear', 30, WT), roof: P('roof', 20, WT), belly: P('sponson floor', 20, GUESS) }],
+    turret: [], cupolas: [[-0.92, 0.64, 0.44, 1.92, 2.12, 35, WT]], tracks: [20, WT], skirts: { z: 1.74, mm: 14, src: GUESS, name: 'fuel cans', cuts: [[2.2, 1.12, 0.6], [-1.9, 1.12, 0.6]] },
+  },
+  amx50: {
+    hull: [{ up: P('glacis', 60, WT), mid: P('nose', 100, WT), low: P('lower front', 60, WT), side: P('lower side', 30, WT), rear: P('rear', 30, WT), roof: P('hull roof', 20, WT), belly: P('floor', 20, GUESS) },
+      { up: P('glacis', 60, WT), side: P('upper side', 60, DOC), rear: P('rear', 30, WT), roof: P('hull roof', 20, WT), belly: P('sponson floor', 20, GUESS) }],
+    turret: [{ up: P('turret cradle', 60, WT), side: P('turret cradle', 60, WT), rear: P('turret cradle', 40, WT), roof: P('turret cradle', 20, WT) }, { mid: P('turret front', 90, WT), side: P('turret side', 60, WT), rear: P('turret rear', 40, WT), roof: P('turret roof', 20, WT), belly: P('turret underside', 10, WT) }, { mid: P('mantlet', 90, WT) }],
+    cupolas: [[-0.12, -0.6, 0.45, 2.82, 3.05, 60, WT]], tracks: [30, WT],
+  },
+  fv4005: {
+    hull: [{ up: P('glacis', 76, WT), low: P('lower front', 76, WT), side: P('hull side', 51, WT), rear: P('rear', 38, WT), roof: P('engine deck', 29, WT), belly: P('floor', 17, GUESS) },
+      { thin: true, mid: P('skirt', 6, WT) }, { thin: true, mid: P('stowage bin', 3, GUESS) }],
+    turret: [{ mid: P('turret front', 14, WT), side: P('turret side', 14, WT), rear: P('turret rear', 14, WT), roof: P('turret roof', 14, WT) }, { mid: P('turret front', 14, WT), side: P('turret side', 14, WT), rear: P('turret rear', 14, WT), roof: P('turret roof', 14, WT) }],
+    tracks: [20, WT],
+  },
+  hstvl: {
+    hull: [{ up: P('glacis', 51, WT), low: P('lower front', 25, WT), side: P('lower side', 38, WT), rear: P('rear', 19, WT), roof: P('hull roof', 25, WT), belly: P('floor', 19, GUESS) },
+      { up: P('glacis', 51, WT), low: P('lower front', 25, WT), side: P('upper side', 25, WT), rear: P('rear', 19, WT), roof: P('hull roof', 25, WT), belly: P('sponson floor', 19, WT) }],
+    turret: [{ mid: P('turret front', 25, WT), side: P('turret side', 25, WT), rear: P('turret rear', 25, WT), roof: P('turret roof', 25, WT) }, { mid: P('gun housing', 25, WT) }],
+    cupolas: [[-0.22, -0.52, 0.4, 1.8, 2.0, 25, WT]], tracks: [20, GUESS], skirts: { z: 1.4, mm: 10, src: WT, cuts: [[0.8, 1.04, 0.5], [-2.8, 1.04, 0.7]] },
+  },
+};
+
+/** The plate of a volume that looks along `n`; `face` is what zones() made of it. */
+function plateOf(v, n, face) {
+  if (face === 'roof' && n[1] < 0 && Math.abs(n[0]) > 0.3 && (n[0] > 0 ? v.low : v.rear)) { return n[0] > 0 ? v.low : v.rear; }       // under the nose, or the tail
+  if (face === 'roof') { return n[1] < 0 ? v.belly || v.roof || v.mid : v.roof || v.up || v.mid || v.side; }
+  if (face === 'front') { return n[1] > 0.3 ? v.up || v.mid || v.low : n[1] < -0.25 ? v.low || v.mid || v.up : v.mid || v.low || v.up; }
+  return v[face] || v.side || v.mid;
+}
+
+const drum = (x, z, r, y0, y1) => [y0, y1].map((y) => Array.from({ length: 10 }, (_, i) => [x + Math.cos((i / 10) * 6.2832) * r, y, z + Math.sin((i / 10) * 6.2832) * r]));
+
+/** A design's volumes with their plates: [{ part, thin, track (-1 left, 1 right), faces: [{ n, d, face, plate }] }]. */
+export function armored(id, d) {
+  const T = PLATES[id], out = [], shift = (faces, by) => { for (const f of faces) { f.d -= f.n[0] * by[0] + f.n[1] * by[1] + f.n[2] * by[2]; } return faces; };
+  const put = (part, faces, v, more) => out.push({ part, thin: !!v.thin, ...more, faces: faces.map((f) => ({ n: f.n, d: f.d, face: f.face, plate: plateOf(v, f.n, f.face) || v.side || v.mid })) });
+  const n = d.armor.hull.length - 2;                                                             // the tracks come last
+  T.hull.forEach((v, i) => put('hull', d.armor.hull[i], v));
+  [-1, 1].forEach((k, i) => put('hull', d.armor.hull[n + i], { mid: P('track', ...T.tracks), roof: P('track', ...T.tracks), thin: true }, { track: k }));
+  T.turret.forEach((v, i) => put('turret', d.armor.turret[i], v));
+  for (const [x, z, r, y0, y1, mm, src] of T.cupolas || []) { const part = d.armor.turret.length ? 'turret' : 'hull', p = P('cupola', mm, src); put(part, part === 'turret' ? shift(zones(drum(x, z, r, y0, y1), 'turret'), d.ring) : zones(drum(x, z, r, y0, y1), 'hull'), { mid: p, side: p, rear: p, roof: P('hatch', Math.min(mm, 25), src === WT ? WT : GUESS) }); }
+  const s = T.skirts; for (const q of s ? [s, ...(s.more ? [{ ...s, name: 'skirt', ...s.more }] : [])] : []) { for (const k of [-1, 1]) { const p = P(q.name || 'skirt', q.mm, q.src), o = hull2([...q.cuts.map(([x, y]) => [x, y]), ...q.cuts.map(([x, , y]) => [x, y])]); put('hull', zones(slabRings(o, q.z * k - 0.02, q.z * k + 0.02), 'hull'), { mid: p, side: p, rear: p, roof: p, thin: true }); } }
+  return out;
+}

@@ -19,7 +19,6 @@ import { PLAYER_TANKS } from '../content/tanks.js';
 import { CITY, ENEMIES } from '../content/site.js';
 import { TILE } from '../world/world.js';
 import { Audio } from '../core/audio.js';
-import { verdict } from '../entities/armor.js';
 import { clearLine } from '../entities/enemy.js';
 import { clamp, angleDelta } from '../core/rng.js';
 import { buildBlock, planOf, ray, M } from './block.js';
@@ -34,6 +33,8 @@ import { Controls } from './controls.js';
 
 const $ = (id) => document.getElementById(id);
 const HAZE = '#c9c1b1', FOV = 60, ZOOMS = [3, 5, 8], BACK = [6, 15];
+/** What became of a shell that did nothing. */
+const word = (r) => (r.result === 'ricochet' ? `RICOCHET · ${r.name.toUpperCase()}` : r.result === 'stopped' ? `BLOCKED · ${r.name.toUpperCase()}${r.mm ? ` ${Math.round(r.mm)} MM` : ''}` : '');
 /** What a thing in the city is made of, for the dust it gives. */
 const STUFF = { bags: 'bags', tent: 'bags', wreck: 'steel', trap: 'steel', press: 'steel', wagon: 'tree', crate: 'tree', bench: 'tree', shelf: 'tree', post: 'tree' };
 const NEAR = 24;                               // m: closer than this the gun does not climb to the crosshair
@@ -329,7 +330,7 @@ class Game {
     for (let i = 0; i < foes.length; i++) { const a = foes[i]; if (!me.dead) { this._shove(me, a); } if (!a.dead) { for (let k = i + 1; k < foes.length; k++) { this._shove(a, foes[k]); } } }
     this._shells(dt); this._turrets(dt);
     // where a shell fired now would end up
-    if (!me.dead) { const { o, d } = me.bore(); this.lands = flight(this.block, o, d.multiplyScalar(me.shellSpeed3), [...foes.filter((f) => f.near), ...this.garage.list.filter((f) => f.near)], 2, 0.08); this.lands.odds = this.lands.tank && !this.lands.tank.parked && !this.lands.tank.dead ? odds(this.lands.tank.spec, this.lands.plate, me.spec) : null; }
+    if (!me.dead) { const { o, d } = me.bore(); this.lands = flight(this.block, o, d.multiplyScalar(me.shellSpeed3), [...foes.filter((f) => f.near), ...this.garage.list.filter((f) => f.near)], 2, 0.08); this.lands.odds = this.lands.tank && !this.lands.tank.parked && !this.lands.tank.dead ? odds(this.lands.plate, me.spec) : null; }
   }
 
   /** A crew's turn. */
@@ -447,9 +448,9 @@ class Game {
 
   _strike(tk, hit, b) {
     const { fx, me } = this, foe = tk, mine = tk !== me;
-    let r = strike3(tk.spec, hit.plate, b);
+    let r = strike3(hit.plate, b);
     if (!mine && me.shield > 0) { r = { ...r, result: 'stopped', damage: 0 }; }
-    fx.plate(hit.p, hit.plate.n, hit.d, r.result, b.gun); tk.model3.mark(hit.plate.part, hit.p, hit.plate.n, r.damage > 0);
+    fx.plate(hit.p, hit.plate.n, hit.d, r.result, b.gun); tk.model3.mark(hit.plate.skin, hit.p, hit.plate.n, r.damage > 0);
     const near = clamp(1 - this._px(hit.p) / 1100, 0.3, 1);
     if (r.result === 'ricochet') { this.audio.ricochet(near, r.over); } else if (r.damage) { this.audio.hit(near); } else { this.audio.clang(near); }
     // the whole tank takes the blow
@@ -460,12 +461,12 @@ class Game {
     if (mine) {
       if (r.damage) { this.stats.hit++; }
       me.exposedT = EXPOSED; this._alarm(foe);
-      this._note('note', r.damage ? `${r.damage}` : verdict(r), r.damage ? (dead ? 'dealt kill' : 'dealt') : 'none');
+      this._note('note', r.damage ? `${r.damage}` : word(r), r.damage ? (dead ? 'dealt kill' : 'dealt') : 'none');
       foe.hurt(r.damage);
       if (dead) { this.score[0]++; foe.dead = true; foe.backT = AWAY; this._wreck(foe, hit.d); this.say(`${foe.spec.name} destroyed`, 'it will be back in a while'); }
     } else {
       me.calm = 0; this.shake += r.damage ? 6 : 3.5; this.struck = { a: Math.atan2(b.from.z - me.y / M, b.from.x - me.x / M), t: 2.2, bad: !!r.damage };
-      this._note('ouch', r.damage ? `${r.damage}` : verdict(r), r.damage ? 'taken' : 'none');
+      this._note('ouch', r.damage ? `${r.damage}` : word(r), r.damage ? 'taken' : 'none');
       if (r.damage) { me.hp -= r.damage; this.audio.hurt(); this.redT = 0.5; }
       if (dead) { me.hp = 0; me.dead = true; me.backT = 4.5; this.score[1]++; this._wreck(me, hit.d); this.controls.toggled = this.controls.hold = false; this.say('Knocked out', 'back to the Motor Pool in a moment'); }
     }
@@ -515,7 +516,7 @@ class Game {
       for (const t of ['damage', 'hit', 'armor', 'angle', 'worth', 'shell']) { more.append(el('span', t)); }
       for (const h of hits.slice(0, 12)) {
         const skip = h.result === 'ricochet', c = h.damage ? 'in' : 'out';
-        for (const t of [h.damage ? `${num(h.damage)}${h.dead ? ', destroyed' : ''}` : skip ? 'ricochet' : 'blocked', `${h.where} ${h.face}`, `${n(h.mm)} mm`, `${n((h.slant * 180) / Math.PI)}°`, skip ? 'too steep' : `${num(h.worth)} mm`, `${n(h.roll || h.pen)} mm`]) { more.append(el('i', t, c)); }
+        for (const t of [h.damage ? `${num(h.damage)}${h.dead ? ', destroyed' : ''}` : skip ? 'ricochet' : 'blocked', h.thin.length && h.mm ? `${h.name}, ${h.thin[0].name}` : h.name, h.spaced && h.mm ? `${n(h.mm)} + ${n(h.thin.reduce((q, t) => q + t.mm, 0))} mm` : `${n(h.mm || h.thin[0].mm)} mm`, `${n((h.slant * 180) / Math.PI)}°`, skip ? 'too steep' : `${num(h.worth)} mm`, `${n(h.roll || h.pen)} mm`]) { more.append(el('i', t, c)); }
       }
       more.append(el('em', `${hits[0].gun}, from ${n(hits[0].far)} m`));
       if (hits[0].dead) { b.prepend(el('u', '✕')); }
@@ -541,9 +542,12 @@ class Game {
     put(mark, playing && l && !me.dead ? this._screen(l.p) : null);
     const o = l && l.odds, plate = $('plate');
     mark.dataset.odds = o ? o.say : ''; mark.dataset.ready = me.reload <= 0 ? '1' : '';
+    // the circle every shell lands in, as wide as it is there
+    const sp = $('spread'), at = l && l.p && !me.dead && playing ? this._screen(l.p) : null, wide = at ? Math.max(3, (Math.tan(me.spread) * l.p.distanceTo(me.model3.point('gun', [0, 0, 0])) * innerHeight) / 2 / Math.tan((this.cam.fov * Math.PI) / 360) / Math.max(1, l.p.distanceTo(this.cam.position))) : 0;
+    put(sp, at && [at[0] - wide, at[1] - wide]); if (at) { sp.style.width = sp.style.height = `${(wide * 2).toFixed(1)}px`; }
     const root = me.model3.point('gun', [0, 0, 0]), short = l && !l.tank && !l.sky && this.aim.distanceTo(root) - l.p.distanceTo(root) > 6 && me.off < 0.03;
     mark.classList.toggle('short', !!short);
-    if (o) { const p = l.plate, part = p.part === 'turret' && l.tank.spec.fixedTurret ? 'casemate' : p.part; plate.textContent = `${part} ${p.face} · ${Math.round(o.worth)} mm · ${{ through: 'goes through', maybe: 'might go through', no: 'too thick', skip: 'will skip off' }[o.say]}`; plate.dataset.odds = o.say; } else { const p = l && l.tank && l.tank.parked; plate.textContent = p ? `${l.tank.spec.name} · shoot to take it` : short ? 'something in the way' : ''; plate.dataset.odds = p ? 'through' : short ? 'no' : ''; if (p) { mark.dataset.odds = 'through'; } }
+    if (o) { plate.textContent = `${l.plate.name} · ${Math.round(o.worth)} mm · ${{ track: 'nothing behind it', through: 'goes through', maybe: 'might go through', no: 'too thick', skip: 'will skip off' }[o.say]}`; plate.dataset.odds = o.say; } else { const p = l && l.tank && l.tank.parked; plate.textContent = p ? `${l.tank.spec.name} · shoot to take it` : short ? 'something in the way' : ''; plate.dataset.odds = p ? 'through' : short ? 'no' : ''; if (p) { mark.dataset.odds = 'through'; } }
     this._ring();
     const span = me.reloadSpan, clip = me.spec.clip, ready = me.reload <= 0 || (span < 1 && !me.clipRefill); $('load').textContent = ready ? (clip ? `${me.clipLeft} READY` : 'READY') : me.reloadLeft; $('load').classList.toggle('ready', ready);
     $('hp').style.transform = `scaleX(${clamp(me.hp / me.maxHp, 0, 1)})`; $('hpn').textContent = me.dead ? 'KNOCKED OUT' : `${Math.ceil(me.hp).toLocaleString('en-US')} / ${me.maxHp.toLocaleString('en-US')} HP`; $('hp').classList.toggle('low', me.hp <= me.maxHp * 0.4);

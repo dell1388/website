@@ -279,22 +279,50 @@ export const shift = (m, [dx, dy, dz]) => { for (let i = 0; i < m.pos.length; i 
 /** Side skirts as a row of sheets along x: tops and bottoms as [x, y top, y bottom], front to back. */
 export const skirts = (m, k, z, cuts, c, t = 0.012, gap = 0.012) => { for (let i = 0; i < cuts.length - 1; i++) { const [a, at, ab] = cuts[i], [b, bt, bb] = cuts[i + 1]; plate(m, [[a - gap, at, z * k], [b + gap, bt, z * k], [b + gap, bb, z * k], [a - gap, ab, z * k]], [0, 0, t * k], i % 2 ? shade(c, 0.95) : c); } };
 
+/* ------------------------------------------------------------------ cast turrets */
+
+/** A smooth curve through [x, y]... that never overshoots; x may run either way. */
+export function curve(pts) {
+  const p = pts[0][0] < pts[pts.length - 1][0] ? pts : [...pts].reverse(), n = p.length, d = [], m = [];
+  for (let i = 0; i < n - 1; i++) { d.push((p[i + 1][1] - p[i][1]) / (p[i + 1][0] - p[i][0])); }
+  for (let i = 0; i < n; i++) { m.push(i === 0 ? d[0] : i === n - 1 ? d[n - 2] : d[i - 1] * d[i] <= 0 ? 0 : (2 * d[i - 1] * d[i]) / (d[i - 1] + d[i])); }
+  return (x) => { if (x <= p[0][0]) { return p[0][1]; } if (x >= p[n - 1][0]) { return p[n - 1][1]; } let i = 0; while (p[i + 1][0] < x) { i++; } const h = p[i + 1][0] - p[i][0], u = (x - p[i][0]) / h, a = 1 - u; return p[i][1] * a * a * (1 + 2 * u) + p[i + 1][1] * u * u * (3 - 2 * u) + h * u * a * (m[i] * a - m[i + 1] * u); };
+}
+
+/** More points between corners, on a smooth line through them. */
+export const sweep = (p, n = 4) => p.flatMap((b, i) => { if (i === p.length - 1) { return [b]; } const a = p[Math.max(0, i - 1)], c = p[i + 1], d = p[Math.min(p.length - 1, i + 2)]; return Array.from({ length: n }, (_, f) => { const u = f / n; return b.map((_, k) => 0.5 * (2 * b[k] + (c[k] - a[k]) * u + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * u * u + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * u * u * u)); }); });
+
+/**
+ * A casting as a founder would sweep it: its plan `out` [[x, half width]...] from nose to tail, the
+ * height of its spine `spine` [[x, y]...], and one cross-section `sect` [[share of the half width,
+ * share of the height]...] from the foot to the middle, stretched to fit at every x. `y0`: its foot.
+ * Gives `put(m, c)`, `top(x, z)`: how high it stands there, and `rings(ys)`: its outline at some heights.
+ */
+export function casting({ out, spine, sect, y0, fine = 2 }) {
+  const H = curve(spine), S = sweep(out, fine), n = out.length, wide = curve(out.filter(([x], i) => !i || x < out[i - 1][0] - 1e-4)), inv = curve([...sect].filter(([, h], i) => !i || h >= 0).map(([w, h]) => [w, h]).filter(([w], i, a) => !i || a.slice(0, i).every(([q]) => q > w)));
+  const top = (x, z) => { const w = Math.min(1, Math.abs(z) / Math.max(0.01, wide(x))); return y0 + (H(x) - y0) * inv(w); };
+  return {
+    top, H, wide,
+    put(m, c, deg = 40) { m.soft(deg, () => m.skin(S.map(([x, w]) => { const h = H(x) - y0, half = sect.map(([a, b]) => [x, y0 + b * h, a * w]); return [...half, ...[...half].reverse().slice(1).map(([p, q, r]) => [p, q, -r])]; }), c)); },
+    rings(ys, k = 9) { return ys.map((y) => { const ok = []; for (let i = 0; i <= 80; i++) { const x = out[0][0] + ((out[n - 1][0] - out[0][0]) * i) / 80; if (H(x) > y + 0.004) { ok.push(x); } } const a = ok[0], b = ok[ok.length - 1]; return Array.from({ length: k }, (_, i) => { const x = a + ((b - a) * (1 - Math.cos((i / (k - 1)) * Math.PI))) / 2, v = (y - y0) / (H(x) - y0); let w = 0; for (let q = 1; q >= 0; q -= 0.01) { if (inv(q) >= v) { w = q; break; } } return [x, y, Math.max(0.01, w * wide(x))]; }); }); },
+  };
+}
+
 /* ------------------------------------------------------------------ hit zones: closed convex shapes as planes */
 
 /**
- * The outside of a body given by its rings (as Mesher.skin takes them), as planes { n, d, face, count }.
- * Where a shell strikes is the shape you see. What the plate is worth goes by `count`, the way the table in
- * content/tanks.js means it: a front is square to the tank and leans back by `slope`, sides and rear stand upright.
+ * The outside of a body given by its rings (as Mesher.skin takes them), as planes { n, d, face }. Where a shell
+ * strikes, and at what angle, is the shape you see. How thick each plate is stands in plates.js.
  */
-export function zones(rings, part, slope = 0, { nose = 0.62, roof = part === 'hull' ? 0.9 : 0.82, all } = {}) {
-  const out = [], P = rings.flat(), lean = (slope * Math.PI) / 180, o = P.reduce((s, p) => s.map((v, i) => v + p[i] / P.length), [0, 0, 0]);
+export function zones(rings, part, { nose = 0.62, roof = part === 'hull' ? 0.9 : 0.82, all } = {}) {
+  const out = [], P = rings.flat(), o = P.reduce((s, p) => s.map((v, i) => v + p[i] / P.length), [0, 0, 0]);
   const add = (a, b, c) => {
     const u = b.map((v, i) => v - a[i]), w = c.map((v, i) => v - a[i]); let n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]]; const l = Math.hypot(...n); if (l < 1e-7) { return; } n = n.map((v) => v / l);
     const mid = [0, 1, 2].map((i) => (a[i] + b[i] + c[i]) / 3 - o[i]); if (n[0] * mid[0] + n[1] * mid[1] + n[2] * mid[2] < 0) { n = n.map((v) => -v); }
     const same = out.find((q) => q.n[0] * n[0] + q.n[1] * n[1] + q.n[2] * n[2] > 0.9995); if (same) { return; }
     const d = Math.max(...P.map((p) => n[0] * p[0] + n[1] * p[1] + n[2] * p[2])), flat = Math.hypot(n[0], n[2]) || 1;
     let face = all || (n[1] < -0.9 ? 'roof' : n[1] > roof && !(part === 'hull' && n[0] > 0.12) ? 'roof' : n[0] / flat > nose ? 'front' : n[0] / flat < -nose ? 'rear' : 'side');
-    out.push({ n, d, face, count: face === 'front' ? [Math.cos(lean), Math.sin(lean), 0] : face === 'rear' ? [-1, 0, 0] : face === 'side' ? (Math.abs(n[0]) / flat > 0.2 ? [n[0] / flat, 0, n[2] / flat] : [0, 0, Math.sign(n[2]) || 1]) : n });
+    out.push({ n, d, face });
   };
   for (let i = 0; i < rings.length - 1; i++) { const A = rings[i], B = rings[i + 1]; A.forEach((a, j) => { const k = (j + 1) % A.length; add(a, A[k], B[k]); add(a, B[k], B[j]); }); }
   for (const r of [rings[0], rings[rings.length - 1]]) { for (let i = 1; i < r.length - 1; i++) { add(r[0], r[i], r[i + 1]); } }
@@ -305,5 +333,5 @@ export const whole = (halves) => halves.map((h) => [...h, ...[...h].reverse().fi
 /** A side profile between two depths, as rings. */
 export const slabRings = (p, z0, z1) => [p.map(([x, y]) => [x, y, z0]), p.map(([x, y]) => [x, y, z1])];
 /** Each track as a block, from its wheels. */
-export const trackZones = (t, w, slope) => [-1, 1].map((k) => { const pts = [], z = t.z * k; for (const [x, y, r] of [t.front, t.back, [w.x[0], w.y, w.r], [w.x[w.x.length - 1], w.y, w.r]]) { for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU; pts.push([x + Math.cos(a) * (r + 0.08), y + Math.sin(a) * (r + 0.08)]); } } return zones(slabRings(hull2(pts), z - t.w / 2, z + t.w / 2), 'hull', slope); });
-function hull2(p) { p.sort((a, b) => a[0] - b[0] || a[1] - b[1]); const c = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), half = (l) => { const h = []; for (const q of l) { while (h.length > 1 && c(h[h.length - 2], h[h.length - 1], q) <= 0) { h.pop(); } h.push(q); } h.pop(); return h; }; return [...half(p), ...half([...p].reverse())]; }
+export const trackZones = (t, w) => [-1, 1].map((k) => { const pts = [], z = t.z * k; for (const [x, y, r] of [t.front, t.back, [w.x[0], w.y, w.r], [w.x[w.x.length - 1], w.y, w.r]]) { for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU; pts.push([x + Math.cos(a) * (r + 0.08), y + Math.sin(a) * (r + 0.08)]); } } return zones(slabRings(hull2(pts), z - t.w / 2, z + t.w / 2), 'hull'); });
+export function hull2(p) { p.sort((a, b) => a[0] - b[0] || a[1] - b[1]); const c = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), half = (l) => { const h = []; for (const q of l) { while (h.length > 1 && c(h[h.length - 2], h[h.length - 1], q) <= 0) { h.pop(); } h.push(q); } h.pop(); return h; }; return [...half(p), ...half([...p].reverse())]; }

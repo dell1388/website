@@ -70,7 +70,7 @@ export function tiger2() {
   const track = { z: 1.38, w: 0.8, front: [3.08, 0.84, 0.39], back: [-2.52, 0.7, 0.36], drive: 'front', pitch: 0.15, style: 'german', horns: [-0.2, 0.2], sag: 0.004, rest: [[2.41, 0.56, 0.4], [1.38, 0.56, 0.4], [0.35, 0.56, 0.4], [-0.68, 0.56, 0.4], [-1.71, 0.56, 0.4]], sprocket: { teeth: 18, holes: 9 } };
   const wheels = { x: [2.41, 1.895, 1.38, 0.865, 0.35, -0.165, -0.68, -1.195, -1.71], y: 0.49, r: 0.4, w: 0.12, tyre: 0.015, hub: 0.12, dish: 0.3, bolts: 12, boltR: 0.3, lay: [[0.3, -0.06], [0.12, -0.24]] };
   return { hull: h, turret: t, gun: g, ring: [-0.12, 1.93, 0], trunnion: [1.45, 2.31, 0], muzzle: 6.6, sight: [1.5, 2.5, -0.34], roof: 2.9, track, wheels, wheel: WHEEL, camo: CAMO,
-    armor: { hull: [zones(slabRings(side, -0.96, 0.96), 'hull', 50), zones(whole(up), 'hull', 50), ...trackZones(track, wheels, 50)], turret: [zones(whole(T), 'turret'), zones(whole([cut(1.5, [[0, 1.95], [0.36, 2.05], [0.36, 2.56], [0, 2.68]]), cut(2.2, [[0, 2.1], [0.2, 2.15], [0.2, 2.46], [0, 2.52]])]), 'turret', 0, { all: 'front' })] } };
+    armor: { hull: [zones(slabRings(side, -0.96, 0.96), 'hull'), zones(whole(up), 'hull'), ...trackZones(track, wheels)], turret: [zones(whole(T), 'turret'), zones(whole([cut(1.5, [[0, 1.95], [0.36, 2.05], [0.36, 2.56], [0, 2.68]]), cut(2.2, [[0, 2.1], [0.2, 2.15], [0.2, 2.46], [0, 2.52]])]), 'turret', { all: 'front' })] } };
 }
 
 /** A machine gun in a ball on a plate that leans back by `lean` rad. */
@@ -121,7 +121,7 @@ export function tiger1() {
   const track = { z: 1.42, w: 0.72, front: [2.6, 0.79, 0.34], back: [-2.32, 0.58, 0.31], drive: 'front', pitch: 0.13, style: 'german', horns: [-0.18, 0.18], sag: 0.004, rest: [[1.92, 0.51, 0.4], [0.88, 0.51, 0.4], [-0.14, 0.51, 0.4], [-1.16, 0.51, 0.4], [-1.67, 0.51, 0.4]], sprocket: { teeth: 20, holes: 8, spokes: 8, bolts: 16 }, idler: { spokes: 8, holes: 8 } };
   const wheels = { x: [1.92, 1.4, 0.88, 0.37, -0.14, -0.65, -1.16, -1.67], y: 0.486, r: 0.4, w: 0.11, tyre: 0.015, hub: 0.12, dish: 0.35, bolts: 8, boltR: 0.2, holes: 8, holeR: 0.03, holeAt: 0.31, lay: [[0.02, -0.18], [0.24, -0.06]] };
   return { hull: h, turret: t, gun: g, ring: [0.05, 1.88, 0], trunnion: [1.24, 2.23, 0], muzzle: 5.28, sight: [1.3, 2.4, -0.44], roof: 2.63, track, wheels, wheel: WHEEL, camo: CAMO,
-    armor: { hull: [zones(slabRings(side, -0.94, 0.94), 'hull'), zones(whole(up), 'hull'), ...trackZones(track, wheels, 0)], turret: [zones(whole(T), 'turret'), zones(slabRings(M, -0.78, 0.78), 'turret', 0, { all: 'front' })] } };
+    armor: { hull: [zones(slabRings(side, -0.94, 0.94), 'hull'), zones(whole(up), 'hull'), ...trackZones(track, wheels)], turret: [zones(whole(T), 'turret'), zones(slabRings(M, -0.78, 0.78), 'turret', { all: 'front' })] } };
 }
 
 /* ------------------------------------------------------------------ Panther G, and the Jagdpanther on its hull */
@@ -175,7 +175,7 @@ export function panther() {
   gunAt(g, 2.3, 0, (q) => { gunTube(q, [[1.24, 0.19], [1.44, 0.17], [1.46, 0.105], [2.12, 0.1], [2.14, 0.092], [4.92, 0.07]], 0.036, top); baffles(q, 4.9, 0.5, 0.115, pale, 0.044); });
   const G = PANTHER(0);
   return { hull: h, turret: t, gun: g, ring: [-0.2, 1.88, 0], trunnion: [0.94, 2.3, 0], muzzle: 5.4, sight: [1.1, 2.42, -0.42], roof: 2.65, ...G,
-    armor: { hull: [zones(slabRings(side, -0.92, 0.92), 'hull', 55), zones(whole(up), 'hull', 55), ...trackZones(G.track, G.wheels, 55)], turret: [zones(whole(T), 'turret'), zones(slabRings([[1.29, 2.02], [1.27, 2.45], [1.1, 2.58], [0.8, 2.6], [0.8, 2.0]], -0.74, 0.74), 'turret', 0, { all: 'front' })] } };
+    armor: { hull: [zones(slabRings(side, -0.92, 0.92), 'hull'), zones(whole(up), 'hull'), ...trackZones(G.track, G.wheels)], turret: [zones(whole(T), 'turret'), zones(slabRings([[1.29, 2.02], [1.27, 2.45], [1.1, 2.58], [0.8, 2.6], [0.8, 2.0]], -0.74, 0.74), 'turret', { all: 'front' })] } };
 }
 
 export function jagdpanther() {
@@ -204,7 +204,7 @@ export function jagdpanther() {
   h.lathe([[1.16, 0.075], [1.1, 0.095], [-0.84, 0.095], [-0.9, 0.075]], 1.77, -1.45, deck, 10); h.box(0.62, 1.14, 1.6, 1.78, 1.4, 1.58, dark); h.quiet(() => { h.pipe([[2.3, 1.62, -1.5], [1.35, 1.64, -1.5]], 0.022, WOOD, 5); h.box(2.0, 2.3, 1.6, 1.76, -1.5, -1.4, STEEL); h.pipe([[2.2, 1.64, 1.5], [1.32, 1.64, 1.5]], 0.022, WOOD, 5); h.pipe([[0.0, 1.76, 1.44], [-0.8, 1.76, 1.44]], 0.03, STEEL, 5); }); lamp(h, 2.92, 1.66, -1.24, dark, 0.085); h.box(2.88, 2.94, 1.46, 1.6, -1.26, -1.22, dark); aerial(h, -1.28, 1.88, -1.12);
   const G = PANTHER(s);
   return { hull: h, turret: t, gun: g, ring: [0, 1.87, 0], trunnion: [1.75, 2.02, 0.07], muzzle: 6.0, sight: [0.95, 2.72, -0.5], roof: 2.62, fixed: true, ...G,
-    armor: { hull: [zones(slabRings(side, -0.92, 0.92), 'hull', 55), zones(whole(up), 'hull', 55), ...trackZones(G.track, G.wheels, 55)], turret: [zones(whole(T), 'turret', 55), zones(slabRings([[2.5, 1.87], [2.5, 2.18], [1.84, 2.46], [1.8, 1.96]], -0.2, 0.34), 'turret', 55, { all: 'front' })] } };
+    armor: { hull: [zones(slabRings(side, -0.92, 0.92), 'hull'), zones(whole(up), 'hull'), ...trackZones(G.track, G.wheels)], turret: [zones(whole(T), 'turret'), zones(slabRings([[2.5, 1.87], [2.5, 2.18], [1.84, 2.46], [1.8, 1.96]], -0.2, 0.34), 'turret', { all: 'front' })] } };
 }
 
 /* ------------------------------------------------------------------ Panzer IV H, in all its skirts */
@@ -243,7 +243,7 @@ export function pz4() {
   const track = { z: 1.23, w: 0.4, front: [2.34, 0.7, 0.33], back: [-2.36, 0.6, 0.33], drive: 'front', pitch: 0.12, style: 'steel', horns: [0], sag: 0.03, rest: [[1.4, 0.87, 0.12], [0.5, 0.87, 0.12], [-0.52, 0.87, 0.12], [-1.48, 0.87, 0.12]], rollers: [[1.4, 0.87, 0.12], [0.5, 0.87, 0.12], [-0.52, 0.87, 0.12], [-1.48, 0.87, 0.12]], sprocket: { teeth: 20, spokes: 8, bolts: 10 }, idler: { spokes: 8, spokeW: 0.04 } };
   const wheels = { x: [1.77, 1.28, 0.79, 0.29, -0.22, -0.74, -1.22, -1.7], y: 0.301, r: 0.215, w: 0.24, tyre: 0.045, hub: 0.07, dish: 0.35, bolts: 6, boltR: 0.045, spokes: 6, spokeW: 0.03, n: 16 };
   return { hull: h, turret: t, gun: g, ring: [-0.2, 1.64, 0], trunnion: [0.84, 1.93, 0], muzzle: 4.05, sight: [0.98, 1.98, -0.28], roof: 2.26, track, wheels, wheel: WHEEL, camo: CAMO,
-    armor: { hull: [zones(slabRings(side, -0.9, 0.9), 'hull'), zones(whole(up), 'hull'), ...trackZones(track, wheels, 0)], turret: [zones(whole(T), 'turret'), zones(slabRings([[1.3, 1.8], [1.3, 2.06], [0.8, 2.08], [0.8, 1.74]], -0.38, 0.38), 'turret', 0, { all: 'front' })] } };
+    armor: { hull: [zones(slabRings(side, -0.9, 0.9), 'hull'), zones(whole(up), 'hull'), ...trackZones(track, wheels)], turret: [zones(whole(T), 'turret'), zones(slabRings([[1.3, 1.8], [1.3, 2.06], [0.8, 2.08], [0.8, 1.74]], -0.38, 0.38), 'turret', { all: 'front' })] } };
 }
 
 /** Lathe work round a gun at height y, off by z, written as if it lay on the axis. */

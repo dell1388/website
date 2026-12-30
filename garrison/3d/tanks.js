@@ -4,7 +4,7 @@
  * Shapes in metres, read off drawings: x forward, y up, z to the right, the hull's middle at 0. They are
  * written down in axis.js, east.js and west.js, from the parts in parts.js.
  * `armor` holds the same shapes as closed boxes for the shells: hull and turret, each face known by the way
- * it looks (front, side, rear, roof). How thick each is and how much it leans comes from content/tanks.js.
+ * it looks (front, side, rear, roof). plates.js gives each its name and its thickness.
  */
 import { Mesher, shade, mix } from './mesh.js';
 import {
@@ -15,10 +15,11 @@ import { gear, shift } from './parts.js';
 import * as axis from './axis.js';
 import * as east from './east.js';
 import * as west from './west.js';
+import { armored } from './plates.js';
 
 const DESIGNS = { ...axis, ...east, ...west };
 
-/** Where a line enters a closed shape: { t, n, face, count }, or null. */
+/** Where a line enters a closed shape: { t, f: the face }, or null. */
 export function enter(faces, o, d) {
   let near = -Infinity, far = Infinity, hit = null;
   for (const f of faces) {
@@ -27,7 +28,7 @@ export function enter(faces, o, d) {
     const t = -dist / rate;
     if (rate < 0) { if (t > near) { near = t; hit = f; } } else if (t < far) { far = t; }
   }
-  return near > far || far < 0 || !hit ? null : { t: near, n: hit.n, face: hit.face, count: hit.count };
+  return near > far || far < 0 || !hit ? null : { t: near, f: hit };
 }
 
 /** Normals shared by every face that meets at a corner: what the outline is pushed out along. */
@@ -65,6 +66,7 @@ function design(id) {
     const d = DESIGNS[id](), r = d.ring, p = d.trunnion;
     shift(d.turret, r); shift(d.gun, p); if (d.rock) { shift(d.rock, p); }
     for (const faces of d.armor.turret) { for (const f of faces) { f.d -= f.n[0] * r[0] + f.n[1] * r[1] + f.n[2] * r[2]; } }
+    d.plates = armored(id, d);
     d.muzzle -= p[0]; d.sight = (d.sight || p).map((v, i) => v - r[i]); d.trunnion = p.map((v, i) => v - r[i]);
     d.shapes = [d.hull, d.turret, d.gun, ...(d.rock ? [d.rock] : [])].map((m) => { const g = m.geometry(); return { g, edge: m.edges(28), rim: smooth(g) }; });
     d.near = gear(d); d.far = gear(d, true); d.foot = footprint(d);
@@ -193,19 +195,27 @@ export class Model {
 
   point(part, [x, y, z]) { return new Vector3(x, y, z).applyMatrix4(this[part].matrixWorld); }
 
-  /** The first plate a straight line meets: { t, part, face, n (world), off (angle from square on) }, or null. */
+  /**
+   * What a straight line meets on this tank: { t, part, name, face, mm, off (angle from square on), n (world), thin, track }
+   * or null. `thin` lists the tracks and skirts it goes through first: { name, mm, off }. `t` and `n` are where it
+   * strikes, so on the skirt if there is one; `mm` and `off` are the armor's behind it. A line that meets only a track
+   * or a skirt has mm 0. (plates.js says what each plate is.)
+   */
   plateAt(o, d) {
-    let best = null;
+    let best = null; const thin = [];
     for (const part of ['hull', 'turret']) {
       const inv = this.inv[part], p = new Vector3(o.x, o.y, o.z).applyMatrix4(inv), v = new Vector3(d.x, d.y, d.z).transformDirection(inv);
-      for (const shape of this.d.armor[part]) {
-        const e = enter(shape, p, v);
-        if (!e || e.t < 0 || (best && best.t < e.t)) { continue; }
-        const n = new Vector3(...e.n);
-        best = { t: e.t, part, face: e.face, off: Math.acos(Math.min(1, Math.abs(e.count[0] * v.x + e.count[1] * v.y + e.count[2] * v.z))), n: n.transformDirection(part === 'hull' ? this.body.matrixWorld : this.turret.matrixWorld) };
+      for (const s of this.d.plates) {
+        if (s.part !== part) { continue; }
+        const e = enter(s.faces, p, v); if (!e || e.t < 0) { continue; }
+        const hit = { t: e.t, part, face: e.f.face, name: e.f.plate.name, mm: e.f.plate.mm, off: Math.acos(Math.min(1, Math.abs(e.f.n[0] * v.x + e.f.n[1] * v.y + e.f.n[2] * v.z))), at: e.f.n, track: s.track };
+        if (s.thin) { thin.push(hit); } else if (!best || e.t < best.t) { best = hit; }
       }
     }
-    return best;
+    const before = thin.filter((q) => !best || q.t < best.t).sort((a, b) => a.t - b.t), first = before[0] || best;
+    if (!first) { return null; }
+    const main = best || { ...first, mm: 0 };
+    return { ...main, t: first.t, thin: before, track: first.track, n: new Vector3(...first.at).transformDirection(first.part === 'hull' ? this.body.matrixWorld : this.turret.matrixWorld), skin: first.part };
   }
 
   /** A scar where a shell struck. */
