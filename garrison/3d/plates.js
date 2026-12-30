@@ -94,7 +94,7 @@ export const PLATES = {
     hull: [{ up: P('glacis', 70, WT), low: P('lower front', 50, WT), side: P('lower side', 30, WT), rear: P('rear', 25, WT), roof: P('hull roof', 25, WT), belly: P('floor', 15, GUESS) },
       { up: P('glacis', 70, WT), side: P('upper side', 35, WT), rear: P('rear', 25, WT), roof: P('hull roof', 25, WT), belly: P('sponson floor', 20, GUESS) }],
     turret: [{ mid: P('turret front', 68, WT), side: P('turret side', 65, WT), rear: P('turret rear', 30, WT), roof: P('turret roof', 30, WT) }, { mid: P('mantlet', 75, WT) }],                 // sides: two plates, 30 and 35; mantlet: 30 and 45
-    cupolas: [[-0.24, 0.5, 0.43, 2.3, 2.5, 30, GUESS]], tracks: [20, GUESS], skirts: { z: 1.66, mm: 4, src: GUESS, cuts: [[2.5, 1.38, 0.72], [-3.3, 1.46, 0.78]] },                 // rubber on a steel mesh
+    cupolas: [[-0.2, 0.46, 0.4, 2.3, 2.45, 30, GUESS]], tracks: [20, GUESS], skirts: { z: 1.66, mm: 4, src: GUESS, cuts: [[2.5, 1.38, 0.72], [-3.3, 1.46, 0.78]] },                 // rubber on a steel mesh
   },
   leopard2: {
     hull: [{ up: P('hull front', 650, WT), low: P('lower front', 600, WT), side: P('hull side', 35, WT), rear: P('rear', 20, WT), roof: P('hull roof', 20, WT), belly: P('floor', 25, GUESS) }],
