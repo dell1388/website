@@ -4,7 +4,7 @@
  * How high the land lies outside the city, in 3D only: the flat map knows nothing of it. Hills are put down by hand, some
  * long and some round, with a swell between them, and then made to fit what is there: level by the river, the ponds, the
  * boss's lair and the shooting range, gentle along the tracks (so those run through the valleys), a level terrace under every
- * house, and nothing left of them where the city starts. No slope is steeper than STEEP, which every tank can climb.
+ * house, and nothing left of them where the city starts. In the far corner of the forest the land climbs to a mountain: you can drive up it, and see and shoot a long way from the top. No slope is steeper than STEEP, which every tank can climb.
  */
 import { nearLine } from './base/world/geom.js';
 import { TILE } from './base/world/world.js';
@@ -21,10 +21,21 @@ const HILLS = [
   // the steppe: the big ones
   [97, 9, 9, 11, 13, 0.1], [118, 8, 15, 14, 16, 0], [141, 7, 11, 11, 17, 0.1], [173, 9, 12, 13, 17, 0], [97, 32, 13, 11, 12, 0], [118, 31, 9, 8, 12, 0], [169, 34, 11, 8, 12, 0],
   // the forest: ridges between the tracks
-  [131, 38, 9, 8, 11, 0], [130, 60, 9, 7, 11, 0.4], [150, 50, 8, 15, 15, 0.1], [175, 49, 10, 10, 14, 0], [150, 77, 9, 9, 12, 0], [130, 74, 10, 7, 10, 0], [179, 77, 8, 9, 11, 0], [161, 60, 6, 7, 6, 0],
+  [131, 38, 9, 8, 13, 0], [130, 60, 9, 7, 13, 0.4], [150, 50, 8, 15, 17, 0.1], [150, 77, 9, 9, 14, 0], [130, 74, 10, 7, 12, 0], [179, 77, 8, 9, 13, 0], [161, 60, 6, 7, 6, 0],
+  [142, 30, 8, 5, 9, 0.5], [122, 47, 7, 6, 9, 0.3], [140, 70, 5, 8, 8, 0.2], [141, 52, 4, 8, 7, 0],
+  // more to hide behind in the fields and the steppe, and hollows in the big hills to sit in
+  [27, 27, 6, 5, 6, 0.4], [55, 30, 5, 6, 6, 0], [80, 12, 5, 9, 7, 0], [108, 33, 5, 8, 8, 0.2], [157, 30, 7, 4, 7, 0], [68, 9, 4, 4, -6, 0], [141, 4, 4, 3, -8, 0], [150, 44, 3, 4, -9, 0],
   // the meadows: banks behind the targets
   [186, 107, 8, 14, 12, 0], [153, 126, 26, 8, 8, 0],
 ];
+
+/** The mountain: where it is highest (tiles; at the map's edge, where peak.js goes on from it), how high (m), how far its foot reaches (m), and half the width of the top. */
+export const MOUNTAIN = { x: 181, y: 41, h: 56, foot: 150, top: 7 };
+/** Its shape before the slopes are cut back: spurs and gullies running down from the top. */
+const mountain = (x, z) => {
+  const dx = x - MOUNTAIN.x * 5, dz = z - MOUNTAIN.y * 5, a = Math.atan2(dz, dx), r = Math.hypot(dx, dz) * (1 + 0.15 * Math.sin(a * 3 + 0.6) + 0.07 * Math.sin(a * 7 + 2)), u = Math.max(0, 1 - Math.max(0, r - MOUNTAIN.top) / MOUNTAIN.foot);
+  return MOUNTAIN.h * (0.55 * u * u + 0.45 * u);
+};
 
 const soft = (v, a, b) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 const outside = (x, z, b) => Math.hypot(Math.max(b.x0 - x, 0, x - b.x1), Math.max(b.z0 - z, 0, z - b.z1));
@@ -44,14 +55,14 @@ export function layHills(world, art, far) {
       if (!k) { continue; }
       const river = nearLine(world.river.line, x * M, z * M).d / M - world.river.hw / M; k *= soft(river, 5, 42);
       k *= soft(outside(x, z, range), 2, 30) * soft(Math.hypot(x - lair.x * t, z - lair.y * t) - lair.r * t, 3, 32);
-      k *= soft(Math.min(x - edge.x0, edge.x1 - x, z - edge.z0, edge.z1 - z), 1, 30);
+      const rim = Math.min(x - edge.x0, edge.x1 - x, z - edge.z0, edge.z1 - z), high = mountain(x, z) * k * soft(Math.min(z - edge.z0, edge.z1 - z), 1, 34); k *= soft(rim, 1, 30);
       for (const p of ponds) { k *= soft(Math.hypot(x - p.x / M, z - p.y / M) - p.r / M, 2, 26); }
-      if (!k) { continue; }
+      if (!k && !high) { continue; }
       let gap = 40; for (const r of roads) { if (x * M > r.b.x0 - 320 && x * M < r.b.x1 + 320 && z * M > r.b.y0 - 320 && z * M < r.b.y1 + 320) { gap = Math.min(gap, nearLine(r.line, x * M, z * M).d / M - r.hw / M); } }
       k *= 0.38 + 0.62 * soft(gap, 0, 30);
       let y = 1.4 + Math.sin(x * 0.045 + z * 0.02) * 0.8 + Math.sin(z * 0.052 - x * 0.017 + 2) * 0.8;
       for (const [cx, cz, l, w, a, c, s] of hills) { const u = ((x - cx) * c + (z - cz) * s) / l, v = ((z - cz) * c - (x - cx) * s) / w, d = u * u + v * v; if (d < 1) { y += a * (1 - d) * (1 - d); } }
-      h[j * nx + i] = y * k;
+      h[j * nx + i] = Math.max(y * k, high + (high > 2 ? Math.min(1, (high - 2) / 8) * y * k * 0.25 : 0));
     }
   }
   // nowhere steeper than a tank can climb: cut back whatever stands too far over its neighbour
@@ -89,4 +100,4 @@ export function layHills(world, art, far) {
 }
 
 /** What wants level ground, and how far past its own radius, m. YARD: and this much round that. */
-const YARD = 6, FLAT = { house: 0, mill: 1, lookout: 3, silos: 12, post: -0.5 };
+const YARD = 6, FLAT = { pond: 0, house: 0, mill: 1, lookout: 3, silos: 12, post: -0.5 };

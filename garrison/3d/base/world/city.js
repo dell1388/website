@@ -10,7 +10,7 @@
  * litter: craters, wrecks, dead trees. Rooms marked `later` come after all that. The random numbers are seeded, so the city is
  * the same one every visit.
  */
-import { LANDMARKS, SQUARES, SIGNPOSTS, ENEMIES, CITY } from '../content/site.js';
+import { LANDMARKS, SQUARES, SIGNPOSTS, CLEARINGS, CITY } from '../content/site.js';
 import { makeRng, TAU } from '../core/rng.js';
 import { rectPoly, discPoly, bbox, tooClose, nearLine, lineBeyond, pointAt, lineNear, insideConvex, hull } from './geom.js';
 
@@ -41,7 +41,7 @@ export function buildCity(world) {
   const roomPolys = rects.map((q) => rectPoly(q.x + q.w / 2, q.y + q.h / 2, q.w, q.h));
   const targets = world.rooms.filter((r) => !r.hub).flatMap((r) => (r.targets || [{}]).filter((t) => !t.later).map((t) =>
     [(r.x + r.w / 2 + (t.dx || 0)) * T, (r.y + r.h / 2 + (t.dy || 0)) * T]));
-  const posts = ENEMIES.filter((e) => e.at && e.at[1] >= CITY.y).map((e) => [(e.at[0] + 0.5) * T, (e.at[1] + 0.5) * T]);
+  const posts = CLEARINGS.town.map(([x, y]) => [(x + 0.5) * T, (y + 0.5) * T]);
 
   const { river, rail, roads } = world;
 

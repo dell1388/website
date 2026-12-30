@@ -309,13 +309,22 @@ const COUNTRY_POSTS = {
 };
 
 /**
+ * Ground the ruins and the country are built round, kept as it was when they were laid out: [x, y] in the town, [x, y, facing] for a
+ * dug-in post in the country. Changing these moves houses and trees all over the map; crews may move (below) without touching them.
+ */
+const clearings = { town: [[45, 22], [18, 23]], posts: Object.values(COUNTRY_POSTS).flat(), other: [...Object.values(SNIPER_POSTS).flat(), [41, -27], [lair.x, lair.y]] };
+
+/** Posts dug later, for the heavies that left the town: picked where the country as it stands gives a view and room for a bank. */
+const NEW_POSTS = { fieldsNorth: [[15, -24, 0.4], [29, -30, 1.95], [27, -20, 0]], fieldsMiddle: [[63, -24, 2.75], [51, -36, 1.2], [53, -12, 3.5]] };
+
+/**
  * AI tanks (tile coords), models from content/tanks.js ENEMY_TANKS: Germans on
  * the front, Soviets in Россия. Neither side crosses the river.
  * They live on the front and never drive south of CHASE_LINE or fire south of SAFE_LINE.
  *   patrol: drives `route` on a loop, firing on the move; chases a sighting up to 900 px from home.
  *   guard:  holds `at`, turret sweeping; `facing` is radians (0 = east, PI/2 = south).
  *           Leaves its post only within `leash` px (default 280).
- *   sniper: tank destroyers. `posts` are its firing positions, [x, y, facing]: at the edge of
+ *   sniper: tank destroyers, and in the town whatever lies in wait like one. `posts` are its firing positions, [x, y, facing]: at the edge of
  *           a street or square, with a long clear view and something behind it. It takes one and
  *           stays there, turning on the spot; destroyed, it comes back at another.
  * A tank you shoot at knows where you are from any distance, and so does every crew that can
@@ -323,13 +332,14 @@ const COUNTRY_POSTS = {
  * Crews radio sightings to each other; see entities/enemy.js for the AI.
  */
 const enemies = [
-  { id: 'north-street', model: 'panther', mode: 'patrol', route: [[18, 14], [30, 13], [44, 14.5], [62, 15.5], [73.5, 19], [72.5, 26], [56, 25.5], [45.5, 28], [35, 28.5], [18, 28]] },
-  { id: 'south-street', model: 'leopard1', mode: 'patrol', route: [[74, 33], [66, 34], [56, 35.5], [44, 36], [27, 35], [18, 35.5], [18, 20], [29, 19], [44, 14.5], [59, 20]] },
+  // the town: what a tank of the first tier can take on, and the Jagdtiger, which is too slow to follow one
+  { id: 'north-street', model: 'pz4', mode: 'patrol', route: [[18, 14], [30, 13], [44, 14.5], [62, 15.5], [73.5, 19], [72.5, 26], [56, 25.5], [45.5, 28], [35, 28.5], [18, 28]] },
+  { id: 'south-street', model: 'panther', mode: 'patrol', route: [[74, 33], [66, 34], [56, 35.5], [44, 36], [27, 35], [18, 35.5], [18, 20], [29, 19], [44, 14.5], [59, 20]] },
   { id: 'centre', model: 'pz4', mode: 'patrol', route: [[45, 32], [35, 28.5], [33, 33], [44, 36], [57, 35.5], [59, 31], [56, 25.5]] },
   { id: 'square', model: 'jagdtiger', mode: 'guard', at: [45, 22], facing: Math.PI / 2 },
-  { id: 'west-corner', model: 'tiger1', mode: 'guard', at: [18, 23], facing: Math.PI / 2 },
-  { id: 'west-ambush', model: 'jagdpanther', mode: 'sniper', posts: SNIPER_POSTS.west },
-  { id: 'east-ambush', model: 'jagdpanther', mode: 'sniper', posts: SNIPER_POSTS.east },
+  { id: 'west-corner', model: 'pz4', mode: 'guard', at: [18, 23], facing: Math.PI / 2 },
+  { id: 'west-ambush', model: 'pz4', mode: 'sniper', posts: SNIPER_POSTS.west },
+  { id: 'east-ambush', model: 'panther', mode: 'sniper', posts: SNIPER_POSTS.east.slice(0, 3) },
   // Россия
   { id: 'ru-patrol', model: 'is4', mode: 'patrol', route: [[90.5, 16], [105, 16], [105, 28], [90.5, 28]] },
   { id: 'ru-gate', model: 'isu152', mode: 'sniper', posts: SNIPER_POSTS.north },
@@ -339,6 +349,10 @@ const enemies = [
   { id: 'fields-farm', model: 'tiger1', mode: 'guard', at: [41, -27], facing: Math.PI / 2 },
   { id: 'fields-west', model: 'jagdpanther', mode: 'sniper', posts: COUNTRY_POSTS.fieldsWest, ai: { sight: 2100 } },
   { id: 'fields-east', model: 'jagdpanther', mode: 'sniper', posts: COUNTRY_POSTS.fieldsEast, ai: { sight: 2100 } },
+  { id: 'fields-leopard', model: 'leopard1', mode: 'patrol', route: [[54, -35], [53, -23], [58, -16], [74, -18], [58, -16], [50, -16], [24, -15], [19, -25], [25, -35], [19, -25], [24, -15], [50, -16], [58, -16], [53, -23]] },
+  { id: 'fields-mill', model: 'tiger1', mode: 'guard', at: [21, -12], facing: 0 },
+  { id: 'fields-north', model: 'jagdpanther', mode: 'sniper', posts: NEW_POSTS.fieldsNorth, ai: { sight: 2100 } },
+  { id: 'fields-middle', model: 'jagdpanther', mode: 'sniper', posts: NEW_POSTS.fieldsMiddle, ai: { sight: 2100 } },
   { id: 'steppe-patrol', model: 'is4', mode: 'patrol', route: [[95, -19], [109, -15.6], [130, -20], [150, -15], [130, -20], [109, -15.6]] },
   { id: 'steppe-268', model: 'obj268', mode: 'sniper', posts: COUNTRY_POSTS.steppe },
   { id: 'forest-west', model: 'isu152', mode: 'sniper', posts: COUNTRY_POSTS.forestWest, ai: { sight: 2550 } },
@@ -384,5 +398,7 @@ export const SIGNPOSTS = signposts.map((m) => ({ ...m, at: move(m.at) }));
 export const ENEMIES = enemies.map((e) => ({
   ...e, ...(e.at && { at: move(e.at) }), ...(e.route && { route: e.route.map(move) }), ...(e.posts && { posts: e.posts.map(move) }),
 }));
+export const CLEARINGS = Object.fromEntries(Object.entries(clearings).map(([k, v]) => [k, v.map(move)]));
+export const DUG = Object.values(NEW_POSTS).flat().map(move);
 export const MOTOR_POOL = motorPool.map(put);
 export const SPAWN = put(spawn);

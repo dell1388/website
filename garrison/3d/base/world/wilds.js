@@ -10,7 +10,7 @@
  * come over it, hulls don't) is never far away. Trees are only drawn; everything goes through.
  * At the end some half cover goes into the city streets too.
  */
-import { CITY, ENEMIES, LAIR } from '../content/site.js';
+import { CITY, CLEARINGS, DUG, LAIR } from '../content/site.js';
 import { makeRng, TAU } from '../core/rng.js';
 import { rectPoly, discPoly, bbox, tooClose, nearLine, lineBeyond, pointAt, lineNear, hull } from './geom.js';
 
@@ -20,7 +20,7 @@ const at = (x, y) => [(x + CITY.x) * T, (y + CITY.y) * T];          // city tile
 export function buildWilds(world) {
   const rng = makeRng(2718), { art, river, rail, city } = world;
   const ways = [...world.roads, ...world.tracks];
-  const crews = ENEMIES.flatMap((e) => [...(e.posts || []), ...(e.at ? [e.at] : [])]).map(([x, y]) => [(x + 0.5) * T, (y + 0.5) * T]);
+  const crews = [...CLEARINGS.town, ...CLEARINGS.posts, ...CLEARINGS.other].map(([x, y]) => [(x + 0.5) * T, (y + 0.5) * T]);
 
   const put = (kind, z, poly, more = {}, pad = 14) => {
     const b = bbox(poly);
@@ -116,12 +116,8 @@ export function buildWilds(world) {
   const label = (x, y, text) => put('label', 12, [[x - 80, y], [x + 80, y]], { x, y, text }, 80);
 
   // every crew that waits out here has thrown up a bank of earth in front of its post
-  for (const e of ENEMIES) {
-    for (const [tx, ty, a] of e.posts || []) {
-      const x = (tx + 0.5) * T, y = (ty + 0.5) * T;
-      if (zone(x, y) !== 'city') { low('bank', x + Math.cos(a) * 62, y + Math.sin(a) * 62, 74, a + Math.PI / 2, false); }
-    }
-  }
+  const dig = ([tx, ty, a]) => low('bank', (tx + 0.5) * T + Math.cos(a) * 62, (ty + 0.5) * T + Math.sin(a) * 62, 74, a + Math.PI / 2, false);
+  CLEARINGS.posts.forEach(dig);
 
   // the boss's lair: a trampled clearing ringed with earthworks, open at three sides, wrecks of
   // the last ones to call round it, and a net to stand under
@@ -221,4 +217,5 @@ export function buildWilds(world) {
     if (roll > want || inLair(x, y, r * 0.4) || onRoad(x, y, r * 0.6) || onLine(river, x, y, r + 8) || [0, 1, 2, 3, 4, 5, 6].some((k) => world.isBlockedPx(x + (k && Math.cos(k) * r * 0.7), y + (k && Math.sin(k) * r * 0.7)))) { continue; }
     spot(world.isEast({ x, y }) || z === 'meadows' && roll < 0.1 ? 'pine' : 'tree', 11, x, y, r);
   }
+  DUG.forEach(dig);                                    // last, so that nothing else moved for them
 }

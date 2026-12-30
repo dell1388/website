@@ -147,7 +147,7 @@ export const PLATES = {
     hull: [{ up: P('glacis', 50, WT), low: P('lower front', 40, WT), side: P('hull side', 25, WT), rear: P('rear', 30, WT), roof: P('hull roof', 15, WT), belly: P('floor', 15, GUESS) },
       { up: P('locker', 6, GUESS), side: P('locker', 6, GUESS), rear: P('locker', 6, GUESS), roof: P('locker', 6, GUESS), belly: P('locker', 6, GUESS), thin: true }],
     turret: [{ up: P('turret front', 50, WT), side: P('turret side', 25, WT), rear: P('turret rear', 20, WT), roof: P('turret roof', 15, WT) }, { mid: P('turret cradle', 50, WT), up: P('turret cradle', 50, WT), side: P('turret cradle', 30, WT), rear: P('turret cradle', 20, WT), roof: P('turret cradle', 20, WT) }, { mid: P('mantlet', 50, WT) }],
-    cupolas: [[-0.42, -0.36, 0.33, 2.2, 2.32, 20, WT]], tracks: [20, WT],
+    cupolas: [[-0.42, -0.46, 0.35, 2.15, 2.28, 20, WT]], tracks: [20, WT],
   },
   amx50: {
     hull: [{ up: P('glacis', 60, WT), mid: P('nose', 100, WT), low: P('lower front', 60, WT), side: P('lower side', 30, WT), rear: P('rear', 30, WT), roof: P('hull roof', 20, WT), belly: P('floor', 20, GUESS) },

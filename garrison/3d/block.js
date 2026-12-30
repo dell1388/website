@@ -25,6 +25,7 @@ import { Tris } from './solid.js';
 import { hulk } from './tanks.js';
 import { clearRange, SOLID_OUT, STAND_OUT, REACH_OUT, izba, edging, woods, Trees, Grass } from './country.js';
 import { layHills, STEEP } from './hills.js';
+import { peak } from './peak.js';
 import { Group, Mesh, InstancedMesh, MeshLambertMaterial, BufferGeometry, Float32BufferAttribute, CanvasTexture, SRGBColorSpace, RepeatWrapping, Matrix4, Quaternion, Vector3, Color } from './vendor/three.js';
 
 export const M = 8;                                     // px to the metre
@@ -92,7 +93,8 @@ export function buildBlock({ sharp = 1 } = {}) {
   land(block, art, sharp);
   const distant = skyline(world, far); block.squares.push({ box: [-1e5, -1e5, 1e5, 1e5], tris: new Tris(distant.geometry.attributes.position.array, [[Infinity, 'house']]) });
   const posts = signs(art);
-  block.group.add(plain(world, far), distant, water(world, far), ...posts.map((p) => p.group));
+  const crags = peak(ground, area.x1 / M + 2); block.squares.push({ box: [area.x1 / M, -1e5, 1e5, 1e5], tris: new Tris(crags.geometry.attributes.position.array, [[Infinity, 'rock']]) });
+  block.group.add(plain(world, far), distant, crags, water(world, far), ...posts.map((p) => p.group));
   block.group.traverse((o) => { o.matrixAutoUpdate = false; o.updateMatrix(); });
   const grown = art.filter((a) => a.kind === 'tree' || a.kind === 'pine');
   { // seen from the ground the forest needs more trunks than its picture from above
@@ -100,10 +102,11 @@ export function buildBlock({ sharp = 1 } = {}) {
     for (let i = 0; i < (sharp < 1 ? 700 : 1300); i++) {
       const x = (bx + rng() * bw) * T, y = (by + rng() * bh) * T, seed = rng(); if (world.countryAt(x, y)?.id !== 'forest' || y > world.pxH) { continue; }
       const den = Math.hypot(x - world.lair.x * T, y - world.lair.y * T) < world.lair.r * T + 20;
-      if (den || ground.hill(x / M, y / M) > 27 || world.roadGap(x, y) < 14 || nearLine(world.river.line, x, y).d < world.river.hw + 16 || [0, 1, 2, 3, 4].some((k) => world.isBlockedPx(x + (k && Math.cos(k * 1.57) * 10), y + (k && Math.sin(k * 1.57) * 10)))) { continue; }
+      if (den ||  world.roadGap(x, y) < 14 || nearLine(world.river.line, x, y).d < world.river.hw + 16 || [0, 1, 2, 3, 4].some((k) => world.isBlockedPx(x + (k && Math.cos(k * 1.57) * 10), y + (k && Math.sin(k * 1.57) * 10)))) { continue; }
       grown.push({ kind: 'pine', x, y, r: 24 + seed * 14, seed });
     }
   }
+  for (let i = grown.length - 1; i >= 0; i--) { const a = grown[i], y = ground.hill(a.x / M, a.y / M); if (y > 24 + (a.seed || 0) * 9) { grown.splice(i, 1); } }          // above the tree line
   for (const a of grown) { a.out = world.countryAt(a.x, a.y)?.id; }
   for (const a of art) { if (a.kind === 'net') { for (let i = 0; i < 8; i++) { const q = (i / 8) * TAU + 0.39; grown.push({ kind: 'pole', x: a.x + Math.cos(q) * a.r * 1.06, y: a.y + Math.sin(q) * a.r * 0.87, r: 8, seed: i / 9 }); } } }
   block.trees = new Trees(grown, ground, block.group, posts, seedOf);
@@ -330,7 +333,9 @@ function land(block, art, sharp) {
             float street = texture2D(uMask, vMapUv).r;
             float k = 0.90 + 0.20 * vn(uv * 0.8) + (vn(uv * 6.0) - 0.5) * 0.26 * near * (1.0 - street) + (vn(uv * 23.0) - 0.5) * 0.24 * clamp(1.0 - w * 22.0, 0.0, 1.0);
             k *= mix(1.0, texture2D(uSetts, uv / 4.2).r * 2.0, street);
-            diffuseColor.rgb *= k * 0.94; }`, { uMask: { value: mask }, uSetts: { value: setts } });
+            diffuseColor.rgb *= k * 0.94;
+            float bare = smoothstep(17.0, 30.0, vWp.y + vn(uv * 0.06) * 12.0) * (1.0 - smoothstep(0.925, 0.965, normalize(vWn).y + (vn(uv * 0.3) - 0.5) * 0.07));
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.17, 0.16, 0.145) * (0.7 + 0.6 * vn(uv * 1.3)), bare * 0.85); }`, { uMask: { value: mask }, uSetts: { value: setts } });
         const X = x / M, Z = y / M, bw = w / M, bh = h / M, inset = [pad / (w + pad * 2), pad / (h + pad * 2)];
         const mesh = (step) => {
           const u = Math.max(1, Math.round(bw / step)), v = Math.max(1, Math.round(bh / step)), pos = [], nor = [], uv = [], idx = [], e = 0.3;
