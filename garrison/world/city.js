@@ -361,7 +361,8 @@ export function buildCity(world) {
   for (const s of SIGNPOSTS) {
     const x = s.at[0] * T, y = s.at[1] * T;
     taken.push(rectPoly(x, y, 90, 60));
-    const arms = s.to.map((id) => world.rooms.find((r) => r.id === id)).filter(Boolean).map((r) => ({
+    const rooms = [...world.rooms, ...world.later.rooms];   // a sign may point to a room that is built last
+    const arms = s.to.map((id) => rooms.find((r) => r.id === id)).filter(Boolean).map((r) => ({
       text: r.name.toUpperCase(), c: r.accent, a: Math.atan2((r.y + r.h / 2) * T - y, (r.x + r.w / 2) * T - x),
     }));
     spot('post', 13, x, y, 100, { arms });
