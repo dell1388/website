@@ -221,7 +221,7 @@ class Game {
     // a strong sight looks past the shadows round your own tank: they go where it looks
     const out = this.inScope && ZOOMS[this.zoom] >= 8 ? clamp(this.aim.distanceTo(this.cam.position) - 12, 26, this.reachM) : 26; this.shadeAt = this.shadeAt === undefined || Math.abs(out - this.shadeAt) > 25 ? out : this.shadeAt;
     const s = this.sun, step = (this.shadowR * 2) / s.shadow.mapSize.x * 4, f = this.dir ? this.shadeAt : 0, x = Math.round((this.me.x / M + (this.dir?.x || 0) * f) / step) * step, z = Math.round((this.me.y / M + (this.dir?.z || 0) * f) / step) * step;
-    s.target.position.set(x, 0, z); s.position.set(x + this.sunAt.x * 110, this.sunAt.y * 110, z + this.sunAt.z * 110);
+    const y = Math.round(this.block.ground.hill(x, z) / 3) * 3; s.target.position.set(x, y, z); s.position.set(x + this.sunAt.x * 110, y + this.sunAt.y * 110, z + this.sunAt.z * 110);
     this.dome.position.copy(this.cam.position);
   }
 
@@ -261,11 +261,12 @@ class Game {
     if (this.inScope) { return me.model3.point('gun', [0, 0, 0]); }                             // down the gun itself: what it sees, a shell can reach
     const p = new Vector3(me.x / M, (me.high || 0) + Math.max(3.4, me.model3.d.roof + 1.34), me.y / M), back = d.clone().negate(), far = this.back + Math.max(0, me.model3.d.roof - 2.45) * 3 + (d.y > 0 ? d.y * 4 : 0);
     let l = this._room(p, back, far);
-    const floor = 0.9; if (p.y + back.y * l < floor) { l = Math.min(l, (floor - p.y) / back.y); }
-    if (apart) { return p.addScaledVector(back, l); }
+    // never under the ground: nearer when you look up from it, higher where there is a hill behind you
+    const g = this.block.ground, floor = (me.high || 0) + 0.9, over = (q) => { q.y = Math.max(q.y, g.hill(q.x, q.z) + 0.9); return q; }; if (p.y + back.y * l < floor) { l = Math.max(1, Math.min(l, (floor - p.y) / back.y)); }
+    if (apart) { return over(p.addScaledVector(back, l)); }
     // out at once when something is behind you, back again gently
     this.reach = this.reach === undefined || l < this.reach ? l : this.reach + (l - this.reach) * (1 - Math.exp(-5 * dt));
-    return p.addScaledVector(back, Math.min(l, this.reach));
+    return over(p.addScaledVector(back, Math.min(l, this.reach)));
   }
 
   /** How far back the eye has room for: a line down the middle and four round it, too wide apart to slip through a window together. */
@@ -315,8 +316,8 @@ class Game {
   }
 
   _hidden(q) {
-    const a = new Vector3(q.x / M, 2.2, q.y / M), b = new Vector3(this.me.x / M, 3.2, this.me.y / M), d = b.sub(a), l = d.length();
-    return !!ray(this.block, a, d.normalize(), l, { ground: false });
+    const a = new Vector3(q.x / M, this.block.ground.hill(q.x / M, q.y / M) + 2.2, q.y / M), b = new Vector3(this.me.x / M, (this.me.high || 0) + 3.2, this.me.y / M), d = b.sub(a), l = d.length();
+    return !!ray(this.block, a, d.normalize(), l);
   }
 
   /* ------------------------------------------------------------------ a tick */
@@ -370,8 +371,11 @@ class Game {
     if (this.block.trees.push(tk.x / M, tk.y / M, tk.angle, tk.angle + (tk.speed < 0 ? Math.PI : 0))) { this.audio.thud(clamp(0.6 - this._px({ x: tk.x / M, z: tk.y / M }) / 900, 0, 0.5)); if (mine) { tk.speed *= 0.86; this.shake += 0.8; } }
   }
 
+  /** Is there a hill between two tanks? */
+  _ridge(a, b) { const o = a.model3.root.position, d = b.model3.root.position.clone().sub(o), l = d.length(); return this.block.ground.meet({ x: o.x, y: o.y + 2.4, z: o.z }, d.normalize(), l) >= 0; }
+
   /** You shot at `e`: it knows where from, however far that is, and so does every crew that can see it. */
-  _alarm(e) { for (const a of this.foes) { if (a === e || (!a.dead && Math.hypot(a.x - e.x, a.y - e.y) < a.ai.sight && clearLine(this.block.world, a.x, a.y, e.x, e.y))) { a.rouse(this.me); } } }
+  _alarm(e) { for (const a of this.foes) { if (a === e || (!a.dead && Math.hypot(a.x - e.x, a.y - e.y) < a.ai.sight && clearLine(this.block.world, a.x, a.y, e.x, e.y) && !this._ridge(a, e))) { a.rouse(this.me); } } }
 
   /** Metres to the 2D game's px, for how far off a sound is. */
   _px(p) { return Math.hypot(p.x * M - this.me.x, p.z * M - this.me.y); }
@@ -386,7 +390,7 @@ class Game {
   _sees(foe) {
     const eye = this.cam.position, m = foe.model3;
     return [['turret', [0, 0.5, 0]], ['turret', [0, 0.9, 0]], ['body', [3, 1.3, 0]], ['body', [-3, 1.3, 0]], ['body', [0, 1.4, 1.4]], ['body', [0, 1.4, -1.4]]].some(([p, q]) => {
-      const a = m.point(p, q), d = a.sub(eye), l = d.length(); return !ray(this.block, eye, d.normalize(), l, { ground: false });
+      const a = m.point(p, q), d = a.sub(eye), l = d.length(); return !ray(this.block, eye, d.normalize(), l);
     });
   }
 

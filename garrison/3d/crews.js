@@ -19,6 +19,10 @@ const TIPS = [(-10 * Math.PI) / 180, (12 * Math.PI) / 180];           // and the
 /** Shells fly this much faster than on the flat map: the same sums at eye level felt like lobbing. */
 const SHELL = 2;
 
+/** What a hill does: the share of its pull that is felt, and how much pace a slope takes, or gives going down (by its rise over run). */
+const HILL = { pull: 0.55, up: 1.15, down: 0.3 };
+const pace = (rise) => (rise > 0 ? Math.max(0.4, 1 - HILL.up * rise) : 1 - HILL.down * rise);
+
 /** How far a gun with no turret swings in its mount; the rest is up to the driver. */
 const TRAIN = 0.16;
 
@@ -52,10 +56,10 @@ const Bodied = (Base) => class extends Base {
   pose(dt) {
     this.model3.thrown(this.inside.track[0] > 0, this.inside.track[1] > 0);
     const m = this.model3, g = this.block.ground, x = this.x / M, z = this.y / M, c = Math.cos(this.angle), s = Math.sin(this.angle);
-    const h = (u, v) => g.height(x + u * c - v * s, z + u * s + v * c);
-    const f = (h(2.5, -1.3) + h(2.5, 1.3)) / 2, b = (h(-2.5, -1.3) + h(-2.5, 1.3)) / 2, r = (h(1.5, 1.4) + h(-1.5, 1.4)) / 2, l = (h(1.5, -1.4) + h(-1.5, -1.4)) / 2;
-    const k = 14;
-    this.high = near(this.high ?? 0, (f + b + r + l) / 4, k, dt); this.tip = near(this.tip, Math.atan((f - b) / 5), k, dt); this.lean = near(this.lean, -Math.atan((r - l) / 2.8), k, dt);
+    const under = (at) => { const h = (u, v) => at(x + u * c - v * s, z + u * s + v * c), f = (h(2.5, -1.3) + h(2.5, 1.3)) / 2, b = (h(-2.5, -1.3) + h(-2.5, 1.3)) / 2, r = (h(1.5, 1.4) + h(-1.5, 1.4)) / 2, l = (h(1.5, -1.4) + h(-1.5, -1.4)) / 2; return [(f + b + r + l) / 4, (f - b) / 5, (r - l) / 2.8]; };
+    // the bumps are taken up by the springs, the hill isn't: the hull lies on it
+    const hill = under(g.hill), dent = under(g.dent), k = 14, soft = this.bumps = this.high === undefined || !this.bumps ? dent : this.bumps.map((q, i) => near(q, dent[i], k, dt));
+    this.high = hill[0] + soft[0]; this.tip = Math.atan(hill[1] + soft[1]); this.lean = -Math.atan(hill[2] + soft[2]);
     // springs: squat when it pulls away, dive when it brakes, lean out of a turn (a hull turning right tips left: minus)
     const v = this.speed / M, a = dt > 0 ? clamp((v - this.wasV) / dt, -16, 16) : 0, w = dt > 0 ? angleDelta(this.wasA, this.angle) / dt : 0;
     this.wasV = v; this.wasA = this.angle;
@@ -74,6 +78,9 @@ const Bodied = (Base) => class extends Base {
     this.hitFlash3 = Math.max(0, (this.hitFlash3 || 0) - dt * 6); m.look.flash.value = this.hitFlash3 * 0.7;
     m.settle();
   }
+
+  /** How steep it is the way the hull points: rise over run, up is plus. */
+  grade() { const h = this.block.ground.hill, x = this.x / M, z = this.y / M, c = Math.cos(this.angle) * 2.5, s = Math.sin(this.angle) * 2.5; return (h(x + c, z + s) - h(x - c, z - s)) / 5; }
 
   /** With a track off it goes on the way it was going, brakes locked, and swings round to the side that drags. */
   skid(dt) {
@@ -113,7 +120,8 @@ const Bodied = (Base) => class extends Base {
 
   /** Swing the turret and lift the gun toward a direction (world), at `rate` rad/s. The turret holds its aim as the hull turns under it. */
   swing(d, rate, dt) {
-    const tips = this.model3.d.tips, v = d.clone().transformDirection(this.model3.inv.hull), ask = Math.atan2(v.z, v.x), want = tips ? 0 : this.spec.fixedTurret ? clamp(ask, -TRAIN, TRAIN) : ask, up = clamp(Math.asin(clamp(v.y, -1, 1)) + (tips ? this.lift : 0), tips ? TIPS[0] : DOWN, tips ? TIPS[1] : UP);
+    const tips = this.model3.d.tips, v = d.clone().transformDirection(this.model3.inv.hull), ask = Math.atan2(v.z, v.x), want = tips ? 0 : this.spec.fixedTurret ? clamp(ask, -TRAIN, TRAIN) : ask, rise = Math.asin(clamp(v.y, -1, 1)) + (tips ? this.lift : 0), up = clamp(rise, tips ? TIPS[0] : DOWN, tips ? TIPS[1] : UP);
+    this.short = Math.abs(rise - up);                                               // by how much the gun can't dip or lift to it
     this.yaw = angleDelta(0, this.yaw - (this.turnedBy || 0));
     const e = angleDelta(this.yaw, want), step = Math.min(rate, Math.abs(e) * 9 + 0.05) * dt;
     this.yaw += clamp(e, -step, step);
@@ -199,18 +207,19 @@ export class Player extends Bodied(Tank) {
     // no turret: with the hands off the tracks the whole tank swings to where you look
     const lay = this.spec.fixedTurret && !drive && !turn ? angleDelta(this.angle, Math.atan2(aim.z - this.y / M, aim.x - this.x / M)) : null;
     if (lay !== null) { turn = clamp(lay * 5, -1, 1); }
-    const top = this.maxSpeed / M, v = this.speed / M;
+    const v = this.speed / M, hill = this.grade(), top = (this.maxSpeed / M) * pace(hill * (drive < 0 ? -1 : 1));
     this.throttle = drive;
     this.loud = Math.max(0, (this.loud || 0) - dt);
     const lame = this.inside.lame; if (lame) { drive = 0; }                          // a track is off: it can only drag itself round
     let a = 0;
     if (drive > 0) { a = v < 0 ? 13 : this.feel.pull * (1 - 0.72 * (v / top)) * drive; } else if (drive < 0) { a = v > 0.2 ? -13 : -5.5; }
+    if (drive) { a -= G * HILL.pull * hill; }
     let w = v + a * dt;
     const cap = drive < 0 ? -top * 0.38 : top * Math.max(0.35, Math.abs(drive) || 1);
     if (drive > 0 && w > cap) { w = Math.max(cap, v - 4 * dt); } else if (drive < 0 && w < cap) { w = cap; }
-    if (!drive) { const drag = (lame ? 9 : 4.6) * dt; w = Math.abs(v) <= drag ? 0 : v - Math.sign(v) * drag; }
+    if (!drive) { const drag = ((lame ? 9 : 4.6) + G * HILL.pull * hill * Math.sign(v)) * dt; w = Math.abs(v) <= drag ? 0 : v - Math.sign(v) * drag; }
     w -= w * Math.min(0.5, Math.abs(this.spin) * 0.28) * dt;                    // turning scrubs off pace
-    this.speed = clamp(w, -top * 0.38, top) * M;
+    this.speed = clamp(w, Math.min(-top * 0.38, v + 6 * dt), Math.max(top, v - 6 * dt)) * M;
 
     const pivot = this.feel.pivot * (1 - 0.22 * Math.min(1, Math.abs(v) / top)), want = turn * pivot * (v < -0.6 && lay === null ? -1 : 1) * (lame ? BREAK.track.turn : 1);
     this.spin = near(this.spin, want, lay !== null ? 14 : turn ? 6 : 9, dt);
@@ -272,7 +281,7 @@ export class Foe extends Bodied(Enemy) {
     const shot = this.think(dt, { player, world: this.world, enemies: crews });
     this._giveWay(dt, crews);
     if (lame) { this.x = x0; this.y = y0; this.speed = v0; this.stuckT = 0; this.angle = a0 + angleDelta(a0, this.angle) * BREAK.track.turn; this.skid(dt); }
-    else { this.slide = null; this.skids = 0; this.speed = clamp(this.speed, v0 - 5 * M * dt, v0 + this.heft[2] * M * dt); }
+    else { this.slide = null; this.skids = 0; const hill = this.grade() * (this.speed < 0 ? -1 : 1), top = this.maxSpeed * Math.min(1, pace(hill)); this.speed = clamp(clamp(this.speed, v0 - 5 * M * dt, v0 + Math.max(1, this.heft[2] - G * HILL.pull * hill) * M * dt), -Math.max(top, Math.abs(v0) - 6 * M * dt), Math.max(top, Math.abs(v0) - 6 * M * dt)); }
     this.turnedBy = angleDelta(a0, this.angle);
     const wants = angleDelta(t0, this.turret);
     this.turret = t0;
@@ -293,7 +302,7 @@ export class Foe extends Bodied(Enemy) {
     const off = this.swing(d, this.heft[1] * (this.alert > 0 ? 1 : 0.55), dt);
     if (drawn || shot || this.alert > 0) { this.pose(dt); }                       // nobody is looking: the sums are enough
     if (!shot) { return null; }
-    if (off > 0.02 || !sees || !this.open || this.layT > 0) { this.reload = 0; return null; }                    // not laid yet: hold it
+    if (off > 0.02 || this.short > 0.02 || !sees || !this.open || this.layT > 0) { this.reload = 0; return null; }                    // not laid yet: hold it
     // the farther off you are the longer it takes over the next one: its guns are truer here than on the flat map, and
     // this way as many shells find you in a minute as there
     const wide = this.ai.spread * Math.hypot(player.x - this.x, player.y - this.y) / M;
@@ -318,7 +327,7 @@ export class Foe extends Bodied(Enemy) {
    * and comes round (blockT, as when the 2D crew can see a corner of you and the gun can't).
    */
   markOn(player) {
-    if (!this.open) { this.blockT = Math.max(this.blockT || 0, 0.9); }
+    if (!this.open || this.short > 0.02) { this.blockT = Math.max(this.blockT || 0, 0.9); }
     return player.model3.point(...(this.pick || ['body', [0, 1.15, 0]]));
   }
 
@@ -335,10 +344,10 @@ export class Foe extends Bodied(Enemy) {
     // trees between you hide you, until you fire
     if (!(player.loud > 0)) { const p = m.point('body', [0, 1.6, 0]).sub(eye), far = p.length(); if (far > 45 && far < reach && this.block.trees.veil(eye, p.normalize(), far) >= VEIL) { return null; } }
     for (const q of m.d.armor.turret.length ? MARKS : LOW) {
-      const p = m.point(...q), far = p.distanceTo(eye); if (far > reach || ray(this.block, eye, p.clone().sub(eye).normalize(), far - 0.6, { ground: false })) { continue; }
+      const p = m.point(...q), far = p.distanceTo(eye); if (far > reach || ray(this.block, eye, p.clone().sub(eye).normalize(), far - 0.6)) { continue; }
       if (!this.pick) { this.pick = q; this.mark3 = {}; }
       const d = p.clone().sub(gun), l = d.length(); d.normalize();
-      if (!ray(this.block, gun, d, l - 0.6, { ground: false }) && !this._inWay(gun, d, l)) { this.pick = q; this.open = true; break; }
+      if (!ray(this.block, gun, d, l - 0.6) && !this._inWay(gun, d, l)) { this.pick = q; this.open = true; break; }
     }
     return this.pick ? this._at(player) : null;
   }

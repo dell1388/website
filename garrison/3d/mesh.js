@@ -169,6 +169,27 @@ export class Mesher {
     const g = new BufferGeometry(); g.setAttribute('position', new Float32BufferAttribute(out, 3)); return g;
   }
 
+  /**
+   * Lift it onto a hill: each corner by `up(x, z)`. An edge that would leave a bend of the ground by more than `slack` m
+   * is cut in two first, so a long wall follows the slope. `runs`: [triangles so far, ...] marks, moved along with it.
+   */
+  drape(up, runs = [], slack = 0.07) {
+    const { pos, nor, col, grp } = this, P = [], N = [], C = [], G = [], marks = runs.map((r) => r[0]); let next = 0;
+    const off = (a, b) => (Math.abs(a[0] - b[0]) + Math.abs(a[2] - b[2]) < 1.6 ? 0 : Math.max(...[0.25, 0.5, 0.75].map((k) => Math.abs(up(a[0] + (b[0] - a[0]) * k, a[2] + (b[2] - a[2]) * k) - up(a[0], a[2]) * (1 - k) - up(b[0], b[2]) * k))));
+    const half = (a, b) => a.map((v, i) => (v + b[i]) / 2);
+    const put = (t, g, deep) => {
+      const e = deep > 7 ? [0, 0, 0] : [0, 1, 2].map((i) => off(t[i], t[(i + 1) % 3])), i = e.indexOf(Math.max(...e));
+      if (e[i] > slack) { const a = t[i], b = t[(i + 1) % 3], c = t[(i + 2) % 3], m = half(a, b); put([a, m, c], g, deep + 1); put([m, b, c], g, deep + 1); return; }
+      for (const v of t) { P.push(v[0], v[1] + up(v[0], v[2]), v[2]); N.push(v[3], v[4], v[5]); C.push(v[6], v[7], v[8]); } G.push(g);
+    };
+    for (let i = 0; i < grp.length; i++) {
+      while (next < marks.length && marks[next] <= i) { runs[next++][0] = G.length; }
+      put([0, 1, 2].map((k) => { const o = (i * 3 + k) * 3; return [pos[o], pos[o + 1], pos[o + 2], nor[o], nor[o + 1], nor[o + 2], col[o], col[o + 1], col[o + 2]]; }), grp[i], 0);
+    }
+    while (next < marks.length) { runs[next++][0] = G.length; }
+    this.pos = P; this.nor = N; this.col = C; this.grp = G;
+  }
+
   geometry() {
     const g = new BufferGeometry();
     g.setAttribute('position', new Float32BufferAttribute(this.pos, 3));

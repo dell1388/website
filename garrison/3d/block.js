@@ -24,12 +24,14 @@ import { Mesher, shade, mix } from './mesh.js';
 import { Tris } from './solid.js';
 import { hulk } from './tanks.js';
 import { clearRange, SOLID_OUT, STAND_OUT, REACH_OUT, izba, edging, woods, Trees, Grass } from './country.js';
+import { layHills, STEEP } from './hills.js';
 import { Group, Mesh, InstancedMesh, MeshLambertMaterial, BufferGeometry, Float32BufferAttribute, CanvasTexture, SRGBColorSpace, RepeatWrapping, Matrix4, Quaternion, Vector3, Color } from './vendor/three.js';
 
 export const M = 8;                                     // px to the metre
 const FLOOR = 3.2;                                      // m from one storey to the next
 const T = TILE;
 const CELL = 40;                                        // m: the squares meshes are cut into, so what is behind you isn't drawn
+const BUMP = 0.5;                                                                // m: nothing on the ground itself is higher, hills apart
 const WATER = -0.85, BED = -2;                          // m: the river, and what is under it
 /** The map's wall colours, dustier: what reads well as a small flat shape shouts as a house. */
 const TONES = MAP_TONES.map((t) => t.map((c) => { const [r, g, b] = mix(c, '#9a9182', 0.3), l = r * 0.3 + g * 0.6 + b * 0.1; return [r, g, b].map((v) => l + (v - l) * 0.86); }));
@@ -54,7 +56,7 @@ export function buildBlock({ sharp = 1 } = {}) {
   world.nav = buildNav(world, CHASE_LINE - 1);
 
   const block = { world, area, far, prisms: [], group: new Group(), cells: [], tiles: [], jobs: [], small: sharp < 1 };
-  const ground = block.ground = terrain(world, art, area);
+  const ground = block.ground = terrain(world, art, area, layHills(world, art, far));
   const things = [...art, ...banks];
   for (const a of things) { SOLID[a.kind]?.(a, block.prisms); }
   file(block);
@@ -71,8 +73,10 @@ export function buildBlock({ sharp = 1 } = {}) {
   block.squares = [...squares.values()];
   for (const q of block.squares) {
     const job = { x: q.x, z: q.z, run() {
-      const b = { m: new Mesher(), f: new Mesher(), t: new Mesher(), ground, rng: null }, runs = [];
+      const b = { m: new Mesher(), f: new Mesher(), t: new Mesher(), ground: { height: ground.dent }, rng: null }, runs = [];
       for (const a of q.things) { b.rng = makeRng(seedOf(a)); STAND[a.kind]?.(a, b); runs.push([b.m.tris, a.kind]); FINE[a.kind]?.(a, b); }
+      // all of it was put up on the level; now it goes onto the hill
+      const [x0, z0, x1, z1] = q.box; if (x1 > ground.hill.city.x1 || z0 < ground.hill.city.z0) { b.m.drape(ground.hill, runs); b.f.drape(ground.hill); b.t.drape(ground.hill); }
       q.tris = new Tris(b.m.pos, runs);
       const add = (m, cast) => { if (!m.tris) { return null; } const o = new Mesh(m.geometry(), stone); o.castShadow = cast; o.receiveShadow = true; o.matrixAutoUpdate = false; block.group.add(o); return o; };
       block.cells.push({ x: q.x, z: q.z, main: add(b.m, true), fine: add(b.f, false), thin: add(b.t, true) });
@@ -100,7 +104,7 @@ export function buildBlock({ sharp = 1 } = {}) {
   for (const a of art) { if (a.kind === 'net') { for (let i = 0; i < 8; i++) { const q = (i / 8) * TAU + 0.39; grown.push({ kind: 'pole', x: a.x + Math.cos(q) * a.r * 1.06, y: a.y + Math.sin(q) * a.r * 0.87, r: 8, seed: i / 9 }); } } }
   block.trees = new Trees(grown, ground, block.group, posts, seedOf);
   block.grass = new Grass(world, ground, block.group, sharp < 1 ? 350 : 1100, sharp < 1 ? 28 : 46);
-  block.fires = world.fires.filter((f) => f.x > far.x0 && f.x < far.x1 && f.y > far.y0 && f.y < far.y1).map((f) => ({ x: f.x / M, z: f.y / M, y: topAt(block, f.x / M, f.y / M), k: f.k }));
+  block.fires = world.fires.filter((f) => f.x > far.x0 && f.x < far.x1 && f.y > far.y0 && f.y < far.y1).map((f) => ({ x: f.x / M, z: f.y / M, y: topAt(block, f.x / M, f.y / M) + ground.hill(f.x / M, f.y / M), k: f.k }));
 
   /** Make more of it, what is nearest to (x, z) first, for about `ms`. True while there is more to do within `reach` m. */
   block.work = (x, z, ms, reach = Infinity) => {
@@ -173,29 +177,14 @@ export function ray(block, o, d, max, { ground = true, trees = false } = {}) {
     if (h) { best = h.t; hit = h; n = h.n; }
   }
   if (trees) { const h = block.trees.hit(o, d, best); if (h) { best = h.t; hit = h; n = h.n; } }
-  if (ground && d.y < 0.02) {
-    // walk down to it in steps; it is nearly flat
-    const g = block.ground;
-    if (o.y + d.y * best < 0.5) {
-      let t = d.y < -1e-4 ? clamp((0.5 - o.y) / d.y, 0, best) : 0, last = t;
-      for (; t <= best; t += 0.6) {
-        if (o.y + d.y * t < g.surface(o.x + d.x * t, o.z + d.z * t)) {
-          let a = last, b = t;
-          for (let i = 0; i < 8; i++) { const c = (a + b) / 2; if (o.y + d.y * c < g.surface(o.x + d.x * c, o.z + d.z * c)) { b = c; } else { a = c; } }
-          best = b; hit = 'ground'; n = [0, 1, 0]; break;
-        }
-        last = t;
-        if (d.y > -1e-4 && t > 60) { break; }
-      }
-    }
-  }
+  if (ground) { const t = block.ground.meet(o, d, best); if (t >= 0) { best = t; hit = 'ground'; n = block.ground.normal(o.x + d.x * t, o.z + d.z * t); } }
   if (!hit) { return null; }
   return { t: best, x: o.x + d.x * best, y: o.y + d.y * best, z: o.z + d.z * best, nx: n[0], ny: n[1], nz: n[2], kind: hit === 'ground' ? null : hit.kind, tree: hit.tree };
 }
 
 /* ------------------------------------------------------------------ the ground */
 
-function terrain(world, art, area) {
+function terrain(world, art, area, hill) {
   const dents = [], a = { x0: area.x0 / M, z0: area.y0 / M, x1: area.x1 / M, z1: area.y1 / M };
   for (const q of art) {
     if (q.kind === 'crater') { dents.push({ x: q.x / M, z: q.y / M, r: q.r / M, d: -Math.min(0.62, (q.r / M) * 0.17) }); }
@@ -211,7 +200,7 @@ function terrain(world, art, area) {
   for (const p of river.line) { for (let x = p.x / M - R; x <= p.x / M + R; x += S) { for (let z = p.y / M - R; z <= p.y / M + R; z += S) { wet.add(key(x, z)); } } }
   const none = [];
   const g = {
-    wet,
+    wet, hill,
     /** How far below its bank the river bed is here; 0 on land and on a bridge. */
     river(x, z) {
       if (!wet.has(key(x, z))) { return 0; }
@@ -222,7 +211,9 @@ function terrain(world, art, area) {
     /** The ground itself, bridges not counted: what is drawn. */
     land(x, z) { const d = wet.has(key(x, z)) ? nearLine(river.line, x * M, z * M).d / M : hw; return d < hw ? BED * Math.min(1, (hw - d) / 3) : g.height(x, z); },
     /** What a track or a boot rests on. */
-    height(x, z) {
+    height(x, z) { return hill(x, z) + g.dent(x, z); },
+    /** Its bumps and holes alone, as if there were no hills. */
+    dent(x, z) {
       const r = g.river(x, z);
       if (r) { return r; }
       const edge = Math.min(x - a.x0, a.x1 - x, z - a.z0, a.z1 - z);
@@ -241,6 +232,26 @@ function terrain(world, art, area) {
     },
     /** What a shell meets: the ground, or the water. */
     surface(x, z) { return Math.max(WATER, g.height(x, z)); },
+    normal(x, z) { const e = 0.3, y = g.surface(x, z), gx = (g.surface(x + e, z) - y) / e, gz = (g.surface(x, z + e) - y) / e, l = Math.hypot(gx, 1, gz); return [-gx / l, 1 / l, -gz / l]; },
+    /** How far a line from `o` along unit `d` goes before it meets the ground, up to `max` m; -1 if it doesn't. */
+    meet(o, d, max) {
+      // streets have no hills over them, so a line that stays over them is soon done
+      const c = hill.city, ex = o.x + d.x * max, ez = o.z + d.z * max, top = Math.max(o.x, ex) < c.x1 && Math.min(o.z, ez) > c.z0 ? BUMP : hill.top + BUMP, flat = Math.hypot(d.x, d.z), closing = (STEEP + 0.08) * flat - d.y;
+      let t = 0;
+      if (o.y > top) { if (d.y >= 0) { return -1; } t = (top - o.y) / d.y; }
+      const end = d.y > 1e-6 ? Math.min(max, (top - o.y) / d.y) : max;
+      for (let last = t; t <= end;) {
+        const y = o.y + d.y * t - g.surface(o.x + d.x * t, o.z + d.z * t);
+        if (y < 0) {
+          let a = last, b = t;
+          for (let i = 0; i < 9; i++) { const k = (a + b) / 2; if (o.y + d.y * k < g.surface(o.x + d.x * k, o.z + d.z * k)) { b = k; } else { a = k; } }
+          return b;
+        }
+        if (y > BUMP && closing < 0.01) { return -1; }                      // it climbs faster than any hill
+        last = t; t += Math.max(0.6, (y - BUMP) / Math.max(0.01, closing));
+      }
+      return -1;
+    },
   };
   return g;
 }
@@ -726,6 +737,8 @@ export function planOf(block, k = 2) {
   g.fillStyle = '#e6e2d6'; g.beginPath(); for (const p of world.river.line) { g.lineTo(p.x, p.y); } g.lineTo(a.x1 + 900, a.y1); g.lineTo(a.x1 + 900, a.y0); g.fill();
   const art = world.art, dots = (kind, c, k) => { g.fillStyle = c; for (const a of art) { if (kind.includes(a.kind) && world.countryAt(a.x, a.y)) { g.beginPath(); g.arc(a.x, a.y, a.r * k, 0, 7); g.fill(); } } };
   g.fillStyle = 'rgba(150,132,92,0.22)'; for (const a of art) { if (a.kind === 'field') { g.beginPath(); for (const [x, y] of a.poly) { g.lineTo(x, y); } g.fill(); } }
+  // the hills, lit from the north-west
+  for (let y = a.y0; y < a.y1; y += 12) { for (let x = a.x0; x < a.x1; x += 12) { const h = block.ground.hill, u = (x + 6) / M, v = (y + 6) / M, l = (h(u + 2, v) - h(u - 2, v) + h(u, v + 2) - h(u, v - 2)) / 4, i = Math.abs(l); if (i > 0.03) { g.fillStyle = l > 0 ? `rgba(255,252,240,${Math.min(0.5, i * 1.1)})` : `rgba(70,58,38,${Math.min(0.4, i * 0.75)})`; g.fillRect(x, y, 12.5, 12.5); } } }
   dots(['den'], 'rgba(200,83,45,0.35)', 1); dots(['pond'], '#a9c0c4', 1); dots(['tree', 'pine'], 'rgba(96,112,82,0.4)', 0.8);
   g.strokeStyle = '#8fb0b8'; g.lineWidth = world.river.hw * 2; trace(world.river.line);
   for (const r of world.rooms) { g.fillStyle = r.accent || '#c98f4b'; g.globalAlpha = 0.22; g.fillRect(r.x * T, r.y * T, r.w * T, r.h * T); g.globalAlpha = 1; }

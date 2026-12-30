@@ -49,7 +49,7 @@ class Cloud {
       const f = Math.exp(-q.drag * dt);
       q.vx *= f; q.vy = q.vy * f + q.rise * dt; q.vz *= f;
       q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt;
-      if (q.floor && q.y < 0.05) { q.y = 0.05; q.vy *= -0.35; q.vx *= 0.6; q.vz *= 0.6; }
+      if (q.y < q.floor) { q.y = q.floor; q.vy *= -0.35; q.vx *= 0.6; q.vz *= 0.6; }
       const u = q.t / q.life, a = q.a * Math.min(1, u * (q.quick ? 30 : 7)) * (1 - u) ** (q.fade || 1);
       this.pos.setXYZ(k, q.x, q.y, q.z); this.dim.setXY(k, q.size + q.grow * Math.sqrt(q.t), q.rot + q.spin * q.t);
       const c = q.to ? [0, 1, 2].map((j) => q.c[j] + (q.to[j] - q.c[j]) * Math.min(1, u * 2.2)) : q.c;
@@ -89,7 +89,8 @@ export class Fx {
   }
 
   sparks(p, d, n, speed, c = [1, 0.72, 0.3]) {
-    for (let i = 0; i < n; i++) { this.glow.add({ x: p.x, y: p.y, z: p.z, vx: (d.x + R(-0.6, 0.6)) * speed * R(0.3, 1), vy: (d.y + R(-0.4, 0.8)) * speed * R(0.3, 1), vz: (d.z + R(-0.6, 0.6)) * speed * R(0.3, 1), rise: -11, drag: 0.7, size: R(0.1, 0.24), life: R(0.25, 0.8), c, to: [0.9, 0.2, 0.03], a: 1, quick: true, floor: true }); }
+    const floor = this.block.ground.height(p.x, p.z) + 0.05;
+    for (let i = 0; i < n; i++) { this.glow.add({ x: p.x, y: p.y, z: p.z, vx: (d.x + R(-0.6, 0.6)) * speed * R(0.3, 1), vy: (d.y + R(-0.4, 0.8)) * speed * R(0.3, 1), vz: (d.z + R(-0.6, 0.6)) * speed * R(0.3, 1), rise: -11, drag: 0.7, size: R(0.1, 0.24), life: R(0.25, 0.8), c, to: [0.9, 0.2, 0.03], a: 1, quick: true, floor }); }
   }
 
   puff(p, n, { v = [0, 1, 0], spread = 2, size = 1, grow = 2, life = 1.5, c = [0.55, 0.52, 0.47], a = 0.5, rise = 0.3, drag = 1.8 } = {}) {
