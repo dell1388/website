@@ -140,13 +140,12 @@ const rooms = [
   },
   {
     id: 'workshop',
-    name: 'The Workshop',
-    blurb: 'Where the next thing gets built. Empty for now.',
+    name: 'City Coverage',
+    blurb: 'Type a city and watch its circle grow. Cover the world.',
     x: 97, y: 68, w: 14, h: 9, look: 'factory',
     floor: 'wood',
     accent: '#d3a03c',
-    href: null,               // no href => the pad is boarded over and opens nothing
-    locked: 'UNDER CONSTRUCTION',
+    href: '/city-coverage/',
   },
   {
     id: 'friends',

@@ -142,8 +142,7 @@ rest west), and destroyed tanks come back about half a minute later. Your armor
 regenerates; running out tows you back to the hub.
 
 Rooms with no `href` need a `locked` label — their pad is boarded over and
-only says why. That's how "The Workshop" is parked
-until there's something behind it.
+only says why.
 
 A room can hold several pads instead of one: give it a `targets` list
 (`id`, `label`, `blurb`, `href`, optional `logo` image, `accent`, and
@@ -193,6 +192,20 @@ If the game script fails to load or throws on startup, a fallback panel with
 those plain links takes over the page - the front page never becomes a dead
 end. Saved state (visited rooms, mute, stats) goes through `garrison/core/storage.js`,
 which falls back to memory where `localStorage` is blocked.
+
+## City Coverage (`/city-coverage/`)
+
+Type a city and a circle grows from it until it holds as many people as the
+player chose; every city of 10,000 or more inside fills in. World and Europe.
+Static, no backend; the game is kept in `localStorage`.
+
+- `core.js`: the rule. A city's neighbors are sorted by distance with running
+  totals the first time it is typed, and the radius is a binary search in them.
+- `match.js`: names, other names, accents and small typos. `map.js`: the map.
+- `data/`: the cities and the land, gzipped; `SOURCES.txt` has the sources,
+  licenses and known gaps. `build/keys.mjs` and `build/land.mjs` pack them.
+- A new region (North America next) is a filter on the same list of cities.
+- Changed a file? Bump `v=` in `index.html`, `app.js` and `map.js`.
 
 ## Name Nursery (`/baby-names/`)
 

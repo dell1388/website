@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content" />
+  <meta name="description" content="Type a city. Its circle grows until enough people are inside, and every city in it lights up. How much of the world can you cover?" />
+  <meta name="theme-color" content="#0a1220" />
+  <title>City Coverage · Garrison</title>
+  <link rel="icon" href="/favicon.ico" sizes="48x48" />
+  <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css?v=1" />
+</head>
+<body>
+  <header class="top">
+    <a class="back" href="/" aria-label="Back to Garrison">↰ <span>Garrison</span></a>
+    <h1>City Coverage</h1>
+    <div class="seg" role="group" aria-label="Region">
+      <button type="button" data-region="world" aria-pressed="true">World</button>
+      <button type="button" data-region="europe" aria-pressed="false">Europe</button>
+    </div>
+    <label class="hold"><span>Each circle holds</span>
+      <select id="size" aria-label="People each circle holds">
+        <option value="100000">100,000 people</option>
+        <option value="250000">250,000 people</option>
+        <option value="500000">500,000 people</option>
+        <option value="1000000">1 million people</option>
+        <option value="2500000">2.5 million people</option>
+        <option value="5000000">5 million people</option>
+        <option value="10000000">10 million people</option>
+        <option value="25000000">25 million people</option>
+        <option value="50000000">50 million people</option>
+        <option value="100000000">100 million people</option>
+        <option value="other">Another number…</option>
+      </select>
+      <input id="own" type="text" inputmode="numeric" aria-label="Number of people" hidden />
+    </label>
+  </header>
+
+  <main class="play">
+    <form class="ask" id="form" autocomplete="off">
+      <input id="box" type="text" aria-label="Type a city" placeholder="Type a city" disabled
+        autocomplete="off" autocapitalize="words" autocorrect="off" spellcheck="false" enterkeyhint="go" />
+      <button class="go" type="submit">Add</button>
+      <p class="say" id="say" role="status" aria-live="polite">Loading the cities…</p>
+    </form>
+
+    <div class="stage">
+      <canvas id="map" role="img" aria-label="Map of the cities. Covered ones are lit."></canvas>
+      <div class="zoom">
+        <button type="button" id="in" aria-label="Zoom in">+</button>
+        <button type="button" id="out" aria-label="Zoom out">−</button>
+        <button type="button" id="all" aria-label="Show the whole map">⤢</button>
+      </div>
+      <p class="tip" id="tip" hidden></p>
+    </div>
+
+    <aside class="panel" id="panel">
+      <button class="score" type="button" id="more" aria-expanded="false" aria-controls="rest">
+        <span class="big"><b id="pct">0%</b> of people</span>
+        <span class="bar"><i id="fill"></i></span>
+        <span class="row"><span id="people">0</span><span id="cities">0 cities</span><span id="clock">0:00</span></span>
+      </button>
+      <div class="rest" id="rest">
+        <div class="tools">
+          <button type="button" id="undo">Undo</button>
+          <button type="button" id="dots">Hide unlit</button>
+          <button type="button" id="quit">Give up</button>
+          <button type="button" id="again">Start over</button>
+        </div>
+        <div class="tabs" role="group" aria-label="List">
+          <button type="button" data-tab="mine" aria-pressed="true">Your circles</button>
+          <button type="button" data-tab="lands" aria-pressed="false">Countries</button>
+          <button type="button" data-tab="missed" aria-pressed="false" hidden>Biggest missed</button>
+        </div>
+        <ol class="list" id="list"></ol>
+        <details class="about">
+          <summary>How it works, and the data</summary>
+          <p>A circle grows from the city you type until the people inside, the city's own included, reach the number you chose. Every city in it lights up. A city that big by itself lights only itself; a small, lonely one gets a huge circle. Only cities of 10,000 or more count.</p>
+          <p>Same name twice? You get the biggest; type it again for the next, or add the place: <em>Springfield, Ohio</em>.</p>
+          <p>Distances are measured on the globe, so circles far north look stretched on this map. Europe runs east to the Caucasus and counts only its own cities.</p>
+          <p>Populations are for the city proper where the source has it. Some countries' figures are older, or take in the whole district.</p>
+          <p>Data: <a href="https://github.com/dr5hn/countries-states-cities-database">Countries States Cities Database</a> (<a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL</a>), <a href="https://www.geonames.org/">GeoNames</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>), and Wikipedia for the biggest cities of China and Europe, changed and combined. Map: Natural Earth. <a href="data/SOURCES.txt">Sources in full</a>.</p>
+        </details>
+      </div>
+    </aside>
+  </main>
+  <noscript><p style="padding:1rem">This game needs JavaScript.</p></noscript>
+  <script type="module" src="app.js?v=1"></script>
+</body>
+</html>

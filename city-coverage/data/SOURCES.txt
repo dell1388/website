@@ -1,0 +1,27 @@
+City Coverage: where the data comes from
+
+cities.bin and aliases.bin (gzipped) are a combined and changed database, offered under the
+Open Database License (ODbL) 1.0: https://opendatacommons.org/licenses/odbl/1-0/
+
+1. Countries States Cities Database, release in npm @countrystatecity/countries 3.0.2 (December 2026)
+   https://github.com/dr5hn/countries-states-cities-database   ODbL 1.0
+   Used for: populations by municipality, city or town from the national statistics offices of the US,
+   Canada, Brazil, Mexico, Germany, France, Italy, Spain, the UK, Poland, Japan, the Philippines, Turkey,
+   Russia, Ukraine and others, years 2018 to 2026. Its own sources, with their credits: NOTICE-csc.txt.
+2. GeoNames, dumps of July and December 2026 (via geonamescache 3.0.2 and i18n-cities 1.4.0)
+   https://www.geonames.org/   Creative Commons Attribution 4.0: https://creativecommons.org/licenses/by/4.0/
+   Used for: positions, names, other names, regions, and populations everywhere else.
+3. Wikipedia, read December 2026   https://en.wikipedia.org/   text under CC BY-SA 4.0
+   Used for: urban population (2020 census) of China's cities over 1 million, "List of cities in China by
+   population", and of seven smaller ones; Europe's biggest cities, "List of European cities by population
+   within city limits" and the same for the European Union; nine others from "List of largest cities".
+4. Two dozen figures typed in by hand, from known census results, where the sources had a whole province or
+   metro area. Not all of them were looked up again.
+5. Land and borders: Natural Earth (public domain), via world-atlas 2.0.2 (ISC).
+
+What was changed: only places of 10,000 or more were kept; city districts, suburbs inside a listed city, and
+doubles were taken out by rules and by hand; some names were put in their usual English form.
+
+Known gaps: figures from GeoNames can be old or count a whole district, mostly in China (cities under
+1 million), Bangladesh, Pakistan, Thailand and parts of Africa. A few big cities have no official city proper and are
+counted as the built-up area: Sydney, Melbourne, Santiago, Lagos.
