@@ -1,6 +1,7 @@
 import { PLAYER_TANKS, ENEMY_TANKS, KMH, ROLL } from '../content/tanks.js';
 import { drawModel, hullBox } from '../render/models.js';
 import { plate, RICOCHET } from '../entities/armor.js';
+import { TONS } from '../entities/ram.js';
 
 const $ = (s) => document.querySelector(s);
 const PX = 8;                                              // px of world to the metre
@@ -81,6 +82,7 @@ export class Bestiary {
     if (s.turret) { row(casemate ? 'Casemate' : 'Turret', `${s.turret.join(' / ')} mm`, null, `front / side / rear, front ${front(s, 'turret')}`); }
     else { row('Turret', 'none', null, 'behind half cover, half the shells pass clean over it'); }
     row('Top speed', `${n(s.speed * KMH)} km/h`, 'speed');
+    row('Weight', `${TONS[t.id]} t`, null, 'in a crash the lighter tank comes off worse');
     if (t.enemy) {
       const mine = this.game.enemies.filter((e) => e.model === t.id), places = [...new Set(mine.map((e) => this._place(e)))];
       const sight = Math.max(...mine.map((e) => e.ai.sight), s.ai.sight || 840);

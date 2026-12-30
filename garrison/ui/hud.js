@@ -69,13 +69,15 @@ export class HUD {
     const li = el('li', '', hits[0].dead ? 'in dead' : sum ? 'in' : 'out'), who = el('b', name), more = el('div', '', 'more');
     if (hits.length > 1) { who.append(el('small', `×${hits.length}`)); }
     if (hits[0].dead) { who.prepend(el('u', '✕')); }
-    for (const t of ['damage', 'hit', 'armor', 'angle', 'worth', 'shell']) { more.append(el('span', t)); }
+    const shell = hits.find((h) => !h.ram);
+    if (shell) { for (const t of ['damage', 'hit', 'armor', 'angle', 'worth', 'shell']) { more.append(el('span', t)); } }
     for (const h of hits.slice(0, 12)) {
       const skip = h.result === 'ricochet', what = h.damage ? `${num(h.damage)}${h.dead ? ', destroyed' : ''}` : skip ? 'ricochet' : 'blocked';
+      if (h.ram) { more.append(el('i', what, 'in first'), el('i', `rammed at ${n(h.speed)} km/h, ${n(h.tons[0])} t into ${n(h.tons[1])} t`, 'in wide')); continue; }
       const row = [what, `${h.where} ${h.face}${h.hidden ? ', over cover' : ''}`, `${n(h.mm)} mm`, `${n((h.slant * 180) / Math.PI)}°`, skip ? 'too steep' : `${num(h.worth)} mm`, `${n(h.roll || h.pen)} mm`];
-      for (const t of row) { more.append(el('i', t, h.damage ? 'in' : 'out')); }
+      row.forEach((t, i) => more.append(el('i', t, `${h.damage ? 'in' : 'out'}${i ? '' : ' first'}`)));
     }
-    more.append(el('em', `${hits[0].gun}, from ${n(hits[0].far)} m`));
+    if (shell) { more.append(el('em', `${shell.gun}, from ${n(shell.far)} m`)); }
     li.append(who, el('i', num(sum)), more);
     li.classList.toggle('open', Boolean(line.open));
     li.addEventListener('pointerup', (e) => {

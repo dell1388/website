@@ -7,6 +7,7 @@ import { MOTOR_POOL } from './content/site.js';
 import { load, save } from './core/storage.js';
 import { Bullets } from './entities/bullet.js';
 import { strike, verdict } from './entities/armor.js';
+import { Rams, touch, closing } from './entities/ram.js';
 import { Input } from './core/input.js';
 import { Camera } from './core/camera.js';
 import { Particles } from './core/particles.js';
@@ -54,6 +55,7 @@ class Game {
     this.enemies = this.world.enemies;
     this.hurtT = 0;           // red flash after you take a hit
     this.bullets = new Bullets(this.world);
+    this.rams = new Rams();
     this.particles = new Particles();
     this.camera = new Camera();
     this.input = new Input(this.canvas);
@@ -238,6 +240,7 @@ class Game {
       e.owed = 0;
       if (shot) { this._enemyFire(e, shot); }
     }
+    this._ram();
     this._separateTanks();
 
     this.bullets.update(dt, {
@@ -401,6 +404,37 @@ class Game {
     this.registry.emit('enemy:fire', e);
   }
 
+  /** You and an enemy run into each other: entities/ram.js has what that costs either. Friends of each other don't mind. */
+  _ram() {
+    const t = this.tank, PX = 3.6 / KMH;
+    if (t.dead || t.shield > 0) { return; }
+    for (const e of this.enemies) {
+      if (e.dead || Math.abs(e.x - t.x) > 200 || Math.abs(e.y - t.y) > 200) { continue; }
+      const c = touch(t, e), r = this.rams.meet(t, e, c.gap / PX, closing(t, e, c) / PX, this.time);
+      if (r) { this._crash(e, r, Math.atan2(c.ny, c.nx)); }
+      if (t.dead) { return; }
+    }
+  }
+
+  _crash(e, r, a) {
+    const t = this.tank, x = (t.x + e.x) / 2, y = (t.y + e.y) / 2, hard = Math.min(1, r.speed / 90);
+    t.exposedT = EXPOSED;
+    this._alarm(e);
+    this.audio.clang(0.5 + hard / 2); this.audio.thud(1);
+    for (const side of [1, -1]) { fx.glance(this.particles, x, y, a + (side * Math.PI) / 2, 90 + 60 * hard, true); }
+    this.camera.kick(5 + 9 * hard);
+    // both leave the crash at the speed the two of them have together, as far as their tracks let them
+    const [mt, me] = r.tons, lost = ((r.speed / KMH) / (mt + me));
+    t.speed -= lost * me * Math.cos(t.angle - a); e.speed += lost * mt * Math.cos(e.angle - a);
+    const entry = (damage, dead) => ({ ram: true, result: 'through', damage, dead, speed: r.speed });
+    t.calm = 0;
+    const down = t.hp - r.a < 1, gone = e.hurt(r.b);
+    this.hud.logHit('dealt', e, { ...entry(r.b, gone), tons: [mt, me] });
+    this.hud.logHit('taken', e, { ...entry(r.a, down), tons: [me, mt] });
+    if (gone) { this._wreck(e); }
+    this._wound(r.a);
+  }
+
   /** Tanks push each other apart instead of driving through one another. */
   _separateTanks() {
     const all = [this.tank, ...this.enemies].filter((t) => !t.dead);
@@ -431,12 +465,14 @@ class Game {
     this.registry.emit('enemy:hit', e);
     const dead = e.hurt(hit.damage);
     this.hud.logHit('dealt', e, this._entry(hit, b, dead));
-    if (dead) {
-      this._explode(e.x, e.y);
-      this.hud.showToast(`${e.spec.name} destroyed`, `back in ${Math.round(e.away / 60)} minutes`);
-      this.registry.emit('enemy:destroyed', e);
-    }
+    if (dead) { this._wreck(e); }
     return hit;
+  }
+
+  _wreck(e) {
+    this._explode(e.x, e.y);
+    this.hud.showToast(`${e.spec.name} destroyed`, `back in ${Math.round(e.away / 60)} minutes`);
+    this.registry.emit('enemy:destroyed', e);
   }
 
   /** A hit as the hit log keeps it: what the shell met, whose it was and from how far. */
@@ -480,9 +516,16 @@ class Game {
     this.hud.logHit('taken', b.by, this._entry(hit, b, tank.hp - hit.damage < 1));
     if (!hit.damage) { this.camera.kick(6); return hit; }
     fx.pierce(this.particles, x, y, b.angle, b.gun);
-    tank.hp -= hit.damage;
-    this.hurtT = 0.35;
     this.camera.kick(10);
+    this._wound(hit.damage);
+    return hit;
+  }
+
+  /** You lose `n` health, and with the last of it the tank. */
+  _wound(n) {
+    const tank = this.tank;
+    tank.hp -= n;
+    this.hurtT = 0.35;
     this.audio.hurt();
     if (tank.hp < 1) {
       tank.hp = 0;
@@ -492,7 +535,6 @@ class Game {
       this.hud.showToast('Knocked out', 'towing you back to the Motor Pool…');
       this.registry.emit('player:down', tank);
     }
-    return hit;
   }
 
   _explode(x, y) {
@@ -620,7 +662,7 @@ class Game {
  * fonts arrive late they simply appear - nothing needs to wait for them,
  * and a font CDN that never answers can no longer hold the game hostage.
  */
-export const VERSION = '2026.12.30-2';
+export const VERSION = '2026.12.30-3';
 
 const boot = () => {
   try {

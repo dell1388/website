@@ -198,9 +198,10 @@ body {
 .log-panel .more span, .log-panel .more em { color: var(--ink-soft); font-size: 10px; }
 .log-panel .more em { grid-column: 1 / -1; font-style: normal; padding-top: 2px; }
 .log-panel .more .out { color: #6b695f; }
-.log-panel .more i:nth-child(6n + 1) { font-weight: 600; }
-#logDealt .more i.in:nth-child(6n + 1) { color: #3f7a12; }
-#logTaken .more i.in:nth-child(6n + 1) { color: #b3230b; }
+.log-panel .more .first { font-weight: 600; }
+.log-panel .more .wide { grid-column: span 5; }
+#logDealt .more .in.first { color: #3f7a12; }
+#logTaken .more .in.first { color: #b3230b; }
 
 /* for a finger: lines it can hit */
 @media (pointer: coarse) {

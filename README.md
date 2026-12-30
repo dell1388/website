@@ -142,6 +142,8 @@ path crosses hull and turret hits either at random; angle, turned or sloped, mak
 plate count for more, and past 70° the shell skips off (up and over, off a nose that leans back); damage and
 penetration each roll within 10% of their figure (`ROLL`); through is that damage, stopped is none. A shell that came over half cover can only
 hit the turret or casemate; the Strv 103 has neither, so half of those miss it. The turret's box is `T` in its drawing.
+Tanks that run into each other hurt each other: `entities/ram.js` has the rule and every tank's real weight, for both
+games. The lighter one takes more, a nudge does nothing, and one crash is one hit.
 Each hull's collision box is its real footprint (`hullBox()` in `render/models.js`).
 
 Enemy tanks live in `ENEMIES` in `content/site.js` (each names a `model`):
