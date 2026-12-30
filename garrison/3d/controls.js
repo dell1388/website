@@ -6,7 +6,7 @@ export class Controls {
     this.view = view; this.on = on;
     this.keys = new Set(); this.look = [0, 0]; this.wheel = 0;
     this.firing = false; this.hold = false; this.toggled = false;
-    this.stick = [0, 0]; this.touch = false; this.locked = false; this.drag = null; this.noLock = false;
+    this.stick = [0, 0]; this.touch = false; this.locked = false; this.drag = null; this.noLock = false; this.loose = false;
     const keys = { KeyW: 1, KeyA: 1, KeyS: 1, KeyD: 1, ArrowUp: 1, ArrowDown: 1, ArrowLeft: 1, ArrowRight: 1, Space: 1, ShiftLeft: 1, ShiftRight: 1, Tab: 1 };
     addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) { return; }
@@ -15,24 +15,25 @@ export class Controls {
       this.keys.add(e.code); if (e.code === 'Space') { this.tap = true; }
       if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight') && on.playing()) { this.toggled = !this.toggled; }
       if (e.code === 'Tab' && on.playing()) { on.chart(); }
+      if (e.code === 'KeyX' && on.playing() && !this.touch) { this.free(); }
       if (e.code === 'KeyB') { on.beasts(); }
       if (e.code === 'KeyH' && on.playing()) { on.log(); }
       if (e.code === 'KeyM') { on.mute(); }
       if (e.code === 'KeyR' && on.playing()) { on.reset(); }
       if ((e.code === 'Escape' || e.code === 'KeyP') && !this.locked) { on.pause(); }
     });
-    addEventListener('keyup', (e) => this.keys.delete(e.code));
-    addEventListener('blur', () => { this.keys.clear(); this.firing = this.hold = false; });
+    addEventListener('keyup', (e) => { this.keys.delete(e.code); if (e.code === 'KeyX' && this.loose) { this.take(); } });
+    addEventListener('blur', () => { this.keys.clear(); this.firing = this.hold = false; if (this.loose) { this.setLoose(false); on.pause(); } });
 
     view.addEventListener('mousedown', (e) => {
-      if (this.touch || !on.playing()) { return; }
+      if (this.touch || !on.playing() || this.loose) { return; }
       if (!this.locked && !this.noLock) { this.grab(); }
       if (e.button === 0) { this.firing = this.tap = true; }
       if (e.button === 2) { this.hold = true; }
     });
     addEventListener('mouseup', (e) => { if (e.button === 0) { this.firing = false; } if (e.button === 2) { this.hold = false; } });
     addEventListener('mousemove', (e) => {
-      if (this.touch || !on.playing()) { return; }
+      if (this.touch || !on.playing() || this.loose) { return; }
       if (this.locked) { if (Math.abs(e.movementX) < 400) { this.look[0] += e.movementX; this.look[1] += e.movementY; } }
       else if (this.noLock) { const x = e.clientX, y = e.clientY; if (this.last) { this.look[0] += x - this.last[0]; this.look[1] += y - this.last[1]; } this.last = [x, y]; this.edge = [x / innerWidth, y / innerHeight]; }
     });
@@ -40,9 +41,9 @@ export class Controls {
     view.addEventListener('wheel', (e) => { e.preventDefault(); this.wheel += Math.sign(e.deltaY); }, { passive: false });
     document.addEventListener('pointerlockchange', () => {
       const was = this.locked; this.locked = document.pointerLockElement === view;
-      if (was && !this.locked) { this.firing = this.hold = false; on.pause(); }
+      if (was && !this.locked && !this.loose) { this.firing = this.hold = false; on.pause(); }
     });
-    document.addEventListener('pointerlockerror', () => { this.noLock = true; });
+    document.addEventListener('pointerlockerror', () => { if (!this.back) { this.noLock = true; } });
     this._touches();
   }
 
@@ -52,7 +53,19 @@ export class Controls {
     try { const p = this.view.requestPointerLock?.(); p?.catch?.(() => { this.noLock = !this.locked; }); if (!this.view.requestPointerLock) { this.noLock = true; } } catch (e) { this.noLock = true; }
   }
 
-  release() { if (document.pointerLockElement) { document.exitPointerLock(); } }
+  release() { this.setLoose(false); if (document.pointerLockElement) { document.exitPointerLock(); } }
+
+  setLoose(on) { if (this.loose !== on) { this.loose = on; this.last = this.edge = null; this.on.loose(on); } }
+
+  /** The pointer is yours for as long as the key is down. The game goes on. */
+  free() { this.setLoose(true); this.firing = this.hold = false; this.look = [0, 0]; if (document.pointerLockElement) { document.exitPointerLock(); } }
+
+  /** And back into the game. A browser may refuse for a moment after letting go: ask again, and after that the next click takes it. */
+  take(tries = 12) {
+    this.setLoose(false); if (this.touch || this.noLock || this.locked || !this.on.playing()) { this.back = false; return; }
+    this.back = true; const again = () => { if (!this.back) { return; } if (tries > 1 && !this.loose) { setTimeout(() => { if (!this.loose) { this.take(tries - 1); } }, 130); } else { this.back = false; } };
+    try { const p = this.view.requestPointerLock(); if (p && p.then) { p.then(() => { this.back = false; }, again); } else { setTimeout(() => { if (this.locked) { this.back = false; } else { again(); } }, 60); } } catch (e) { again(); }
+  }
 
   _touches() {
     const pad = document.getElementById('pad'), nub = document.getElementById('nub'), fire = document.getElementById('tFire'), scope = document.getElementById('tScope');

@@ -56,7 +56,7 @@ export class Trails {
 
   /** `list`: the shells in the air. A trail outlives its shell. */
   step(dt, list) {
-    for (const b of list) { if (!b.trail && !b.spent) { const q = this.pool.find((o) => !o.live && o.t <= 0) || this.pool.reduce((a, o) => (o.t < a.t ? o : a)); q.live = b; q.from = b.p.clone(); q.head = b.p.clone(); q.t = 0.45; q.r = 0.035 + b.gun / 2600; q.m.material.uniforms.c.value.set(b.team === 'player' ? '#ffd9a0' : '#ff9a6a'); b.trail = q; } }
+    for (const b of list) { if (!b.trail && !b.spent && b.inside <= 0) { const q = this.pool.find((o) => !o.live && o.t <= 0) || this.pool.reduce((a, o) => (o.t < a.t ? o : a)); q.live = b; q.from = b.tip.clone(); q.head = b.p.clone(); q.t = 0.45; q.r = 0.035 + b.gun / 2600; q.m.material.uniforms.c.value.set(b.team === 'player' ? '#ffd9a0' : '#ff9a6a'); b.trail = q; } }
     for (const q of this.pool) {
       if (q.live) { q.head.copy(q.live.p); if (q.live.spent || !list.includes(q.live)) { q.live = null; } } else if (q.t > 0) { q.t -= dt; }
       q.m.visible = q.t > 0; if (!q.m.visible) { continue; }

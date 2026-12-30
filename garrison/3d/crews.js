@@ -61,15 +61,15 @@ const Bodied = (Base) => class extends Base {
     m.settle();
   }
 
-  /** The way the gun points, and where the shell leaves it. */
+  /** The way the gun points, from its base, where the shell starts, to its tip: a barrel that reaches past a tank or into a wall still hits it. */
   bore() {
-    const m = this.model3, o = m.point('gun', [0, 0, 0]), p = m.point('gun', [m.d.muzzle, 0, 0]);
-    return { o: p, d: p.clone().sub(o).normalize(), root: o };
+    const m = this.model3, o = m.point('gun', [0, 0, 0]), tip = m.point('gun', [m.d.muzzle, 0, 0]);
+    return { o, d: tip.clone().sub(o).normalize(), tip };
   }
 
   /** The direction to lay the gun in to hit a point: straight at it, and up a little for the drop. */
   layOn(p) {
-    const from = this.model3.point('gun', [0, 0, 0]), d = p.clone().sub(from), flat = Math.hypot(d.x, d.z), t = Math.max(0, flat - this.model3.d.muzzle) / this.shellSpeed3;
+    const from = this.model3.point('gun', [0, 0, 0]), d = p.clone().sub(from), flat = Math.hypot(d.x, d.z), t = flat / this.shellSpeed3;
     d.y += 0.5 * G * t * t;
     return d.normalize();
   }
@@ -86,12 +86,12 @@ const Bodied = (Base) => class extends Base {
   }
 
   shoot() {
-    const { o, d } = this.bore();
+    const { o, d, tip } = this.bore();
     this.kickT = 1;
     const rel = this.yaw, big = (this.spec.gun / 105) * (this.reloadTime < 1 ? 0.3 : 1);                // an autocannon taps
     this.rockV[0] += Math.cos(rel) * 0.62 * big; this.rockV[1] -= Math.sin(rel) * 0.75 * big;
     this.speed -= 6 * big * Math.cos(rel);
-    return { p: o.clone(), v: d.clone().multiplyScalar(this.shellSpeed3), team: this.team, spec: this.spec, gun: this.spec.gun, pen: this.pen, damage: this.damage, life: 2.6, from: o.clone() };
+    return { p: o.clone(), v: d.clone().multiplyScalar(this.shellSpeed3), team: this.team, by: this, spec: this.spec, gun: this.spec.gun, pen: this.pen, damage: this.damage, life: 2.6, from: o.clone(), tip, inside: tip.distanceTo(o) };
   }
 
   /** Rest the wreck: the turret comes off in its own time (main.js throws it). */

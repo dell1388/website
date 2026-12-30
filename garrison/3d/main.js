@@ -19,7 +19,7 @@ import { PLAYER_TANKS } from '../content/tanks.js';
 import { CITY, ENEMIES } from '../content/site.js';
 import { TILE } from '../world/world.js';
 import { Audio } from '../core/audio.js';
-import { verdict, logLine } from '../entities/armor.js';
+import { verdict } from '../entities/armor.js';
 import { clearLine } from '../entities/enemy.js';
 import { clamp, angleDelta } from '../core/rng.js';
 import { buildBlock, planOf, ray, M } from './block.js';
@@ -70,11 +70,11 @@ class Game {
     this.marks = new Marks(this.scene, this.block.ground); this.trails = new Trails(this.scene); this.snow = new Snow(this.scene, small ? 260 : 620);
     this.pads = new Pads(this.block, this.scene, $('signs'));
 
-    this.shells = []; this.flying = []; this.look = { yaw: this.start.angle, pitch: -0.06 }; this.back = clamp(+load('garrison3d.back') || (small ? 9.5 : 10.5), ...BACK); this.zoom = 0; this.inScope = false; this.shake = 0;
+    this.shells = []; this.flying = []; this.look = { yaw: this.start.angle, pitch: -0.06 }; this.side = { yaw: 0, pitch: 0 }; this.back = clamp(+load('garrison3d.back') || (small ? 9.5 : 10.5), ...BACK); this.zoom = 0; this.inScope = false; this.shake = 0;
     this.aim = new Vector3(); this.layTo = new Vector3(); this.time = 0; this.score = [0, 0]; this.state = 'ready'; this.reachM = small ? 250 : SEE; this.scene.fog.far = this.reachM + 10; this.showT = 0; this.stats = { fired: 0, hit: 0, px: 0, opened: 0, ...loadJSON('garrison3d.stats') }; this.logs = { dealt: [], taken: [] }; this.swapT = 0;
     this.plan = planOf(this.block, small ? 1.5 : 2); this.map = $('map'); this.map.width = this.map.height = 400; this.chart = $('chart');
     this.controls = new Controls(this.view, {
-      playing: () => this.state === 'play', pause: () => this.pause(), mute: () => this.mute(), reset: () => { this.me.home(); this.look.yaw = this.start.angle; }, chart: () => this.unfold(), beasts: () => this.beasts.toggle(!this.beasts.open), log: () => $('log').classList.toggle('shut'),
+      playing: () => this.state === 'play', pause: () => this.pause(), mute: () => this.mute(), reset: () => { this.me.home(); this.look.yaw = this.start.angle; }, chart: () => this.unfold(), loose: (on) => document.body.classList.toggle('loose', on), beasts: () => this.beasts.toggle(!this.beasts.open), log: () => $('log').classList.toggle('shut'),
     });
     for (const id of ['go', 'curtain']) { $(id).addEventListener('click', (e) => { if (id === 'go' || e.target === $('curtain')) { e.stopPropagation(); this.play(); } }); }
     this.beasts = new Beasts(this); $('beastsGo').addEventListener('click', (e) => { e.stopPropagation(); this.beasts.toggle(true); }); $('logGo').addEventListener('click', () => $('log').classList.toggle('shut'));
@@ -212,8 +212,15 @@ class Game {
 
   _look(dt) {
     const [dx, dy] = this.controls.takeLook(dt), k = 0.0021 * (this.cam.fov / FOV) * (this.inScope ? 1.15 : 1), w = this.controls.takeWheel();
-    this.look.yaw += dx * k; this.look.pitch = clamp(this.look.pitch - dy * k, -0.75, 0.42);
-    const scope = this.controls.scoped && !this.me.dead;
+    // held for a look round: only the eye turns, the gun stays on what it was sent to; let go, and the view swings back
+    const free = this.controls.down('KeyC') && !this.me.dead, side = this.side;
+    if (free) { side.yaw += dx * k; side.pitch = clamp(this.look.pitch + side.pitch - dy * k, -0.75, 0.6) - this.look.pitch; }
+    else {
+      this.look.yaw += dx * k; this.look.pitch = clamp(this.look.pitch - dy * k, -0.75, 0.42);
+      if (side.yaw || side.pitch) { side.yaw = angleDelta(0, side.yaw) * Math.exp(-16 * dt); side.pitch *= Math.exp(-16 * dt); if (Math.abs(side.yaw) + Math.abs(side.pitch) < 0.004 || this.controls.scoped) { side.yaw = side.pitch = 0; } }
+    }
+    if (free !== this.wasFree) { this.wasFree = free; document.body.classList.toggle('free', free); }
+    const scope = this.controls.scoped && !this.me.dead && !free;
     if (w) { if (this.inScope) { this.zoom = clamp(this.zoom - w, 0, ZOOMS.length - 1); } else { this.back = clamp(this.back + w * 1.2, ...BACK); } }
     if (scope !== this.inScope) {
       // go on looking at the same spot from the other eye
@@ -225,22 +232,28 @@ class Game {
     this.scopeK = scope;
   }
 
-  get dirNow() { const { yaw, pitch } = this.look, c = Math.cos(pitch); return new Vector3(Math.cos(yaw) * c, Math.sin(pitch), Math.sin(yaw) * c); }
+  /** Where you aim, and where you look: the same but for a look round. */
+  get dirNow() { return this._dir(this.look.yaw, this.look.pitch); }
+  get viewNow() { return this._dir(this.facing, this.look.pitch + this.side.pitch); }
+  get facing() { return this.look.yaw + this.side.yaw; }
+  _dir(yaw, pitch) { const c = Math.cos(pitch); return new Vector3(Math.cos(yaw) * c, Math.sin(pitch), Math.sin(yaw) * c); }
 
-  _eye(dt = 0) {
-    const me = this.me, d = this.dirNow;
+  /** Where the eye is for a view along `d`; `apart`: for a view that isn't the one on the screen. */
+  _eye(dt = 0, d = this.viewNow, apart = false) {
+    const me = this.me;
     if (this.inScope) { return me.model3.point('turret', me.model3.d.sight); }
     const p = new Vector3(me.x / M, (me.high || 0) + Math.max(3.4, me.model3.d.roof + 1.34), me.y / M), back = d.clone().negate(), far = this.back + Math.max(0, me.model3.d.roof - 2.45) * 3 + (d.y > 0 ? d.y * 4 : 0);
     const block = ray(this.block, p, back, far + 0.6, { ground: false });
     let l = block ? Math.max(1.6, block.t - 0.6) : far;
     const floor = 0.9; if (p.y + back.y * l < floor) { l = Math.min(l, (floor - p.y) / back.y); }
+    if (apart) { return p.addScaledVector(back, l); }
     // out at once when something is behind you, back again gently
     this.reach = this.reach === undefined || l < this.reach ? l : this.reach + (l - this.reach) * (1 - Math.exp(-5 * dt));
     return p.addScaledVector(back, Math.min(l, this.reach));
   }
 
   _camera(dt) {
-    const d = this.dir = this.dirNow, eye = this._eye(dt);
+    const d = this.dir = this.viewNow, eye = this._eye(dt);
     this.shake *= Math.exp(-7 * dt);
     const s = this.shake * (this.inScope ? 0.35 : 1), w = this.time * 47;
     this.cam.position.copy(eye); this.cam.up.set(0, 1, 0);
@@ -253,7 +266,7 @@ class Game {
 
   /** The spot under the crosshair. */
   _findAim() {
-    const d = this.dirNow, eye = this._eye(), skip = this.inScope ? 0.5 : Math.max(0, eye.distanceTo(new Vector3(this.me.x / M, eye.y, this.me.y / M)) - 1);
+    const d = this.dirNow, eye = this._eye(0, d, !!(this.side.yaw || this.side.pitch)), skip = this.inScope ? 0.5 : Math.max(0, eye.distanceTo(new Vector3(this.me.x / M, eye.y, this.me.y / M)) - 1);
     const o = eye.addScaledVector(d, skip), h = ray(this.block, o, d, 330);
     let t = h ? h.t : 330, tank = false;
     for (const f of this.foes) { if (f.dead || !f.near) { continue; } const p = f.model3.root.position, u = (p.x - o.x) * d.x + (p.y + 1.4 - o.y) * d.y + (p.z - o.z) * d.z; if (u < -6 || u > t + 6 || Math.hypot(o.x + d.x * u - p.x, o.y + d.y * u - p.y - 1.4, o.z + d.z * u - p.z) > 7) { continue; } const q = f.model3.plateAt(o, d); if (q && q.t < t) { t = q.t; tank = true; } }
@@ -316,7 +329,7 @@ class Game {
       if (foe.backT <= 0 && !foe.comeBack(me, (q) => this._hidden(q))) { foe.backT = 1; }
     } else {
       const shot = foe.live(dt, me, this.foes, foe.near);
-      if (shot) { this.shells.push(shot); fx.muzzle(shot.p, shot.v.clone().normalize(), shot.gun); this.audio.enemyFire(foe.spec, this._px(shot.p)); this.shake += clamp(0.8 - this._px(shot.p) / 1200, 0, 0.5); }
+      if (shot) { this.shells.push(shot); fx.muzzle(shot.tip, shot.v.clone().normalize(), shot.gun); this.audio.enemyFire(foe.spec, this._px(shot.p)); this.shake += clamp(0.8 - this._px(shot.p) / 1200, 0, 0.5); }
       if (foe.near) { this._dust(foe, dt); this._fell(foe); }
     }
     foe.eyeT -= dt;
@@ -338,7 +351,7 @@ class Game {
   _fire(tk) {
     const s = tk.shoot(), gun = s.gun; tk.spend();
     this.shells.push(s); this.stats.fired++; this.shake += (gun > 150 ? 5.5 : gun > 90 ? 2.6 : 0.8) * (this.inScope ? 1.6 : 1);
-    this.fx.muzzle(s.p, s.v.clone().normalize(), s.gun); this.audio.fire(tk.spec);
+    this.fx.muzzle(s.tip, s.v.clone().normalize(), s.gun); this.audio.fire(tk.spec);
   }
 
   /** Can you see any of it from where you are looking? */
@@ -386,7 +399,8 @@ class Game {
       const against = b.team === 'player' ? [...foes.filter((f) => !f.dead), ...this.garage.list] : (me.dead ? [] : [me]);
       const hit = leg(this.block, b.p, b.v, b.spent ? [] : against, dt);
       b.life -= dt;
-      if (!b.spent) { fx.shed(b, dt); }
+      if (!b.spent && b.inside <= 0) { fx.shed(b, dt); }                                              // nothing to see until it is out of the barrel
+      b.inside -= b.v.length() * dt;
       if (!hit) { b.p.addScaledVector(b.v, dt); b.p.y -= 0.5 * G * dt * dt; b.v.y -= G * dt; return b.life > 0; }
       if (hit.tank && hit.tank.parked) { this._take(hit.tank.bay, hit); return false; }
       if (hit.tank) {
@@ -406,7 +420,7 @@ class Game {
       }
       return false;
     });
-    for (let i = 0; i < fx.streaks.length; i++) { const b = this.shells[i]; fx.tracer(i, b && b.p, b && b.v); }
+    for (let i = 0; i < fx.streaks.length; i++) { const b = this.shells[i], out = b && b.inside <= 0; fx.tracer(i, out && b.p, out && b.v); }
   }
 
   _strike(tk, hit, b) {
@@ -420,16 +434,16 @@ class Game {
     const side = angleDelta(tk.angle, Math.atan2(hit.d.z, hit.d.x)); tk.rockV[0] -= Math.cos(side) * 0.45; tk.rockV[1] -= Math.sin(side) * 0.45;
     if (r.damage) { tk.hitFlash3 = 1; }
     const dead = tk.hp - r.damage < 1;
-    this._log(mine ? 'dealt' : 'taken', logLine(r, mine ? tk.spec.name : b.spec.name, dead));
+    this._log(mine ? 'dealt' : 'taken', mine ? tk : b.by, mine ? tk.spec.name : b.spec.name, { ...r, dead, pen: b.pen, gun: `${b.spec.gun} mm ${b.spec.round}`, far: Math.hypot(hit.p.x - b.from.x, hit.p.z - b.from.z) });
     if (mine) {
       if (r.damage) { this.stats.hit++; }
       me.exposedT = EXPOSED; this._alarm(foe);
-      this._note('note', r.damage ? `−${r.damage}` : verdict(r), r.damage ? (dead ? 'dealt kill' : 'dealt') : 'none');
+      this._note('note', r.damage ? `${r.damage}` : verdict(r), r.damage ? (dead ? 'dealt kill' : 'dealt') : 'none');
       foe.hurt(r.damage);
       if (dead) { this.score[0]++; foe.dead = true; foe.backT = AWAY; this._wreck(foe, hit.d); this.say(`${foe.spec.name} destroyed`, 'it will be back in a while'); }
     } else {
       me.calm = 0; this.shake += r.damage ? 6 : 3.5; this.struck = { a: Math.atan2(b.from.z - me.y / M, b.from.x - me.x / M), t: 2.2, bad: !!r.damage };
-      this._note('ouch', r.damage ? `−${r.damage}` : verdict(r), r.damage ? 'taken' : 'none');
+      this._note('ouch', r.damage ? `${r.damage}` : verdict(r), r.damage ? 'taken' : 'none');
       if (r.damage) { me.hp -= r.damage; this.audio.hurt(); this.redT = 0.5; }
       if (dead) { me.hp = 0; me.dead = true; me.backT = 4.5; this.score[1]++; this._wreck(me, hit.d); this.controls.toggled = this.controls.hold = false; this.say('Knocked out', 'back to the Motor Pool in a moment'); }
     }
@@ -465,10 +479,26 @@ class Game {
   /** What a hit did, in the middle: yours above the crosshair and green, theirs below it and red, grey for one that did nothing. */
   _note(id, text, tone) { const n = $(id); n.textContent = text; n.className = `note ${tone}`; void n.offsetWidth; n.classList.add('on'); }
 
-  /** Newest first, five a side, as on the 2D map. */
-  _log(which, l) {
-    const list = this.logs[which]; list.unshift(l); list.length = Math.min(5, list.length);
-    $(which).replaceChildren(...list.map((h) => { const li = document.createElement('li'); li.className = h.tone; for (const [tag, v] of [['b', h.name], ['i', h.outcome], ['span', h.why]]) { const e = document.createElement(tag); e.textContent = v; li.append(e); } return li; }));
+  /**
+   * Newest first, five a side: a name and a number. Hits in a row on one tank (or from one) share a line, until
+   * another comes between them or it is destroyed. Each hit, with what it met, shows with the mouse on the line.
+   */
+  _log(which, tank, name, hit) {
+    const list = this.logs[which], last = list[0];
+    if (last && last.tank === tank && !last.hits[0].dead) { last.hits.unshift(hit); } else { list.unshift({ tank, name, hits: [hit] }); list.length = Math.min(5, list.length); }
+    const el = (tag, text, cls) => { const e = document.createElement(tag); e.textContent = text; if (cls) { e.className = cls; } return e; }, n = Math.round, num = (v) => n(v).toLocaleString('en-US');
+    $(which).replaceChildren(...list.map(({ name: who, hits }) => {
+      const li = document.createElement('li'), more = el('div', '', 'more'), sum = hits.reduce((s, h) => s + h.damage, 0), b = el('b', who); li.className = hits[0].dead ? 'in dead' : sum ? 'in' : 'out';
+      if (hits.length > 1) { b.append(el('small', `×${hits.length}`)); }
+      for (const t of ['damage', 'hit', 'armor', 'angle', 'worth', 'shell']) { more.append(el('span', t)); }
+      for (const h of hits.slice(0, 12)) {
+        const skip = h.result === 'ricochet', c = h.damage ? 'in' : 'out';
+        for (const t of [h.damage ? `${num(h.damage)}${h.dead ? ', destroyed' : ''}` : skip ? 'ricochet' : 'blocked', `${h.where} ${h.face}`, `${n(h.mm)} mm`, `${n((h.slant * 180) / Math.PI)}°`, skip ? 'too steep' : `${num(h.worth)} mm`, `${n(h.roll || h.pen)} mm`]) { more.append(el('i', t, c)); }
+      }
+      more.append(el('em', `${hits[0].gun}, from ${n(hits[0].far)} m`));
+      if (hits[0].dead) { b.prepend(el('u', '✕')); }
+      li.append(b, el('i', num(sum)), more); return li;
+    }));
   }
 
   /** A point in the scene to the screen: [x, y] in CSS px, or null behind you. */
@@ -505,7 +535,7 @@ class Game {
       if (playing && f.visible && !f.dead) { at = this._screen(f.model3.point('body', [0, 3.9, 0])); if (at && (at[0] < -20 || at[0] > innerWidth + 20)) { at = null; } if (at) { at[1] = Math.max(at[1], 78); for (let i = 0; i < taken.length; i++) { const q = taken[i]; if (Math.abs(q[0] - at[0]) < 125 && Math.abs(q[1] - at[1]) < 27) { at[1] = q[1] - 28; i = -1; if (at[1] < 40) { break; } } } taken.push(at); } }
       put(f.tag.el, at); f.tag.el.classList.toggle('eyes', sees);
       if (at) { f.tag.bar.style.transform = `scaleX(${clamp(f.hp / f.maxHp, 0, 1)})`; f.tag.info.textContent = `${Math.round(Math.hypot(f.x - me.x, f.y - me.y) / M)} m`; }
-      f.tag.arrow.style.opacity = sees && !at ? 1 : 0; if (sees) { f.tag.arrow.style.transform = `rotate(${angleDelta(this.look.yaw, Math.atan2(f.y - me.y, f.x - me.x))}rad)`; }
+      f.tag.arrow.style.opacity = sees && !at ? 1 : 0; if (sees) { f.tag.arrow.style.transform = `rotate(${angleDelta(this.facing, Math.atan2(f.y - me.y, f.x - me.x))}rad)`; }
     }
     $('seen').classList.toggle('on', eyes > 0); if (eyes) { $('seen').textContent = `${eyes > 1 ? `${eyes} SEE YOU` : 'SEEN'}${loaded ? ' · LOADED' : ''}`; }
     // the pads
@@ -513,7 +543,7 @@ class Game {
     const pad = playing && this.pads.here, box = $('onpad'); box.classList.toggle('on', !!(pad && pad.state !== 'done'));
     if (pad) { box.firstChild.textContent = pad.label; box.children[1].textContent = pad.shut ? (pad.locked || 'sealed').toLowerCase() : pad.spent ? 'drive off and back on to open it' : `opening in ${Math.max(1, Math.ceil(PAD_WAIT - pad.wait))}`; box.children[2].firstChild.style.transform = `scaleX(${pad.shut || pad.spent ? 0 : pad.wait / PAD_WAIT})`; }
     // where that came from
-    const s = this.struck; if (s) { s.t -= dt; $('from').style.opacity = clamp(s.t, 0, 1); $('from').style.transform = `rotate(${angleDelta(this.look.yaw, s.a)}rad)`; $('from').classList.toggle('bad', s.bad); if (s.t <= 0) { this.struck = null; } }
+    const s = this.struck; if (s) { s.t -= dt; $('from').style.opacity = clamp(s.t, 0, 1); $('from').style.transform = `rotate(${angleDelta(this.facing, s.a)}rad)`; $('from').classList.toggle('bad', s.bad); if (s.t <= 0) { this.struck = null; } }
     this.redT = Math.max(0, (this.redT || 0) - dt); $('red').style.opacity = me.dead ? 0.35 : this.redT * 1.1 + (me.hp < me.maxHp * 0.3 ? 0.16 : 0);
     this.planT = (this.planT || 0) - dt; if (this.planT <= 0) { this.planT = 0.06; this._plan(); if (this.open) { this._chart(); } this._where(); const q = this.stats; $('tally').textContent = `${q.fired ? Math.round((q.hit / q.fired) * 100) : 0}% hit · ${q.fired} fired · ${(q.px / 8000).toFixed(1)} km`; }
   }
@@ -555,7 +585,7 @@ class Game {
     this._cone(g, X(me.x), Y(me.y), 62); this._marks(g, X, Y, 1);
   }
 
-  _cone(g, x, y, r) { const half = Math.atan(Math.tan((this.cam.fov * Math.PI) / 360) * this.cam.aspect); g.fillStyle = 'rgba(200,83,45,0.20)'; g.beginPath(); g.moveTo(x, y); g.arc(x, y, r, this.look.yaw - half, this.look.yaw + half); g.fill(); }
+  _cone(g, x, y, r) { const half = Math.atan(Math.tan((this.cam.fov * Math.PI) / 360) * this.cam.aspect); g.fillStyle = 'rgba(200,83,45,0.20)'; g.beginPath(); g.moveTo(x, y); g.arc(x, y, r, this.facing - half, this.facing + half); g.fill(); }
 
   /** The whole city, with the names of its rooms. */
   _chart() {
