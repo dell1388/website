@@ -6,7 +6,7 @@
 import { Tank } from '../entities/tank.js';
 import { Enemy } from '../entities/enemy.js';
 import { plate, RICOCHET } from '../entities/armor.js';
-import { ROLL } from '../content/tanks.js';
+import { ROLL, KMH } from '../content/tanks.js';
 import { clamp, angleDelta, TAU } from '../core/rng.js';
 import { Model } from './tanks.js';
 import { M, ray } from './block.js';
@@ -27,7 +27,7 @@ const near = (v, to, rate, dt) => v + (to - v) * (1 - Math.exp(-rate * dt));
 /** What the two sides share: a model, a place on the ground and springs under the hull. */
 const Bodied = (Base) => class extends Base {
   dress(block, model) {
-    this.block = block; this.model3 = new Model(model);
+    this.block = block; this.model3 = typeof model === 'string' ? new Model(model) : model;
     this.tip = 0; this.lean = 0;                                      // the ground under it
     this.rock = [0, 0]; this.rockV = [0, 0];                          // pitch and roll on the springs
     this.yaw = 0; this.lift = 0;                                      // the gun, as the turret sees it
@@ -49,9 +49,9 @@ const Bodied = (Base) => class extends Base {
     for (let i = 0; i < 2; i++) { this.rockV[i] += ((want[i] - this.rock[i]) * 95 - this.rockV[i] * 9) * dt; this.rock[i] = clamp(this.rock[i] + this.rockV[i] * dt, -0.12, 0.12); }
     m.root.position.set(x, this.high, z);
     m.root.rotation.set(this.lean, -this.angle, this.tip, 'YZX');
-    m.body.rotation.set(this.rock[1], 0, this.rock[0], 'YZX');
+    m.body.rotation.set(this.rock[1], 0, this.rock[0] + (m.d.tips ? this.lift : 0), 'YZX');
     if (!this.blown) {
-      if (m.d.fixed) { m.gun.rotation.set(0, -this.yaw, this.lift, 'YZX'); } else { m.turret.rotation.y = -this.yaw; m.gun.rotation.z = this.lift; }
+      if (m.d.tips) { /* the gun is part of the hull, which has just been tipped */ } else if (m.d.fixed) { m.gun.rotation.set(0, -this.yaw, this.lift, 'YZX'); } else { m.turret.rotation.y = -this.yaw; m.gun.rotation.z = this.lift; if (m.rocker) { m.rocker.rotation.z = this.lift; } }
       this.kickT = Math.max(0, this.kickT - dt * 2.4);
       m.gun.position.x = m.d.trunnion[0] - Math.sin(Math.min(1, this.kickT * 1.05) ** 2 * Math.PI) * 0.42;
     }
@@ -76,7 +76,7 @@ const Bodied = (Base) => class extends Base {
 
   /** Swing the turret and lift the gun toward a direction (world), at `rate` rad/s. The turret holds its aim as the hull turns under it. */
   swing(d, rate, dt) {
-    const v = d.clone().transformDirection(this.model3.inv.hull), ask = Math.atan2(v.z, v.x), want = this.spec.fixedTurret ? clamp(ask, -TRAIN, TRAIN) : ask, up = clamp(Math.asin(clamp(v.y, -1, 1)), DOWN, UP);
+    const tips = this.model3.d.tips, v = d.clone().transformDirection(this.model3.inv.hull), ask = Math.atan2(v.z, v.x), want = tips ? 0 : this.spec.fixedTurret ? clamp(ask, -TRAIN, TRAIN) : ask, up = clamp(Math.asin(clamp(v.y, -1, 1)) + (tips ? this.lift : 0), DOWN, UP);
     this.yaw = angleDelta(0, this.yaw - (this.turnedBy || 0));
     const e = angleDelta(this.yaw, want), step = Math.min(rate, Math.abs(e) * 9 + 0.05) * dt;
     this.yaw += clamp(e, -step, step);
@@ -88,7 +88,7 @@ const Bodied = (Base) => class extends Base {
   shoot() {
     const { o, d } = this.bore();
     this.kickT = 1;
-    const rel = this.yaw, big = this.spec.gun / 105;
+    const rel = this.yaw, big = (this.spec.gun / 105) * (this.reloadTime < 1 ? 0.3 : 1);                // an autocannon taps
     this.rockV[0] += Math.cos(rel) * 0.62 * big; this.rockV[1] += Math.sin(rel) * 0.75 * big;
     this.speed -= 6 * big * Math.cos(rel);
     return { p: o.clone(), v: d.clone().multiplyScalar(this.shellSpeed3), team: this.team, spec: this.spec, gun: this.spec.gun, pen: this.pen, damage: this.damage, life: 2.6, from: o.clone() };
@@ -100,32 +100,62 @@ const Bodied = (Base) => class extends Base {
 
 /* ------------------------------------------------------------------ you */
 
-/** The 2D OF-40 does 130 km/h, which on a street this size is a crash. Half of it is the real tank's 60 or so. */
-const PACE = 0.5;
+/**
+ * How the numbers of content/tanks.js feel from behind the turret. On the flat map the OF-40 does 130 km/h
+ * and swings its turret round in a second; on a street this size that is a crash. So the paces are drawn
+ * together (IS-7 38 km/h, OF-40 65, HSTV-L 80) in the order they had, and turrets have weight.
+ */
+const handling = (s) => {
+  const top = 14.5 + 0.388 * s.speed * KMH;                                                          // km/h
+  return { top: top / KMH, pull: 7.4 * (top / 65) ** 0.75, pivot: 0.98 * (s.turn / 1.3) ** 0.8, traverse: 1.5 * ((s.traverse ?? 6.2) / 5) ** 0.6 };
+};
 
 export class Player extends Bodied(Tank) {
-  constructor(block, id, spec, spawn) {
+  constructor(block, id, spec, spawn, model) {
     super(block.world);
-    this.applySpec(id, spec);
-    this.maxSpeed = spec.speed * PACE;
-    this.spawn = spawn;
-    this.dress(block, id);
-    this.spin = 0;
+    this.spawn = spawn; this.spin = 0; this.block = block;
+    this.become(id, spec, model);
     this.home();
+  }
+
+  /** Climb into another tank: full armor, a full clip. */
+  become(id, spec, model) {
+    this.applySpec(id, spec);
+    this.feel = handling(spec); this.maxSpeed = this.feel.top;
+    this.dress(this.block, model);
+  }
+
+  /** Take the parked tank `b` stands for where it is. */
+  take(b, model) {
+    this.become(b.model, b.spec, model);
+    this.x = b.x; this.y = b.y; this.angle = this.turret = this.wasA = b.angle; this.spin = 0; this.vx = this.vy = 0; this.calm = 9;
+    this.high = undefined; this.renew(); this.pose(0);
   }
 
   home() {
     this.x = this.spawn.x; this.y = this.spawn.y; this.angle = this.turret = this.wasA = this.spawn.angle;
-    this.hp = this.maxHp; this.dead = false; this.reload = 0; this.speed = 0; this.spin = 0; this.yaw = 0; this.shield = 2; this.calm = 9; this.vx = this.vy = 0;
+    this.hp = this.maxHp; this.dead = false; this.speed = 0; this.spin = 0; this.yaw = 0; this.shield = 2; this.calm = 9; this.vx = this.vy = 0;
+    this.reload = 0; this.clipLeft = this.spec.clip ? this.spec.clip.size : 0; this.clipRefill = false;
     this.high = undefined; this.renew(); this.pose(0);
+  }
+
+  /** A round out of the rack, or out of the clip: as Tank.fire() has it. */
+  spend() {
+    const clip = this.spec.clip;
+    if (!clip) { this.reload = this.reloadTime; return; }
+    this.clipLeft--;
+    if (this.clipLeft > 0) { this.reload = clip.gap; } else { this.reload = this.reloadTime; this.clipRefill = true; }
   }
 
   /** drive, turn: -1..1. `aim`: the point (m) the gun is wanted on. */
   step(dt, drive, turn, aim) {
+    // no turret: with the hands off the tracks the whole tank swings to where you look
+    const lay = this.spec.fixedTurret && !drive && !turn ? angleDelta(this.angle, Math.atan2(aim.z - this.y / M, aim.x - this.x / M)) : null;
+    if (lay !== null) { turn = clamp(lay * 5, -1, 1); }
     const top = this.maxSpeed / M, v = this.speed / M;
     this.throttle = drive;
     let a = 0;
-    if (drive > 0) { a = v < 0 ? 13 : 7.4 * (1 - 0.72 * (v / top)) * drive; } else if (drive < 0) { a = v > 0.2 ? -13 : -5.5; }
+    if (drive > 0) { a = v < 0 ? 13 : this.feel.pull * (1 - 0.72 * (v / top)) * drive; } else if (drive < 0) { a = v > 0.2 ? -13 : -5.5; }
     let w = v + a * dt;
     const cap = drive < 0 ? -top * 0.38 : top * Math.max(0.35, Math.abs(drive) || 1);
     if (drive > 0 && w > cap) { w = Math.max(cap, v - 4 * dt); } else if (drive < 0 && w < cap) { w = cap; }
@@ -133,8 +163,8 @@ export class Player extends Bodied(Tank) {
     w -= w * Math.min(0.5, Math.abs(this.spin) * 0.28) * dt;                    // turning scrubs off pace
     this.speed = clamp(w, -top * 0.38, top) * M;
 
-    const pivot = 0.98 - 0.22 * Math.min(1, Math.abs(v) / top), want = turn * pivot * (v < -0.6 ? -1 : 1);
-    this.spin = near(this.spin, want, turn ? 6 : 9, dt);
+    const pivot = this.feel.pivot * (1 - 0.22 * Math.min(1, Math.abs(v) / top)), want = turn * pivot * (v < -0.6 && lay === null ? -1 : 1);
+    this.spin = near(this.spin, want, lay !== null ? 14 : turn ? 6 : 9, dt);
     const before = this.angle;
     this.angle = (this.angle + this.spin * dt + TAU * 2) % TAU;
     this._unturnIfBlocked(before);
@@ -147,8 +177,8 @@ export class Player extends Bodied(Tank) {
     this.thump = this.bumped > b && was > 30 ? was / this.maxSpeed : 0;
     if (this.bumped > 0) { this.bumped -= dt; }
 
-    this.off = this.swing(this.layOn(aim), 1.5, dt);
-    if (this.reload > 0) { this.reload = Math.max(0, this.reload - dt); }
+    this.off = this.swing(this.layOn(aim), this.feel.traverse, dt);
+    if (this.reload > 0) { this.reload = Math.max(0, this.reload - dt); if (!this.reload && this.clipRefill) { this.clipLeft = this.spec.clip.size; this.clipRefill = false; } }
     if (this.shield > 0) { this.shield -= dt; }
     this.calm += dt;                                                                  // as in the 2D game: armor creeps back once it is quiet
     if (this.calm > 5 && this.hp < this.maxHp) { this.hp = Math.min(this.maxHp, this.hp + (this.maxHp * dt) / 18); }
@@ -224,14 +254,15 @@ export class Foe extends Bodied(Enemy) {
     if (this.pickT <= 0 || !this.pick) {
       this.pickT = 0.15;
       const from = this.model3.point('gun', [0, 0, 0]);
-      const at = MARKS.find(([part, p]) => { const d = m.point(part, p).sub(from), l = d.length(); return !ray(this.block, from, d.normalize(), l - 0.6, { ground: false }); });
-      this.open = !!at; this.pick = at || MARKS[0];
+      const at = (m.d.armor.turret.length ? MARKS : LOW).find(([part, p]) => { const d = m.point(part, p).sub(from), l = d.length(); return !ray(this.block, from, d.normalize(), l - 0.6, { ground: false }); });
+      this.open = !!at; this.pick = at || ['body', [0, 1.15, 0]];
     }
     if (!this.open) { this.blockT = Math.max(this.blockT || 0, 0.9); }
     return m.point(...this.pick);
   }
 }
 
+const LOW = [['body', [0, 1.25, 0]], ['body', [2.2, 1.0, 0.9]], ['body', [2.2, 1.0, -0.9]], ['body', [-2.6, 1.3, 0.9]], ['body', [-2.6, 1.3, -0.9]]];                 // the Strv 103 has no turret to aim for
 const MARKS = [['body', [0.4, 1.15, 0]], ['turret', [0.2, 0.42, 0]], ['body', [2.4, 1.2, 0.9]], ['body', [2.4, 1.2, -0.9]], ['body', [-2.4, 1.2, 0.9]], ['body', [-2.4, 1.2, -0.9]]];
 
 /* ------------------------------------------------------------------ shell on plate */

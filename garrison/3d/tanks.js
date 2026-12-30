@@ -298,6 +298,169 @@ function obj268() {
     track: { z: 1.32, w: 0.7, top: 0.98, front: 3.05, back: -3.1, r: 0.35, y: 0.63 }, wheels: { n: 7, r: 0.28, from: 2.2, to: -2.25, y: 0.31 }, wheel: ['#4d5a3b', '#2e2f28'] };
 }
 
+/* ------------------------------------------------------------------ the rest of yours */
+
+const LENS = '#7fa3a8';
+/** A flat mark on a side wall: boxes a finger thick, [x0, x1, y0, y1, colour]... `at` its middle, `lean` how far the wall leans in per metre up. Or four corners and a colour. */
+function badge(m, [x, y, z], k, lean, ...bits) {
+  bits.forEach(([x0, x1, y0, y1, c], i) => { const o = 0.012 + i * 0.005, P = (u, v) => [x + u, y + v, z + (o - v * lean) * k], q = Array.isArray(x0) ? [x0, x1, y0, y1] : [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]; m.quad(...q.map(([u, v]) => P(u, v)), [0, lean, k], c); });
+}
+/** Two storeys of cast dome: outline `p`, its shoulder at `y1`, its crown at `y2`. */
+const dome = (t, p, y0, y1, k1, y2, k2, base, deck, top) => { const s = (k) => p.map(([x, z]) => [x * k, z * k]); t.loft(p, y0, s(k1), y1, base); t.loft(s(k1), y1, s(k2), y2, deck, top); };
+
+function is7() {
+  const [base, deck, top, pale, dark] = ['#4d5935', '#586539', '#657446', '#75845b', '#3d472b'], h = new Mesher(), t = new Mesher(), g = new Mesher();
+  const side = [[3.62, 0.96], [2.46, 1.5], [-3.2, 1.5], [-3.62, 0.95], [-3.25, 0.45], [2.9, 0.45]];
+  h.slab([[3.0, 0.96], [2.1, 1.5], [-3.2, 1.5], [-3.62, 0.95], [-3.25, 0.45], [2.75, 0.45]], -0.95, 0.95, base);
+  // the pike: two plates that meet on the centreline
+  h.solid([[[3.66, 0.96, 0], [2.42, 1.5, 0], [1.5, 1.5, 1.32], [2.62, 0.98, 1.6]], [[3.66, 0.96, 0], [2.42, 1.5, 0], [1.5, 1.5, -1.32], [2.62, 0.98, -1.6]], [[2.42, 1.5, 0], [1.5, 1.5, 1.32], [1.5, 1.5, -1.32]], [[3.66, 0.96, 0], [2.62, 0.98, 1.6], [2.62, 0.98, -1.6]]], [top, deck, deck, dark]);
+  h.solid([[[3.66, 0.96, 0], [2.95, 0.47, 0.9], [2.95, 0.47, -0.9]], [[3.66, 0.96, 0], [2.95, 0.47, 0.9], [2.8, 0.96, 0.95]], [[3.66, 0.96, 0], [2.95, 0.47, -0.9], [2.8, 0.96, -0.95]], [[2.95, 0.47, 0.9], [2.8, 0.96, 0.95], [2.8, 0.96, -0.95], [2.95, 0.47, -0.9]], [[3.66, 0.96, 0], [2.8, 0.96, 0.95], [2.8, 0.96, -0.95]]], base);
+  two((k) => {
+    shoulder(h, k, { yb: 1.0, yt: 1.5, f0: 2.55, f1: 1.5, r0: -3.4, r1: -3.2, z1: 0.95, z2: 1.62, z3: 1.36 }, base, deck, dark);
+    h.box(-3.55, 3.3, 0.94, 1.0, k > 0 ? 0.95 : -1.68, k > 0 ? 1.68 : -0.95, dark); h.box(2.75, 3.4, 0.98, 1.18, 1.3 * k - 0.32, 1.3 * k + 0.32, deck);
+    grille(h, -2.7, -1.7, 0.66 * k - 0.22, 0.66 * k + 0.22, 1.5, 7); grille(h, -2.4, -1.4, 1.16 * k - 0.12, 1.16 * k + 0.12, 1.5, 7);
+    h.box(-1.5, -0.82, 1.02, 1.3, 1.56 * k - 0.1, 1.56 * k + 0.1, dark); h.tube(-3.75, -3.35, 0.15, 0.15, 1.12, 0.5 * k, dark, 8); h.box(3.1, 3.3, 0.7, 0.85, 0.35 * k - 0.05, 0.35 * k + 0.05, BLACK);
+  });
+  h.box(-2.2, -1.66, 1.5, 1.56, -0.28, 0.28, top); lampsAt(h, 2.55, 1.2, 0.8, dark);
+  const p = sym([[2.0, 0.34], [1.7, 0.85], [1.02, 1.32], [0.3, 1.47], [-0.75, 1.43], [-1.5, 1.14], [-1.98, 0.6]]);
+  dome(t, p, 0.02, 0.5, 0.93, 0.88, 0.6, base, deck, top);
+  two((k) => { cupola(t, 0.0, 0.5 * k, 0.33, 0.82, deck, pale); star(t, [-0.35, 0.34, 1.41 * k], [0, 0.17, k], 0.25); t.box(-1.5, -0.95, 0.5, 0.66, 1.0 * k - 0.1, 1.0 * k + 0.1, dark); t.tube(-1.95, -1.4, 0.03, 0.03, 0.58, 1.0 * k, BLACK, 6); });
+  t.box(-1.1, -0.35, 0.87, 0.93, -0.42, 0.42, deck); t.drum(0.06, 0, 0.06, 0.86, 1.28, dark, 6); t.tube(-0.3, 1.15, 0.045, 0.032, 1.34, 0, BLACK, 6); t.box(-0.65, -0.2, 1.24, 1.42, -0.09, 0.09, '#4a4b40'); t.box(-0.5, -0.25, 1.22, 1.4, 0.09, 0.27, '#5b5a43');
+  g.box(-0.15, 0.3, -0.3, 0.3, -0.44, 0.44, deck); g.tube(0.28, 0.8, 0.3, 0.19, 0, 0, pale); barrel(g, 0, [0.75, 2.2, 0.15, 0.14, top], [2.2, 4.88, 0.125, 0.115, top], [4.85, 5.52, 0.19, 0.19, pale], [5.52, 5.53, 0.09, 0.09, BLACK]); for (let i = 0; i < 5; i++) { g.tube(4.95 + i * 0.11, 5.01 + i * 0.11, 0.197, 0.197, 0, 0, BLACK); }
+  return { hull: h, turret: t, gun: g, ring: [0.45, 1.5, 0], trunnion: [1.75, 0.38, 0], muzzle: 5.54, sight: [1.1, 0.72, 0.6], roof: 2.42,
+    armor: { hull: [slabFaces(side, -1.6, 1.6)], turret: [((f) => loftFaces(f, 0, f, 0.86))(sym([[1.92, 0.95], [0.7, 1.42], [-0.9, 1.42], [-1.95, 0.85]]))] },
+    track: { z: 1.36, w: 0.62, top: 0.9, front: 3.2, back: -3.35, r: 0.34, y: 0.6 }, wheels: { n: 7, r: 0.35, from: 2.35, to: -2.5, y: 0.37 }, wheel: ['#4d5935', '#2e2f28'] };
+}
+
+function hstvl() {
+  const [base, deck, top, pale, dark] = ['#4f5a3a', '#5d6845', '#707b55', '#818c65', '#3e472d'], h = new Mesher(), t = new Mesher(), g = new Mesher();
+  const side = [[2.98, 0.88], [0.32, 1.35], [-2.9, 1.35], [-2.99, 0.95], [-2.75, 0.42], [2.55, 0.42]];
+  h.slab(side, -0.88, 0.88, deck, base);
+  two((k) => {
+    h.solid([[[2.9, 0.89, 0.88 * k], [0.32, 1.35, 0.88 * k], [-2.9, 1.35, 0.88 * k], [-2.95, 0.88, 0.88 * k]], [[2.8, 0.88, 1.34 * k], [0.1, 1.26, 1.34 * k], [-2.85, 1.26, 1.34 * k], [-2.95, 0.88, 1.34 * k]], [[2.9, 0.89, 0.88 * k], [0.32, 1.35, 0.88 * k], [0.1, 1.26, 1.34 * k], [2.8, 0.88, 1.34 * k]], [[0.32, 1.35, 0.88 * k], [-2.9, 1.35, 0.88 * k], [-2.85, 1.26, 1.34 * k], [0.1, 1.26, 1.34 * k]], [[-2.9, 1.35, 0.88 * k], [-2.95, 0.88, 0.88 * k], [-2.95, 0.88, 1.34 * k], [-2.85, 1.26, 1.34 * k]], [[2.9, 0.89, 0.88 * k], [-2.95, 0.88, 0.88 * k], [-2.95, 0.88, 1.34 * k], [2.8, 0.88, 1.34 * k]]], [base, base, deck, deck, base, dark]);
+    for (let i = 0; i < 4; i++) { h.box(2.2 - i * 1.25 - 1.2, 2.2 - i * 1.25, 0.6, 0.92, 1.36 * k - 0.02, 1.36 * k + 0.03, i % 2 ? shade(base, 0.93) : base); }
+    // the two of them lie side by side under these
+    h.box(0.62, 1.5, 1.1, 1.24 + 0.07, 0.42 * k - 0.32, 0.42 * k + 0.32, base, { tilt: 0 }); for (const z of [0.24, 0.42, 0.6]) { h.box(1.48, 1.56, 1.16, 1.29, z * k - 0.07, z * k + 0.07, LENS); }
+    h.box(2.2, 2.4, 0.98, 1.12, 0.92 * k - 0.1, 0.92 * k + 0.1, pale); h.box(2.4, 2.42, 1.0, 1.1, 0.92 * k - 0.07, 0.92 * k + 0.07, '#e9e2c0'); h.box(2.75, 2.95, 0.62, 0.74, 0.5 * k - 0.05, 0.5 * k + 0.05, BLACK);
+  });
+  for (const x of [-2.72, -2.12]) { grille(h, x, x + 0.5, -0.8, -0.3, 1.35, 4); } h.box(-2.9, -1.9, 1.35, 1.38, 0.0, 0.02, BLACK);
+  { const p = [], q = []; for (let i = 0; i < 10; i++) { const a = (i / 10) * 6.2832, r = i % 2 ? 0.13 : 0.32; p.push([-2.36 + Math.cos(a) * r, 1.365, 0.42 + Math.sin(a) * r]); q.push(a); } p.forEach((a, i) => h.tri([-2.36, 1.365, 0.42], a, p[(i + 1) % 10], [0, 1, 0], '#e6e0cd')); }
+  // two cheeks with daylight between them, the gun in the slot
+  t.drum(0, 0, 0.95, -0.02, 0.1, dark, 14); t.box(-1.3, 0.55, 0.08, 0.2, -0.3, 0.3, dark);
+  two((k) => {
+    const lo = [[1.12, 0.26], [0.5, 1.08], [-0.6, 1.08], [-1.2, 0.74], [-1.3, 0.26]].map(([x, z]) => [x, z * k]), hi = [[0.9, 0.26], [0.36, 0.86], [-0.5, 0.86], [-1.05, 0.62], [-1.15, 0.26]].map(([x, z]) => [x, z * k]);
+    t.loft(lo, 0.08, hi, 0.5, base, top); for (const x of [-0.16, 0.06, 0.28]) { t.box(x - 0.05, x + 0.18, 0.28, 0.38, 1.0 * k - 0.05, 1.0 * k + 0.05, BLACK, { turn: 0 }); }
+    t.box(0.55, 0.95, 0.3, 0.62, 0.34 * k - 0.1, 0.34 * k + 0.1, pale);
+  });
+  cupola(t, -0.42, -0.56, 0.36, 0.5, base, top); mg(t, 0.0, 0.92, -0.4);
+  t.drum(-0.75, 0.05, 0.2, 0.3, 0.72, dark, 8); t.box(-0.95, -0.6, 0.7, 0.98, -0.16, 0.24, pale); t.box(-0.6, -0.58, 0.74, 0.94, -0.12, 0.2, LENS);
+  t.box(-0.7, -0.32, 0.5, 0.78, 0.42, 0.78, pale); t.box(-0.32, -0.3, 0.54, 0.74, 0.46, 0.74, LENS); t.tube(0.5, 1.6, 0.012, 0.005, -1.0, 0.5, BLACK, 4, true);
+  g.box(-1.0, 0.45, -0.13, 0.13, -0.15, 0.15, base); g.solid([[[0.4, -0.17, -0.24], [0.4, 0.17, -0.24], [0.4, 0.17, 0.24], [0.4, -0.17, 0.24]], [[1.4, -0.14, -0.2], [1.4, 0.14, -0.2], [1.4, 0.14, 0.2], [1.4, -0.14, 0.2]], [[0.4, 0.17, -0.24], [0.4, 0.17, 0.24], [1.4, 0.14, 0.2], [1.4, 0.14, -0.2]], [[0.4, -0.17, -0.24], [0.4, -0.17, 0.24], [1.4, -0.14, 0.2], [1.4, -0.14, -0.2]], [[0.4, -0.17, 0.24], [0.4, 0.17, 0.24], [1.4, 0.14, 0.2], [1.4, -0.14, 0.2]], [[0.4, -0.17, -0.24], [0.4, 0.17, -0.24], [1.4, 0.14, -0.2], [1.4, -0.14, -0.2]]], pale);
+  g.box(1.4, 3.02, -0.11, 0.11, -0.13, 0.13, top); for (let i = 0; i < 6; i++) { two((k) => g.box(1.55 + i * 0.24, 1.66 + i * 0.24, -0.05, 0.05, 0.13 * k - 0.004, 0.13 * k + 0.004, BLACK)); } g.box(2.95, 3.1, -0.16, 0.16, -0.18, 0.18, dark);
+  barrel(g, 0, [3.05, 5.15, 0.07, 0.062, top], [5.12, 5.39, 0.11, 0.11, dark], [5.39, 5.4, 0.045, 0.045, BLACK]);
+  const box = sym([[0.98, 0.9], [-1.2, 1.0]]);
+  return { hull: h, turret: t, gun: g, ring: [-0.45, 1.36, 0], trunnion: [0.6, 0.38, 0], muzzle: 5.4, sight: [-0.25, 0.68, 0.6], roof: 1.98,
+    armor: { hull: [slabFaces(side, -1.36, 1.36)], turret: [loftFaces(box, 0.02, box, 0.52)] },
+    track: { z: 1.12, w: 0.44, top: 0.84, front: 2.62, back: -2.72, r: 0.3, y: 0.56 }, wheels: { n: 5, r: 0.31, from: 1.75, to: -1.9, y: 0.34 }, wheel: ['#4f5a3a', '#2e2f28'] };
+}
+
+function amx50() {
+  const [base, deck, top, pale, dark] = ['#5c5e39', '#696b43', '#7a7d53', '#8b8e66', '#4a4c2e'], h = new Mesher(), t = new Mesher(), g = new Mesher(), u = new Mesher();
+  const side = [[3.58, 0.98], [2.86, 1.58], [-3.4, 1.58], [-3.65, 1.0], [-3.3, 0.46], [3.0, 0.46]];
+  h.slab(side, -0.86, 0.86, top, base);
+  two((k) => {
+    shoulder(h, k, { yb: 1.02, yt: 1.58, f0: 2.2, f1: 1.5, r0: -3.5, r1: -3.4, z1: 0.86, z2: 1.56, z3: 1.38 }, base, deck, dark);
+    h.box(-3.65, 3.62, 0.96, 1.02, k > 0 ? 0.86 : -1.62, k > 0 ? 1.62 : -0.86, dark); h.box(3.0, 3.6, 1.0, 1.1, 1.2 * k - 0.36, 1.2 * k + 0.36, base); h.box(-3.4, -2.3, 1.05, 1.3, 1.58 * k - 0.07, 1.58 * k + 0.07, dark); h.box(0.9, 2.1, 1.02, 1.24, 1.38 * k - 0.16, 1.38 * k + 0.16, dark);
+    grille(h, -2.8, -2.25, 0.85 * k - 0.3, 0.85 * k + 0.3, 1.58, 5); h.drum(-3.0, 0.62 * k, 0.14, 1.58, 1.66, top, 8); h.box(3.2, 3.42, 0.72, 0.86, 0.6 * k - 0.05, 0.6 * k + 0.05, BLACK);
+  });
+  lampsAt(h, 3.12, 1.32, 0.62, dark); h.box(-3.35, -2.1, 1.58, 1.62, -0.48, 0.48, deck);
+  // the lower half turns; the upper half rocks in it with the gun
+  t.drum(0, 0, 1.32, -0.05, 0.08, dark, 18); for (const [r, y, c] of [[1.28, 0.06, base], [1.2, 0.16, dark], [1.17, 0.26, base], [1.08, 0.36, dark]]) { t.drum(0.05, 0, r, y, y + 0.1, c, 18, r * 0.95); }
+  two((k) => t.box(-0.35, 0.45, 0.05, 0.66, 1.18 * k - 0.1, 1.18 * k + 0.1, base));
+  const lo = sym([[1.42, 0.5], [0.85, 1.05], [0.15, 1.16], [-0.6, 1.14], [-2.36, 0.92]]), hi = sym([[0.68, 0.4], [0.4, 0.8], [0.0, 0.9], [-0.6, 0.9], [-2.3, 0.78]]);
+  u.loft(lo, -0.12, hi, 0.55, deck, top); u.loft(sym([[1.0, 0.45], [0.5, 0.95], [-0.5, 1.0], [-1.6, 0.85]]), -0.3, lo.map(([x, z]) => [x * 0.98, z * 0.98]).filter((q, i, a) => a.length === 8 || (i !== 2 && i !== 7)), -0.12, dark);
+  cupola(u, -0.42, -0.45, 0.33, 0.54, deck, pale); u.drum(-0.42, 0.45, 0.3, 0.54, 0.63, pale, 10); mg(u, 0.1, 0.92, -0.62); u.box(0.0, 0.2, 0.55, 0.7, 0.36, 0.6, dark); u.box(0.2, 0.22, 0.58, 0.68, 0.39, 0.57, LENS); u.box(-1.5, -0.95, 0.55, 0.6, -0.42, 0.42, deck);
+  two((k) => { for (const [r, c, o] of [[0.23, '#b8322a', 0], [0.155, '#f1ecdc', 0.006], [0.075, '#2d4d8a', 0.012]]) { disc(u, [-1.35, 0.2, (0.985 + o) * k], [0, 0.22, k], r, c); } u.tube(0.5, 1.6, 0.012, 0.005, -2.1, 0.62 * k, BLACK, 4, true); for (let i = 0; i < 2; i++) { u.box(-0.02, 0.26, -0.05, 0.05, -0.05, 0.05, dark, { turn: 0.5 * k, tilt: 0.5, at: [0.2 - i * 0.2, 0.3, 1.02 * k] }); } });
+  g.tube(0.95, 2.15, 0.34, 0.2, 0.08, 0, pale, 12); barrel(g, 0, [2.1, 3.3, 0.17, 0.12, top], [3.25, 6.85, 0.105, 0.09, top], [6.75, 6.92, 0.13, 0.13, pale]); g.box(6.92, 7.12, -0.15, 0.15, -0.3, 0.3, pale); g.box(6.97, 7.07, -0.155, 0.155, -0.2, 0.2, BLACK);
+  const f = sym([[1.6, 0.8], [0.5, 1.14], [-2.36, 0.98]]);
+  return { hull: h, turret: t, gun: g, rock: u, ring: [0.36, 1.58, 0], trunnion: [0.12, 0.52, 0], muzzle: 7.13, sight: [0.4, 1.18, 0.48], roof: 2.72,
+    armor: { hull: [slabFaces(side, -1.56, 1.56)], turret: [loftFaces(f, 0.3, f.map(([x, z]) => [x > 1 ? x - 0.866 : x, z]), 1.08)] },
+    track: { z: 1.24, w: 0.64, top: 0.92, front: 3.22, back: -3.35, r: 0.35, y: 0.62 }, wheels: { n: 9, r: 0.34, from: 2.4, to: -2.55, y: 0.37, lap: 0.12 }, wheel: ['#5c5e39', '#2e2f28'] };
+}
+
+function strv103() {
+  const [base, deck, top, pale, dark] = ['#56633f', '#616f47', '#6d7c52', '#7e8d64', '#465235'], h = new Mesher(), t = new Mesher(), g = new Mesher();
+  const side = [[3.48, 0.94], [0.28, 1.62], [-3.1, 1.66], [-3.43, 1.05], [-3.15, 0.46], [2.95, 0.46]];
+  h.slab(side, -1.08, 1.08, top, base);
+  two((k) => {
+    h.solid([[[3.3, 0.98, 1.08 * k], [0.28, 1.62, 1.08 * k], [-3.1, 1.66, 1.08 * k], [-3.3, 0.96, 1.08 * k]], [[2.86, 0.98, 1.78 * k], [0.3, 1.5, 1.74 * k], [-3.0, 1.54, 1.74 * k], [-3.2, 0.96, 1.78 * k]], [[3.3, 0.98, 1.08 * k], [0.28, 1.62, 1.08 * k], [0.3, 1.5, 1.74 * k], [2.86, 0.98, 1.78 * k]], [[0.28, 1.62, 1.08 * k], [-3.1, 1.66, 1.08 * k], [-3.0, 1.54, 1.74 * k], [0.3, 1.5, 1.74 * k]], [[-3.1, 1.66, 1.08 * k], [-3.3, 0.96, 1.08 * k], [-3.2, 0.96, 1.78 * k], [-3.0, 1.54, 1.74 * k]], [[3.3, 0.98, 1.08 * k], [-3.3, 0.96, 1.08 * k], [-3.2, 0.96, 1.78 * k], [2.86, 0.98, 1.78 * k]]], [base, base, deck, deck, base, dark]);
+    for (let i = 0; i < 4; i++) { h.box(1.9 - i * 1.2 - 1.14, 1.9 - i * 1.2, 1.0, 1.38, 1.8 * k - 0.02, 1.8 * k + 0.08, i % 2 ? shade(base, 0.92) : base); }           // cans of fuel along the side
+    for (let i = 0; i < 11; i++) { const x = 2.5 - i * 0.2, y = 1.62 - (x - 0.28) * 0.2125; h.box(x - 0.025, x + 0.025, y - 0.02, y + 0.05, 0.62 * k - 0.32, 0.62 * k + 0.32, dark); }      // ribs that trip a shell
+    h.box(-4.12, -3.36, 0.95, 1.45, 0.7 * k - 0.5, 0.7 * k + 0.5, deck); for (const z of [0.45, 0.7, 0.95]) { h.box(-4.08, -3.4, 1.45, 1.48, z * k - 0.03, z * k + 0.03, dark); }
+    h.box(2.7, 2.92, 1.05, 1.3, 1.34 * k - 0.13, 1.34 * k + 0.13, dark); h.box(2.92, 2.94, 1.09, 1.26, 1.34 * k - 0.1, 1.34 * k + 0.1, '#e9e2c0'); h.box(3.1, 3.3, 0.68, 0.82, 0.62 * k - 0.05, 0.62 * k + 0.05, BLACK);
+    grille(h, -2.7, -1.95, 0.7 * k - 0.36, 0.7 * k + 0.36, 1.655, 6);
+    badge(h, [-2.26, 1.19, 1.885 * k], k, 0, [-0.24, 0.24, -0.15, 0.15, '#2f5f9e'], [-0.24, 0.24, -0.035, 0.035, '#f0c53a'], [-0.1, -0.03, -0.15, 0.15, '#f0c53a']);
+  });
+  // on the roof: the commander right of the middle under a ring of glass, the driver left, the radioman facing back
+  cupola(t, -0.9, 0.6, 0.42, 0.01, deck, top); t.box(-0.62, -0.4, 0.16, 0.4, 0.46, 0.74, dark); t.box(-0.4, -0.38, 0.19, 0.37, 0.49, 0.71, LENS); mg(t, -0.5, 0.42, 1.12); t.box(-0.85, -0.7, 0, 0.36, 1.08, 1.16, dark);
+  t.box(-0.86, -0.3, 0.0, 0.14, -0.76, -0.16, dark); t.box(-0.3, -0.24, 0.02, 0.15, -0.7, -0.22, LENS); t.drum(-1.25, -0.45, 0.24, 0.02, 0.09, top, 10); t.box(-2.3, -1.45, 0.03, 0.09, -0.2, 0.2, dark); for (const x of [-1.6, -1.85, -2.1]) { t.drum(x, 0, 0.08, 0.09, 0.2, BLACK, 6); } t.tube(-3.3, -2.5, 0.09, 0.09, 0.1, 1.4, '#6d5a49', 8);
+  // gun: fixed in the hull, its jacket running back up the glacis to a point; the whole tank tips to lay it
+  g.solid([[[1.0, -0.17, -0.24], [1.0, 0.18, -0.24], [1.0, 0.18, 0.24], [1.0, -0.17, 0.24]], [[1.0, 0.18, -0.24], [-1.3, 0.3, -0.02], [-1.3, 0.3, 0.02], [1.0, 0.18, 0.24]], [[1.0, -0.17, 0.24], [1.0, 0.18, 0.24], [-1.3, 0.3, 0.02], [-1.3, 0.1, 0.02]], [[1.0, -0.17, -0.24], [1.0, 0.18, -0.24], [-1.3, 0.3, -0.02], [-1.3, 0.1, -0.02]], [[1.0, -0.17, -0.24], [1.0, -0.17, 0.24], [-1.3, 0.1, 0.02], [-1.3, 0.1, -0.02]]], pale);
+  g.tube(0.95, 1.2, 0.2, 0.16, 0, 0, dark); barrel(g, 0, [1.15, 3.2, 0.1, 0.088, top], [1.82, 2.3, 0.15, 0.15, top], [3.16, 3.52, 0.125, 0.125, dark], [3.52, 3.53, 0.06, 0.06, BLACK]);
+  return { hull: h, turret: t, gun: g, ring: [0, 1.64, 0], trunnion: [1.8, -0.26, 0], muzzle: 3.53, sight: [-0.35, 0.34, 0.6], roof: 1.95, fixed: true, tips: true,
+    armor: { hull: [slabFaces(side, -1.76, 1.76)], turret: [] },
+    track: { z: 1.4, w: 0.66, top: 0.92, front: 2.95, back: -3.05, r: 0.34, y: 0.62 }, wheels: { n: 4, r: 0.4, from: 1.75, to: -1.95, y: 0.42 }, wheel: ['#56633f', '#2e2f28'], camo: ['#6f5b3d', '#3a452d'] };
+}
+
+function fv4005() {
+  const [base, deck, top, pale, dark] = ['#475236', '#546243', '#667452', '#768464', '#3a442d'], h = new Mesher(), t = new Mesher(), g = new Mesher();
+  const side = [[3.72, 0.98], [2.8, 1.58], [-3.5, 1.58], [-3.8, 1.1], [-3.45, 0.46], [3.05, 0.46]];
+  h.slab(side, -0.98, 0.98, top, base);
+  two((k) => {
+    h.box(-3.85, 3.75, 1.02, 1.08, k > 0 ? 0.98 : -1.69, k > 0 ? 1.69 : -0.98, dark); h.box(3.1, 3.8, 1.06, 1.14, 1.32 * k - 0.36, 1.32 * k + 0.36, base);
+    for (const [x0, x1] of [[2.3, 1.3], [1.24, 0.36], [0.3, -0.66], [-0.72, -1.6]]) { h.box(x1, x0, 1.08, 1.5, 1.32 * k - 0.26, 1.32 * k + 0.26, deck); h.box(x1 + 0.06, x0 - 0.06, 1.5, 1.53, 1.32 * k - 0.2, 1.32 * k + 0.2, dark); }
+    for (let i = 0; i < 4; i++) { h.box(2.9 - i * 1.6 - 1.54, 2.9 - i * 1.6, 0.62, 1.04, 1.7 * k - 0.02, 1.7 * k + 0.02, i % 2 ? shade(base, 0.92) : base); }
+    h.tube(-3.6, -1.75, 0.1, 0.1, 1.24, 1.34 * k, '#6a5a48', 8); grille(h, -2.72, -2.0, 0.54 * k - 0.4, 0.54 * k + 0.4, 1.58, 6); grille(h, -3.42, -2.82, 0.54 * k - 0.4, 0.54 * k + 0.4, 1.58, 5);
+    lampsAt(h, 3.0, 1.42, 0.62, dark); h.box(3.4, 3.62, 0.72, 0.86, 0.6 * k - 0.05, 0.6 * k + 0.05, BLACK);
+  });
+  h.box(1.9, 2.5, 1.58, 1.64, 0.26, 0.92, base); h.box(2.5, 2.56, 1.58, 1.7, 0.36, 0.84, LENS); for (let i = 0; i < 5; i++) { h.box(2.86 + i * 0.13, 2.94 + i * 0.13, 1.5 - i * 0.085, 1.58 - i * 0.085, -0.5, -0.12, '#4c463b'); }
+  // a barn of thin plate, taller than most tanks
+  const lo = sym([[2.29, 0.58], [1.82, 1.23], [-1.91, 1.23]]), hi = sym([[1.98, 0.5], [1.56, 1.06], [-1.78, 1.06]]);
+  t.drum(0, 0, 1.15, -0.06, 0.06, dark, 16); t.loft(lo, 0.04, hi, 1.92, base, top); t.box(-2.04, -1.84, 0.25, 1.65, -0.52, 0.52, dark); two((k) => t.box(-2.07, -2.03, 0.4, 1.5, 0.26 * k - 0.02, 0.26 * k + 0.02, BLACK));
+  two((k) => { t.box(0.8, 1.36, 1.92, 1.97, 0.46 * k - 0.28, 0.46 * k + 0.28, deck); t.box(1.4, 1.52, 1.92, 2.05, 0.36 * k - 0.12, 0.36 * k + 0.12, LENS); t.tube(1.9, 2.9, 0.012, 0.005, -1.5, 0.66 * k, BLACK, 4, true);
+    for (const x of [-1.1, -0.1, 0.9]) { t.box(x - 0.02, x + 0.02, 0.1, 1.86, 1.15 * k - 0.1, 1.15 * k + 0.07, dark); }
+    badge(t, [-0.6, 1.0, 1.149 * k], k, 0.0904, [-0.36, 0.36, -0.22, 0.22, '#2b3d73'], ...[[0.11, '#efe9d8'], [0.04, '#b8322a']].flatMap(([w, c]) => [1, -1].map((s) => [[-0.36, -0.22 * s], [-0.36 + w, -0.22 * s], [0.36, 0.22 * s], [0.36 - w, 0.22 * s], c])), [-0.36, 0.36, -0.075, 0.075, '#efe9d8'], [-0.075, 0.075, -0.22, 0.22, '#efe9d8'], [-0.36, 0.36, -0.04, 0.04, '#b8322a'], [-0.04, 0.04, -0.22, 0.22, '#b8322a']); });
+  t.box(-1.6, -0.9, 1.92, 1.96, -0.42, 0.42, deck); t.drum(-0.95, -0.7, 0.17, 1.92, 2.05, dark, 8);
+  g.box(-0.1, 0.28, -0.42, 0.42, -0.48, 0.48, pale); barrel(g, 0, [0.25, 1.7, 0.25, 0.235, top], [1.65, 6.2, 0.18, 0.165, top], [2.85, 3.55, 0.27, 0.27, pale], [6.2, 6.21, 0.1, 0.1, BLACK]); g.tube(1.55, 1.72, 0.25, 0.25, 0, 0, dark);
+  const box = sym([[2.05, 0.95], [1.6, 1.2], [-1.9, 1.2]]);
+  return { hull: h, turret: t, gun: g, ring: [-0.3, 1.6, 0], trunnion: [1.95, 0.82, 0], muzzle: 6.21, sight: [1.62, 1.82, 0.36], roof: 3.55,
+    armor: { hull: [slabFaces(side, -1.6, 1.6)], turret: [loftFaces(box, 0, box, 1.92)] },
+    track: { z: 1.34, w: 0.6, top: 0.94, front: 3.3, back: -3.45, r: 0.36, y: 0.64 }, wheels: { n: 6, r: 0.38, from: 2.3, to: -2.55, y: 0.41 }, wheel: ['#475236', '#2e2f28'] };
+}
+
+/** The boss, for when there is a forest for it to live in. */
+function leopard2() {
+  const [base, deck, top, pale, dark] = NATO, h = new Mesher(), t = new Mesher(), g = new Mesher();
+  h.slab([[3.72, 1.16], [2.5, 1.7], [-3.5, 1.7], [-3.8, 1.2], [-3.4, 0.5], [3.1, 0.5]], -1.1, 1.1, deck, base); h.solid([[[3.84, 1.18, -1.2], [3.84, 1.18, 1.2], [2.75, 1.72, 1.25], [2.75, 1.72, -1.25]], [[3.84, 1.18, -1.2], [3.84, 1.18, 1.2], [3.3, 0.74, 1.15], [3.3, 0.74, -1.15]], [[3.84, 1.18, 1.2], [2.75, 1.72, 1.25], [3.3, 0.74, 1.15]], [[3.84, 1.18, -1.2], [2.75, 1.72, -1.25], [3.3, 0.74, -1.15]]], pale);
+  two((k) => {
+    h.box(-3.7, 2.7, 1.1, 1.7, k > 0 ? 1.1 : -1.6, k > 0 ? 1.6 : -1.1, base);
+    for (const [x0, x1] of [[3.84, 2.5], [2.46, 1.2], [1.16, -0.1], [-0.14, -1.4], [-1.44, -2.5], [-2.54, -3.1]]) { const b = x0 > 1; h.box(x1, x0, 0.72, b ? 1.62 : 1.55, 1.62 * k - (k > 0 ? 0 : b ? 0.3 : 0.18), 1.62 * k + (k > 0 ? (b ? 0.3 : 0.18) : 0), b ? top : base); }
+    h.drum(-3.0, 0.6 * k, 0.46, 1.7, 1.76, dark, 14); grille(h, -2.45, -1.7, 0.75 * k - 0.4, 0.75 * k + 0.4, 1.7, 5); h.box(-3.9, -3.74, 1.05, 1.5, 0.75 * k - 0.6, 0.75 * k + 0.6, dark);
+  });
+  lampsAt(h, 3.1, 1.5, 1.3, dark); h.box(2.0, 2.6, 1.7, 1.76, 0.18, 0.82, deck);
+  const lo = sym([[2.05, 0.45], [1.3, 1.45], [-2.3, 1.5], [-2.5, 1.3]]), mid2 = sym([[2.92, 0.36], [1.62, 1.72], [-2.2, 1.74], [-2.5, 1.5]]), hi = sym([[1.72, 0.42], [1.2, 1.3], [-2.35, 1.32], [-2.45, 1.1]]);
+  t.drum(0, 0, 1.2, -0.06, 0.06, dark, 16); t.loft(lo, 0.05, mid2, 0.42, dark); t.loft(mid2, 0.42, hi, 0.84, base, top);
+  t.box(1.0, 1.62, 0.84, 1.08, 0.42, 0.92, dark); t.box(1.62, 1.64, 0.88, 1.04, 0.48, 0.86, LENS); cupola(t, 0.3, 0.6, 0.38, 0.84, deck, pale); t.drum(0.18, -0.62, 0.36, 0.84, 0.92, deck, 10);
+  t.drum(-0.42, 0.3, 0.2, 0.84, 1.15, dark, 8); t.box(-0.62, -0.22, 1.12, 1.45, 0.1, 0.5, pale); t.box(-0.22, -0.2, 1.17, 1.4, 0.15, 0.45, LENS); t.drum(-0.62, -0.5, 0.2, 0.84, 1.1, dark, 8); t.box(-0.85, -0.35, 1.08, 1.35, -0.72, -0.28, deck); t.tube(-0.4, 0.75, 0.035, 0.028, 1.25, -0.5, BLACK, 6);
+  t.box(-2.24, -1.34, 0.84, 0.95, 0.2, 1.1, deck); t.box(-2.24, -1.34, 0.84, 0.92, -1.1, -0.2, deck);
+  two((k) => { t.box(-2.95, -2.48, 0.2, 0.7, 0.75 * k - 0.65, 0.75 * k + 0.65, dark); for (let i = 0; i < 5; i++) { t.box(-0.02, 0.28, -0.055, 0.055, -0.05, 0.05, dark, { turn: 0.6 * k, tilt: 0.5, at: [-0.5 - i * 0.2, 0.5, 1.7 * k] }); } t.tube(0.84, 2.2, 0.014, 0.005, -2.2, 1.0 * k, BLACK, 4, true); cross(t, [0.55, 0.55, 1.62 * k], k); });
+  g.box(-0.2, 0.62, -0.26, 0.26, -0.32, 0.32, pale); barrel(g, 0, [0.6, 1.6, 0.14, 0.13, top], [1.55, 2.35, 0.175, 0.175, pale], [2.3, 3.9, 0.12, 0.112, top], [3.85, 5.1, 0.095, 0.088, top], [5.04, 5.2, 0.115, 0.115, dark], [5.2, 5.21, 0.06, 0.06, BLACK]);
+  const box = sym([[2.4, 0.95], [1.55, 1.68], [-2.5, 1.6]]);
+  return { hull: h, turret: t, gun: g, ring: [-0.1, 1.72, 0], trunnion: [1.9, 0.44, 0], muzzle: 5.21, roof: 2.62,
+    armor: { hull: [upright(-3.7, 3.6, 0.5, 1.7, 1.8)], turret: [loftFaces(box, 0, box, 0.84)] },
+    track: { z: 1.4, w: 0.62, top: 1.04, front: 3.35, back: -3.5, r: 0.36, y: 0.66 }, wheels: { n: 7, r: 0.36, from: 2.45, to: -2.6, y: 0.39 }, wheel: ['#5d6848', '#2f302a'], camo: ['#5a4636', '#2c2d27'] };
+}
+
 /* ------------------------------------------------------------------ parts */
 
 function disc(m, [x, y, z], n, r, c) {
@@ -321,7 +484,7 @@ const plane = (pts, o) => {
   let d = n[0] * a[0] + n[1] * a[1] + n[2] * a[2];
   if (n[0] * o[0] + n[1] * o[1] + n[2] * o[2] > d) { n = n.map((q) => -q); d = -d; }
   const flat = Math.hypot(n[0], n[2]);
-  return { n, d, face: Math.abs(n[1]) > 0.93 ? 'roof' : Math.abs(n[0]) > flat * 0.72 ? (n[0] > 0 ? 'front' : 'rear') : 'side' };
+  return { n, d, face: Math.abs(n[1]) > 0.988 ? 'roof' : Math.abs(n[0]) > flat * 0.72 ? (n[0] > 0 ? 'front' : 'rear') : 'side' };
 };
 const slabFaces = (p, z0, z1) => p.map(([x, y], i) => { const [u, v] = p[(i + 1) % p.length], mid = [0, 1].map((k) => p.reduce((s, q) => s + q[k], 0) / p.length); return plane([[x, y, z0], [u, v, z0], [u, v, z1]], [...mid, 0]); })
   .concat([{ n: [0, 0, 1], d: z1, face: 'side' }, { n: [0, 0, -1], d: -z0, face: 'side' }]);
@@ -380,14 +543,14 @@ function smooth(geo) {
   return g;
 }
 
-const DESIGNS = { of40, tiger2, pz4, leopard1, panther, tiger1, jagdpanther, is4, isu152, obj268 };
+const DESIGNS = { of40, is7, hstvl, amx50, strv103, fv4005, leopard2, tiger2, pz4, leopard1, panther, tiger1, jagdpanther, is4, isu152, obj268 };
 
 /** What every tank of a kind shares: shapes are worked out once. */
 const built = new Map();
 function design(id) {
   if (!built.has(id)) {
     const d = DESIGNS[id]();
-    d.shapes = [d.hull, d.turret, d.gun].map((m) => { const g = m.geometry(); return { g, edge: new EdgesGeometry(g, 28), rim: smooth(g) }; });
+    d.shapes = [d.hull, d.turret, d.gun, ...(d.rock ? [d.rock] : [])].map((m) => { const g = m.geometry(); return { g, edge: new EdgesGeometry(g, 28), rim: smooth(g) }; });
     d.belts = [-1, 1].map((k) => belt(k, d.track));
     built.set(id, d);
   }
@@ -416,7 +579,8 @@ export class Model {
     });
     this.ink = new LineBasicMaterial({ color: '#262a1d', transparent: true, opacity: 0.55 });
     this.mass = [];
-    [this.body, this.turret, this.gun].forEach((to, i) => {
+    if (d.rock) { this.rocker = new Group(); this.rocker.position.copy(this.gun.position); this.turret.add(this.rocker); }           // the upper half of a turret that nods with its gun
+    [this.body, this.turret, this.gun, ...(d.rock ? [this.rocker] : [])].forEach((to, i) => {
       const s = d.shapes[i], mesh = new Mesh(s.g, i ? this.clean : this.paint), edge = new LineSegments(s.edge, this.ink), rim = new Mesh(s.rim, this.rim);
       mesh.castShadow = mesh.receiveShadow = true;
       rim.renderOrder = 5; to.add(mesh, edge, rim); this.mass.push(edge);
@@ -530,7 +694,7 @@ export class Model {
   renew() {
     for (const m of this.marks) { m.parent.remove(m); m.geometry.dispose(); }
     this.marks = []; this.look.char.value = 0; this.look.flash.value = 0;
-    this.turret.position.copy(this.rest.ring); this.turret.rotation.set(0, 0, 0); this.gun.position.set(...this.d.trunnion); this.gun.rotation.set(0, 0, 0);
+    this.turret.position.copy(this.rest.ring); this.turret.rotation.set(0, 0, 0); this.gun.position.set(...this.d.trunnion); this.gun.rotation.set(0, 0, 0); this.rocker?.rotation.set(0, 0, 0);
   }
 
   /** Thin ink lines only close to: far off they would turn a tank black. */

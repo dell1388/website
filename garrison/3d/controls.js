@@ -15,6 +15,8 @@ export class Controls {
       this.keys.add(e.code); if (e.code === 'Space') { this.tap = true; }
       if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight') && on.playing()) { this.toggled = !this.toggled; }
       if (e.code === 'Tab' && on.playing()) { on.chart(); }
+      if (e.code === 'KeyB') { on.beasts(); }
+      if (e.code === 'KeyH' && on.playing()) { on.log(); }
       if (e.code === 'KeyM') { on.mute(); }
       if (e.code === 'KeyR' && on.playing()) { on.reset(); }
       if ((e.code === 'Escape' || e.code === 'KeyP') && !this.locked) { on.pause(); }

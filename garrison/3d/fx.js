@@ -64,7 +64,7 @@ export class Fx {
   constructor(scene, block, fog) {
     this.block = block; this.scene = scene;
     const pic = puffPicture();
-    this.smoke = new Cloud(1100, pic, NormalBlending, fog); this.glow = new Cloud(560, pic, AdditiveBlending, fog);
+    this.smoke = new Cloud(1100, pic, NormalBlending, fog); this.glow = new Cloud(900, pic, AdditiveBlending, fog);
     this.bits = Array.from({ length: 150 }, () => null); this.nextBit = 0;
     this.bitMesh = new InstancedMesh(new BoxGeometry(1, 0.7, 0.8), new MeshLambertMaterial(), 150);
     this.bitMesh.castShadow = false; this.bitMesh.frustumCulled = false; this.bitMesh.setColorAt(0, new Color('#fff'));
@@ -127,6 +127,12 @@ export class Fx {
       this.light(p, 120 * k, '#fff0d0'); this.sparks(p, result === 'ricochet' ? off : n, result === 'ricochet' ? 26 : 18, result === 'ricochet' ? 26 : 11, [1, 0.92, 0.7]);
       this.puff(p, 4, { v: [n.x * 2, n.y * 2, n.z * 2], spread: 1, size: 0.4, grow: 1.3, life: 0.8, c: [0.7, 0.68, 0.64], a: 0.4 });
     }
+  }
+
+  /** A few sparks off a shell on its way. */
+  shed(b, dt) {
+    const v = b.v.length(), n = Math.ceil(v * dt * 0.35 * Math.max(0.6, b.gun / 105)), d = b.v;
+    for (let i = 0; i < n; i++) { const s = Math.random() * dt; this.glow.add({ x: b.p.x + d.x * s, y: b.p.y + d.y * s, z: b.p.z + d.z * s, vx: d.x * 0.03 + R(-2, 2), vy: d.y * 0.03 + R(-1, 2), vz: d.z * 0.03 + R(-2, 2), rise: -4, drag: 1, size: R(0.06, 0.14), life: R(0.15, 0.45), c: [1, 0.75, 0.35], to: [0.85, 0.2, 0.05], a: 0.9, quick: true }); }
   }
 
   blow(p) {

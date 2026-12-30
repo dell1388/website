@@ -42,13 +42,14 @@ new module needs a line there too.
 
 ## Garrison 3D (a test)
 
-`garrison/3d/` is a page of its own, `/garrison/3d/`: the city of the map in 3D with its ten enemy
-crews and its page pads, driven in the OF-40, to try whether the game is better seen from behind the
-turret. The country round the city and the other tanks you can pick are not in it yet. Nothing links
-to it and the 2D game doesn't use it. It reads the 2D game's own files (map, tank numbers, armor
-rules, enemy crews, pads, sound), so a change there shows here too, a new room or enemy included; an
-enemy of a new model needs a shape in `3d/tanks.js` and a line in HEFT in `3d/crews.js`. What its
-files do is at the top of `3d/main.js`.
+`garrison/3d/` is a page of its own, `/garrison/3d/`: the city of the map in 3D with everything the 2D
+game does there (your six tanks, the ten enemy crews, the page pads, the bestiary, the hit log), to try
+whether the game is better seen from behind the turret. The country round the city, its crews and the
+boss are not in it yet; the boss's model is. Nothing links to it and the 2D game doesn't use it. It reads
+the 2D game's own files (map, tank numbers, armor rules, enemy crews, pads, bestiary, sound), so a change
+there shows here too, a new room or enemy included. A new tank needs a shape in `3d/tanks.js`; an enemy
+one also a line in HEFT in `3d/crews.js`. What its files do is at the top of `3d/main.js`. What it
+remembers in the browser starts with `garrison3d.`.
 Changed one of them, or a 2D file it loads? Bump the versions in `garrison/3d/index.html`.
 
 `3d/vendor/three.js` is three.js 0.188 (MIT) cut down with esbuild to the names the page imports.

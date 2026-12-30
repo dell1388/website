@@ -10,38 +10,42 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Saira+Stencil+One&family=Oswald:wght@400;600&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet" />
   <link rel="icon" href="/favicon.ico" sizes="48x48" />
-  <link rel="stylesheet" href="style.css?v=3" />
+  <link rel="stylesheet" href="style.css?v=4" />
   <!-- As on the front page: every module with a version, so that no browser mixes old and new.
        The 2D game's files carry a number of this page's own. Changed one of them, or one here? Bump them all. -->
   <script type="importmap">
   { "imports": {
-    "/garrison/3d/block.js": "/garrison/3d/block.js?v=3",
-    "/garrison/3d/controls.js": "/garrison/3d/controls.js?v=3",
-    "/garrison/3d/crews.js": "/garrison/3d/crews.js?v=3",
-    "/garrison/3d/fx.js": "/garrison/3d/fx.js?v=3",
-    "/garrison/3d/mesh.js": "/garrison/3d/mesh.js?v=3",
-    "/garrison/3d/pads.js": "/garrison/3d/pads.js?v=3",
-    "/garrison/3d/tanks.js": "/garrison/3d/tanks.js?v=3",
-    "/garrison/3d/vendor/three.js": "/garrison/3d/vendor/three.js?v=3",
-    "/garrison/content/site.js": "/garrison/content/site.js?v=3d2",
-    "/garrison/content/tanks.js": "/garrison/content/tanks.js?v=3d2",
-    "/garrison/core/audio.js": "/garrison/core/audio.js?v=3d2",
-    "/garrison/core/rng.js": "/garrison/core/rng.js?v=3d2",
-    "/garrison/core/storage.js": "/garrison/core/storage.js?v=3d2",
-    "/garrison/entities/armor.js": "/garrison/entities/armor.js?v=3d2",
-    "/garrison/entities/enemy.js": "/garrison/entities/enemy.js?v=3d2",
-    "/garrison/entities/tank.js": "/garrison/entities/tank.js?v=3d2",
-    "/garrison/entities/target.js": "/garrison/entities/target.js?v=3d2",
-    "/garrison/render/brush.js": "/garrison/render/brush.js?v=3d2",
-    "/garrison/render/ground.js": "/garrison/render/ground.js?v=3d2",
-    "/garrison/render/models-enemy.js": "/garrison/render/models-enemy.js?v=3d2",
-    "/garrison/render/models.js": "/garrison/render/models.js?v=3d2",
-    "/garrison/render/palette.js": "/garrison/render/palette.js?v=3d2",
-    "/garrison/world/city.js": "/garrison/world/city.js?v=3d2",
-    "/garrison/world/geom.js": "/garrison/world/geom.js?v=3d2",
-    "/garrison/world/nav.js": "/garrison/world/nav.js?v=3d2",
-    "/garrison/world/wilds.js": "/garrison/world/wilds.js?v=3d2",
-    "/garrison/world/world.js": "/garrison/world/world.js?v=3d2"
+    "/garrison/3d/beasts.js": "/garrison/3d/beasts.js?v=4",
+    "/garrison/3d/block.js": "/garrison/3d/block.js?v=4",
+    "/garrison/3d/controls.js": "/garrison/3d/controls.js?v=4",
+    "/garrison/3d/crews.js": "/garrison/3d/crews.js?v=4",
+    "/garrison/3d/fx.js": "/garrison/3d/fx.js?v=4",
+    "/garrison/3d/garage.js": "/garrison/3d/garage.js?v=4",
+    "/garrison/3d/mesh.js": "/garrison/3d/mesh.js?v=4",
+    "/garrison/3d/pads.js": "/garrison/3d/pads.js?v=4",
+    "/garrison/3d/tanks.js": "/garrison/3d/tanks.js?v=4",
+    "/garrison/3d/trace.js": "/garrison/3d/trace.js?v=4",
+    "/garrison/3d/vendor/three.js": "/garrison/3d/vendor/three.js?v=4",
+    "/garrison/content/site.js": "/garrison/content/site.js?v=3d3",
+    "/garrison/content/tanks.js": "/garrison/content/tanks.js?v=3d3",
+    "/garrison/core/audio.js": "/garrison/core/audio.js?v=3d3",
+    "/garrison/core/rng.js": "/garrison/core/rng.js?v=3d3",
+    "/garrison/core/storage.js": "/garrison/core/storage.js?v=3d3",
+    "/garrison/entities/armor.js": "/garrison/entities/armor.js?v=3d3",
+    "/garrison/entities/enemy.js": "/garrison/entities/enemy.js?v=3d3",
+    "/garrison/entities/tank.js": "/garrison/entities/tank.js?v=3d3",
+    "/garrison/entities/target.js": "/garrison/entities/target.js?v=3d3",
+    "/garrison/render/brush.js": "/garrison/render/brush.js?v=3d3",
+    "/garrison/render/ground.js": "/garrison/render/ground.js?v=3d3",
+    "/garrison/render/models-enemy.js": "/garrison/render/models-enemy.js?v=3d3",
+    "/garrison/render/models.js": "/garrison/render/models.js?v=3d3",
+    "/garrison/render/palette.js": "/garrison/render/palette.js?v=3d3",
+    "/garrison/ui/bestiary.js": "/garrison/ui/bestiary.js?v=3d3",
+    "/garrison/world/city.js": "/garrison/world/city.js?v=3d3",
+    "/garrison/world/geom.js": "/garrison/world/geom.js?v=3d3",
+    "/garrison/world/nav.js": "/garrison/world/nav.js?v=3d3",
+    "/garrison/world/wilds.js": "/garrison/world/wilds.js?v=3d3",
+    "/garrison/world/world.js": "/garrison/world/world.js?v=3d3"
   } }
   </script>
 </head>
@@ -74,12 +78,13 @@
     <div id="toast"></div>
 
     <div class="tl panel"><span class="eyebrow" id="place">The Motor Pool</span><div class="score"><b id="score">0 : 0</b><span>you : them</span></div></div>
-    <div class="tr"><button id="mute" class="chip" title="Mute (M)">♪</button><button id="pause" class="chip" title="Pause (Esc)">☰</button><span id="fps"></span></div>
-    <ul id="log"></ul>
+    <div class="tr"><button id="mute" class="chip" title="Mute (M)">♪</button><button id="pause" class="chip" title="Pause (Esc)">☰</button><button id="logGo" class="chip" title="Hit log (H)">HITS</button><span id="fps"></span></div>
+    <div id="log" class="panel"><span class="eyebrow">last hits dealt</span><ul id="dealt"><li class="none">none yet</li></ul><span class="eyebrow">last hits received</span><ul id="taken"><li class="none">none yet</li></ul></div>
     <div class="bl panel">
-      <span class="eyebrow">OF-40</span>
+      <span class="eyebrow" id="mine">OF-40</span>
       <div class="hp"><i id="hp"></i><b id="hpn">1800</b></div>
       <div class="row"><span><b id="kmh">0</b> km/h</span><span><b id="range"></b></span><b id="load" class="ready">READY</b></div>
+      <div id="tally"></div>
     </div>
     <div class="br panel"><canvas id="map"></canvas></div>
     <div id="pad"><i id="nub"></i></div>
@@ -93,7 +98,7 @@
     <div class="panel card">
       <span class="eyebrow">garrison · 3D test</span>
       <h1>The city</h1>
-      <p>You have the OF-40 and start in the Motor Pool, where nobody shoots at you. Ten crews hold the north and Россия, over the bridges. The circle shows where your gun points and turns green when a shell would go through. Stand on a lit pad for three seconds to open its page.</p>
+      <p>You start in the Motor Pool, where nobody shoots at you. Shoot a parked tank to take it. Ten crews hold the north and Россия, over the bridges. The circle shows where your gun points and turns green when a shell would go through. Stand on a lit pad for three seconds to open its page.</p>
       <ul class="keys">
         <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>drive</span></li>
         <li><kbd>MOUSE</kbd><span>look and aim</span></li>
@@ -102,15 +107,25 @@
         <li><kbd>SHIFT</kbd><span>sight on and off</span></li>
         <li><kbd>WHEEL</kbd><span>sight power, or camera distance</span></li>
         <li><kbd>TAB</kbd><span>map of the city</span></li>
+        <li><kbd>B</kbd><span>bestiary: every tank's numbers</span></li>
+        <li><kbd>H</kbd><span>hit log on and off</span></li>
         <li><kbd>R</kbd><span>back to the start</span></li>
         <li><kbd>ESC</kbd><span>pause</span></li>
       </ul>
       <p class="keysTouch">Drag on the left to drive, on the right to aim. FIRE and SIGHT are on the right. Tap the map to open it. Turn the phone sideways.</p>
-      <div class="go"><button id="go" disabled>…</button><a href="/">the 2D game</a></div>
+      <div class="go"><button id="go" disabled>…</button><button id="beastsGo" type="button">TANKS</button><a href="/">the 2D game</a></div>
+      <p class="links"><a href="/clockwords/">Word War 3</a> <a href="/wizardgame/">Aetherfall</a> <a href="/vehicle-spotter/">Vehicle Spotter</a> <a href="/russian/">Россия</a> <a href="/baby-names/">Name Nursery</a> <a href="/friends/">Friends</a> <a href="/classic.html">Field Notes</a></p>
       <p id="wait">Building the city…</p>
     </div>
   </div>
 
-  <script type="module" src="main.js?v=3"></script>
+  <div id="bestiary" class="hidden" role="dialog" aria-label="Bestiary">
+    <div class="panel beast-panel">
+      <div class="beast-top"><h2>BESTIARY</h2><button type="button" class="chip" data-close>✕ close</button></div>
+      <div class="beast-body"><div id="bestiaryList" class="beast-list"></div><div id="bestiaryCard" class="beast-card"></div></div>
+    </div>
+  </div>
+
+  <script type="module" src="main.js?v=4"></script>
 </body>
 </html>
