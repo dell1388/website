@@ -42,10 +42,10 @@ const Bodied = (Base) => class extends Base {
     const f = (h(2.5, -1.3) + h(2.5, 1.3)) / 2, b = (h(-2.5, -1.3) + h(-2.5, 1.3)) / 2, r = (h(1.5, 1.4) + h(-1.5, 1.4)) / 2, l = (h(1.5, -1.4) + h(-1.5, -1.4)) / 2;
     const k = 14;
     this.high = near(this.high ?? 0, (f + b + r + l) / 4, k, dt); this.tip = near(this.tip, Math.atan((f - b) / 5), k, dt); this.lean = near(this.lean, -Math.atan((r - l) / 2.8), k, dt);
-    // springs: squat when it pulls away, dive when it brakes, lean out of a turn
+    // springs: squat when it pulls away, dive when it brakes, lean out of a turn (a hull turning right tips left: minus)
     const v = this.speed / M, a = dt > 0 ? clamp((v - this.wasV) / dt, -16, 16) : 0, w = dt > 0 ? angleDelta(this.wasA, this.angle) / dt : 0;
     this.wasV = v; this.wasA = this.angle;
-    const want = [a * 0.0052, v * w * 0.0035];
+    const want = [a * 0.0052, -v * w * 0.0035];
     for (let i = 0; i < 2; i++) { this.rockV[i] += ((want[i] - this.rock[i]) * 95 - this.rockV[i] * 9) * dt; this.rock[i] = clamp(this.rock[i] + this.rockV[i] * dt, -0.12, 0.12); }
     m.root.position.set(x, this.high, z);
     m.root.rotation.set(this.lean, -this.angle, this.tip, 'YZX');
@@ -89,7 +89,7 @@ const Bodied = (Base) => class extends Base {
     const { o, d } = this.bore();
     this.kickT = 1;
     const rel = this.yaw, big = (this.spec.gun / 105) * (this.reloadTime < 1 ? 0.3 : 1);                // an autocannon taps
-    this.rockV[0] += Math.cos(rel) * 0.62 * big; this.rockV[1] += Math.sin(rel) * 0.75 * big;
+    this.rockV[0] += Math.cos(rel) * 0.62 * big; this.rockV[1] -= Math.sin(rel) * 0.75 * big;
     this.speed -= 6 * big * Math.cos(rel);
     return { p: o.clone(), v: d.clone().multiplyScalar(this.shellSpeed3), team: this.team, spec: this.spec, gun: this.spec.gun, pen: this.pen, damage: this.damage, life: 2.6, from: o.clone() };
   }

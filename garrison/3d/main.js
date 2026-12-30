@@ -189,6 +189,7 @@ class Game {
       const n = Math.ceil(dt / (1 / 60) - 0.15) || 1;
       for (let i = 0; i < n; i++) { this.update(dt / n); }
     } else if (this.state === 'ready') { this.look.yaw += dt * 0.05; }
+    for (const k of this.tanks) { k.model3.wind(); }
     this._camera(dt); this._show(dt);
     this.block.work(this.me.x / M, this.me.y / M, this.state === 'play' ? 3 : 14);
     this.fx.lens(innerHeight * this.sharp, this.cam.fov); this.fx.step(this.state === 'paused' ? 0 : dt, this.cam.position);

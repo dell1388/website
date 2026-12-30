@@ -543,6 +543,9 @@ function smooth(geo) {
   return g;
 }
 
+const LINK = 0.15;                                             // m from one track link to the next
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
 const DESIGNS = { of40, is7, hstvl, amx50, strv103, fv4005, leopard2, tiger2, pz4, leopard1, panther, tiger1, jagdpanther, is4, isu152, obj268 };
 
 /** What every tank of a kind shares: shapes are worked out once. */
@@ -593,7 +596,7 @@ export class Model {
     });
     this._wheels(d);
     this.root.traverse((o) => { if (o.isMesh && o.material !== this.rim) { Object.assign(o.material, { stencilWrite: true, stencilRef: ref, stencilFunc: AlwaysStencilFunc, stencilZPass: ReplaceStencilOp }); } });
-    this.roll = [0, 0];
+    this.roll = [0, 0]; this.due = [0, 0];
     this.marks = [];
     this.inv = { hull: new Matrix4(), turret: new Matrix4() };
     this.rest = { ring: this.turret.position.clone() };
@@ -648,11 +651,18 @@ export class Model {
     this.wheels.instanceMatrix.needsUpdate = true;
   }
 
-  /** Metres each track has run since the last call. */
-  run(left, right) {
-    if (Math.abs(left) + Math.abs(right) < 1e-5) { return; }
-    this.roll[0] += left; this.roll[1] += right;
-    this.belts[0].offset.y = (this.roll[0] / 0.6) % 1; this.belts[1].offset.y = (this.roll[1] / 0.6) % 1;
+  /** Metres each track has run since the last call. Shown by wind(). */
+  run(left, right) { this.due[0] += left; this.due[1] += right; }
+
+  /**
+   * Once a picture: move the links and the wheels on. The belt's picture runs from the top forward, down the front
+   * and back along the ground, so driving forward slides it down its own scale. A link or a spoke that moved half its
+   * spacing between two pictures would look as if it ran backward, so neither is let go that far in one.
+   */
+  wind() {
+    const [l, r] = this.due; if (Math.abs(l) + Math.abs(r) < 1e-5) { return; }
+    this.due = [0, 0];
+    [l, r].forEach((d, i) => { this.belts[i].offset.y = (this.belts[i].offset.y - clamp(d, -LINK * 0.36, LINK * 0.36) / (LINK * 4)) % 1; this.roll[i] += clamp(d, -0.13, 0.13); });
     this._turnWheels(this.roll);
   }
 
