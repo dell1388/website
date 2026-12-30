@@ -34,7 +34,7 @@ const TRAIN = 0.16;
  */
 const AIM = {
   strv103: [0.1, 5, 1], of40: [0.15, 2, 0.9], hstvl: [0.15, 2, 0.8], is7: [0.2, 3, 1.1], amx50: [0.2, 3, 1], fv4005: [0.25, 3.5, 1.8],
-  pz4: [0.22, 3, 0.9], leopard1: [0.16, 2.6, 0.9], panther: [0.16, 3, 1], tiger1: [0.18, 3, 1.1], tiger2: [0.15, 3.2, 1.2], leopard2: [0.1, 1.7, 0.8],
+  pz4: [0.22, 3, 0.9], leopard1: [0.16, 2.6, 0.9], panther: [0.16, 3, 1], tiger1: [0.18, 3, 1.1], tiger2: [0.15, 3.2, 1.2], jagdtiger: [0.12, 3.6, 1.5], leopard2: [0.1, 1.7, 0.8],
   jagdpanther: [0.12, 3.4, 1.2], is4: [0.22, 3.2, 1.3], isu152: [0.24, 3.5, 1.6], obj268: [0.18, 3.5, 1.4],
 };
 
@@ -310,7 +310,7 @@ export class Player extends Bodied(Hulled(Tank)) {
 /** What each weighs, felt: [hull turn, turret rad/s, how much it gathers way, share of its 2D pace]. The Leopard's 97 km/h is for a flat map. */
 const HEFT = {
   pz4: [0.46, 0.8, 3.6, 1], leopard1: [0.52, 0.95, 4.6, 0.68], panther: [0.42, 0.75, 3.4, 1], tiger1: [0.36, 0.6, 2.8, 1], tiger2: [0.34, 0.62, 2.6, 1],
-  jagdpanther: [0.42, 0.5, 3, 1], is4: [0.34, 0.6, 2.6, 1], isu152: [0.36, 0.4, 2.8, 1], obj268: [0.42, 0.5, 3, 1],
+  jagdpanther: [0.42, 0.5, 3, 1], jagdtiger: [0.3, 0.4, 2.2, 1], is4: [0.34, 0.6, 2.6, 1], isu152: [0.36, 0.4, 2.8, 1], obj268: [0.42, 0.5, 3, 1],
   leopard2: [0.5, 0.95, 4.4, 0.8],
 };
 

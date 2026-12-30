@@ -30,7 +30,7 @@ import { ROLL } from '../content/tanks.js';
 /** Combat weight in tonnes: War Thunder's cards, December 2026 (the Leopard 2A7+ is the 2A7V's, as its armor is). */
 export const TONS = {
   is7: 68, hstvl: 20, amx50: 57.8, strv103: 42.5, of40: 43, fv4005: 50,
-  pz4: 23.7, leopard1: 40, panther: 44.8, tiger1: 57.3, tiger2: 69.8, jagdpanther: 46, leopard2: 66.3,
+  pz4: 23.7, leopard1: 40, panther: 44.8, tiger1: 57.3, tiger2: 69.8, jagdtiger: 75.2, jagdpanther: 46, leopard2: 66.3,
   is4: 60, isu152: 46, obj268: 50,
 };
 

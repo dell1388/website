@@ -8,18 +8,18 @@
 import { Mesher, shade } from './mesh.js';
 import { BLACK, STEEL, WOOD, RUBBER, two, at, cut, patch, hatch, lid, scope, blocks, grille, fan, lamp, hook, bolts, rail, tool, chest, spares, aerial, mg, gunTube, baffles, balken, plate, skirts, zones, whole, slabRings, trackZones } from './parts.js';
 
-const [base, deck, top, pale, dark] = ['#b59b63', '#bda46c', '#c6ae78', '#d0bb8a', '#7d6a42'];
-const CAMO = ['#5f6b40', '#74492f'], WHEEL = ['#a08a58', '#35322b'], RUST = '#54443a', LIGHT = 0.02;
+export const [base, deck, top, pale, dark] = ['#b59b63', '#bda46c', '#c6ae78', '#d0bb8a', '#7d6a42'];
+export const CAMO = ['#5f6b40', '#74492f'], WHEEL = ['#a08a58', '#35322b'], RUST = '#54443a', LIGHT = 0.02;
 
 /** The round cupola with its ring of vision blocks, and the rail for a machine gun. */
-function cupola(t, x, y, z, r, h, { n = 7, ring = true, from = 0.45 } = {}) {
+export function cupola(t, x, y, z, r, h, { n = 7, ring = true, from = 0.45 } = {}) {
   t.soft(35, () => t.skin([[r, 0], [r, h * 0.35], [r * 0.93, h * 0.72], [r * 0.8, h]].map(([q, v]) => Array.from({ length: 20 }, (_, i) => [x + Math.cos((i / 20) * 6.2832) * q, y + v, z + Math.sin((i / 20) * 6.2832) * q])), base));
   blocks(t, x, y + h * 0.4, z, r * 0.94, n, deck, { from, h: h * 0.42, w: r * 0.42 }); hatch(t, x, y + h, z, r * 0.6, deck, { h: 0.03, turn: 2.4 });
   if (ring) { t.quiet(() => { const R = r * 1.02; for (let i = 0; i < 24; i++) { const a = (i / 24) * 6.2832, b = ((i + 1) / 24) * 6.2832; t.pipe([[x + Math.cos(a) * R, y + h + 0.045, z + Math.sin(a) * R], [x + Math.cos(b) * R, y + h + 0.045, z + Math.sin(b) * R]], 0.016, dark, 4); } }); }
 }
-const cable = (m, pts, c = STEEL) => { m.pipe(pts, 0.018, c, 5); for (const e of [0, pts.length - 1]) { const [x, y, z] = pts[e]; m.quiet(() => m.box(x - 0.07, x + 0.07, y - 0.025, y + 0.025, z - 0.045, z + 0.045, shade(c, 0.8))); } };
+export const cable = (m, pts, c = STEEL) => { m.pipe(pts, 0.018, c, 5); for (const e of [0, pts.length - 1]) { const [x, y, z] = pts[e]; m.quiet(() => m.box(x - 0.07, x + 0.07, y - 0.025, y + 0.025, z - 0.045, z + 0.045, shade(c, 0.8))); } };
 /** Exhaust pipes that curl up behind. */
-const flue = (h, x, y, z, up, back) => { h.lathe([[x + 0.02, 0.1], [x - 0.02, 0.12]], y, z, dark, 10); h.pipe([[x, y, z], [x - back * 0.5, y + up * 0.15, z], [x - back * 0.85, y + up * 0.45, z], [x - back, y + up * 0.85, z], [x - back * 1.35, y + up, z]], [0.1, 0.1, 0.085, 0.075, 0.07], RUST, 8); };
+export const flue = (h, x, y, z, up, back) => { h.lathe([[x + 0.02, 0.1], [x - 0.02, 0.12]], y, z, dark, 10); h.pipe([[x, y, z], [x - back * 0.5, y + up * 0.15, z], [x - back * 0.85, y + up * 0.45, z], [x - back, y + up * 0.85, z], [x - back * 1.35, y + up, z]], [0.1, 0.1, 0.085, 0.075, 0.07], RUST, 8); };
 
 /* ------------------------------------------------------------------ Tiger II, with Henschel's turret */
 
@@ -73,8 +73,62 @@ export function tiger2() {
     armor: { hull: [zones(slabRings(side, -0.96, 0.96), 'hull'), zones(whole(up), 'hull'), ...trackZones(track, wheels)], turret: [zones(whole(T), 'turret'), zones(whole([cut(1.5, [[0, 1.95], [0.36, 2.05], [0.36, 2.56], [0, 2.68]]), cut(2.2, [[0, 2.1], [0.2, 2.15], [0.2, 2.46], [0, 2.52]])]), 'turret', { all: 'front' })] } };
 }
 
+/* ------------------------------------------------------------------ Jagdtiger, on Henschel's running gear, with the 128 mm */
+
+export function jagdtiger() {
+  const h = new Mesher(), t = new Mesher(), g = new Mesher();
+  const side = [[3.6, 1.06], [2.52, 1.84], [-3.5, 1.84], [-3.28, 0.98], [-3.2, 0.5], [2.98, 0.5]];
+  h.slab(side, -0.96, 0.96, base, base);
+  const up = [at(1.34, [[3.24, 1.5], [-3.38, 1.5]]), at(1.84, [[2.52, 1.28], [-3.5, 1.28]])];
+  h.body(up, base);
+  h.box(3.02, 3.62, 1.0, 1.05, -0.96, 0.96, dark);
+  // the machine gun's ball in its round collar, the driver's side of the plate bare; the lamp in the middle
+  h.soft(60, () => { for (const [r, d] of [[0.21, 0.02], [0.13, 0.1]]) { h.pipe([[2.82, 1.6, 0.55], [2.82 + d * 0.62 + 0.02, 1.6 + d * 0.78 + 0.02, 0.55]], r, deck, 14); } }); h.pipe([[2.86, 1.66, 0.55], [3.2, 1.66, 0.55]], 0.024, BLACK, 6);
+  lamp(h, 3.1, 1.74, 0, dark, 0.085); h.box(2.98, 3.06, 1.44, 1.68, -0.02, 0.02, dark);
+  // the frame that holds the gun on the march, folded forward on the glacis
+  two((k) => h.pipe([[2.68, 1.76, 0.1 * k], [3.3, 1.33, 0.52 * k]], 0.03, dark, 6)); h.pipe([[3.2, 1.42, -0.44], [3.2, 1.42, 0.44]], 0.022, dark, 6); h.box(2.56, 2.72, 1.72, 1.86, -0.14, 0.14, dark);
+  two((k) => {
+    h.box(3.26, 3.36, 1.26, 1.38, 0.52 * k - 0.06, 0.52 * k + 0.06, dark);
+    const F = [[3.72, 1.1], [3.6, 1.29], [3.4, 1.43], [3.08, 1.51]]; h.soft(45, () => { for (let i = 0; i < 3; i++) { const [a, b] = F[i], [c, d] = F[i + 1]; plate(h, [[a, b, 0.98 * k], [c, d, 0.98 * k], [c, d - 0.02, 1.48 * k], [c, d - 0.14, 1.82 * k], [a, b - (i ? 0.12 : 0.03), 1.82 * k]], [0, -0.025, 0], base); } });
+    for (const [a, b, ya, yb] of [[3.08, 1.82, 1.5, 1.45], [1.8, 0.58, 1.45, 1.4], [0.56, -0.67, 1.4, 1.35], [-0.69, -1.85, 1.35, 1.3], [-1.87, -3.38, 1.3, 1.24]]) {
+      plate(h, [[a, ya, 1.46 * k], [b, yb, 1.46 * k], [b, yb - 0.1, 1.81 * k], [a, ya - 0.1, 1.81 * k]], [0, -0.02, 0], deck);
+      plate(h, [[a, ya - 0.1, 1.81 * k], [b, yb - 0.1, 1.81 * k], [b, 0.86, 1.82 * k], ...(a > 3 ? [[2.35, 0.86, 1.82 * k], [2.62, 1.1, 1.82 * k], [a, 1.14, 1.82 * k]] : [[a, 0.86, 1.82 * k]])], [0, 0, -0.012 * k], base);
+      if (a < 3) { h.box(a - 0.01, a + 0.04, 0.9, ya - 0.06, k > 0 ? 1.8 : -1.835, k > 0 ? 1.835 : -1.8, dark); }
+    }
+    h.box(-3.62, -3.28, 1.0, 1.3, k > 0 ? 1.0 : -1.76, k > 0 ? 1.76 : -1.0, base);
+    const W = (y) => 1.5 - (y - 1.34) * 0.44; cable(h, [[0.55, 1.71, (W(1.71) + LIGHT) * k], [0.0, 1.68, (W(1.68) + LIGHT) * k], [-1.3, 1.62, (W(1.62) + LIGHT) * k], [-2.4, 1.79, (W(1.79) + LIGHT) * k], [-2.95, 1.78, (W(1.78) + LIGHT) * k], [-3.1, 1.62, (W(1.62) + LIGHT) * k], [-2.95, 1.47, (W(1.47) + LIGHT) * k], [-1.3, 1.47, (W(1.47) + LIGHT) * k], [1.25, 1.6, (W(1.6) + LIGHT) * k]]);
+    h.quiet(() => { h.pipe([[0.4, 1.66, (W(1.66) + LIGHT) * k], [-1.8, 1.7, (W(1.7) + LIGHT) * k]], 0.02, WOOD, 5); h.pipe([[0.5, 1.56, (W(1.56) + LIGHT) * k], [-1.5, 1.54, (W(1.54) + LIGHT) * k]], 0.024, STEEL, 5); });
+    // hatches over driver and radioman, their periscopes
+    lid(h, [[2.24, 0.34 * k], [2.24, 0.84 * k], [2.02, 0.84 * k], [1.84, 0.62 * k], [1.84, 0.34 * k]], 1.84, 0.045, deck); scope(h, 2.38, 1.84, 0.54 * k, deck, { w: 0.24 }); h.box(1.62, 1.72, 1.84, 1.87, 0.72 * k - 0.05, 0.72 * k + 0.05, dark);
+    if (k < 0) { plate(h, [[2.52, 1.86, -0.24], [2.66, 1.76, -0.26], [2.66, 1.76, -0.72], [2.52, 1.86, -0.74]], [0.03, 0.05, 0], dark); } else { h.drum(2.32, 1.1, 0.21, 1.84, 1.89, deck, 16); }
+    fan(h, -2.48, 0.86 * k, 0.32, 1.84, deck); grille(h, -3.4, -3.02, 0.57 * k, 1.21 * k, 1.84, deck, { along: true }); grille(h, -1.93, -1.63, 0.57 * k, 1.21 * k, 1.84, deck, { along: true });
+    flue(h, -3.5, 1.42, 0.36 * k, 0.42, 0.34); h.box(-3.64, -3.42, 1.02, 1.45, 0.36 * k - 0.16, 0.36 * k + 0.16, dark); chest(h, -3.72, -3.44, 1.3, 1.62, 1.0 * k - 0.14, 1.0 * k + 0.14, base); h.pipe([[-3.42, 1.66, 1.2 * k], [-3.22, 1.32, 1.42 * k]], 0.05, dark, 6);
+    hook(h, 3.5, 0.98, 0.9 * k, STEEL, 1.3); hook(h, -3.4, 0.8, 0.7 * k, STEEL, 1.2);
+  });
+  // over the engine: the big lid with its two vents, the fillers
+  lid(h, [[-1.82, 0.38], [-1.82, -0.38], [-2.76, -0.38], [-2.76, 0.38]], 1.84, 0.045, deck); for (const x of [-2.04, -2.53]) { h.drum(x, 0, 0.2, 1.88, 1.94, top, 16); } for (const z of [-0.29, 0.29]) { h.drum(-3.2, z, 0.14, 1.82, 1.9, deck, 14); } h.drum(-2.98, 0, 0.16, 1.82, 1.88, deck, 14); bolts(h, [-0.5, -0.3, -0.1, 0.1, 0.3, 0.5].map((z) => [-3.44, 1.86, z]));
+  // the fighting room: its sides carry on the slope of the hull's
+  const lo = [[1.46, 1.29], [-1.62, 1.29]], hi = [[1.12, 0.92], [-1.42, 0.92]], T = [at(1.8, lo), at(2.79, hi)]; t.body(T, base);
+  const R = 2.79; t.drum(0.0, 0.34, 0.39, R - 0.02, R + 0.05, deck, 24); t.box(-0.2, 0.3, R + 0.04, R + 0.08, 0.28, 0.4, dark, { turn: 0.6, at: [0, 0, 0] }); scope(t, 0.0, R + 0.04, 0.3, deck, { w: 0.24, turn: 0.7 });
+  t.drum(0.7, 0.46, 0.27, R - 0.02, R + 0.07, deck, 20); scope(t, 0.72, R + 0.06, 0.46, deck, { w: 0.24, h: 0.1 }); hatch(t, -0.32, R, -0.6, 0.14, deck, { h: 0.05 }); t.drum(-0.01, -0.57, 0.11, R - 0.02, R + 0.09, dark, 12); t.drum(-0.52, -0.05, 0.15, R - 0.02, R + 0.05, deck, 14);
+  t.quiet(() => { for (let i = 0; i < 6; i++) { const w = 1.75 + i * 0.27, x = 1.18 + Math.cos(w) * 0.72, z = -0.05 - Math.sin(w) * 0.66; t.box(-0.1, 0.1, 0, 0.03, -0.1, 0.1, shade(deck, 0.86), { turn: w, at: [x, R, z] }); } }); t.box(0.46, 0.6, R, R + 0.13, -0.6, -0.48, dark); aerial(t, 0.4, R, 0.68, 0.85);
+  for (const x of [1.06, -1.36]) { two((k) => t.drum(x, 0.8 * k, 0.03, R, R + 0.05, dark, 8)); } t.box(1.12, 1.2, R - 0.12, R - 0.02, -0.05, 0.05, dark);
+  // the doors behind
+  { const D = (y, o) => -1.62 + (y - 1.8) * 0.202 - o; for (const k of [1, -1]) { plate(t, [[D(2.02, 0.05), 2.02, 0.02 * k], [D(2.6, 0.05), 2.6, 0.02 * k], [D(2.6, 0.05), 2.6, 0.42 * k], [D(2.02, 0.05), 2.02, 0.42 * k]], [0.05, 0, 0], deck); for (const y of [2.14, 2.48]) { t.box(D(y, 0.09), D(y, 0.0), y - 0.045, y + 0.045, k > 0 ? 0.38 : -0.52, k > 0 ? 0.52 : -0.38, dark); } } t.box(D(2.3, 0.12), D(2.3, 0.02), 2.2, 2.4, -0.05, 0.05, dark); }
+  two((k) => { for (const x of [-1.42, -0.52, 0.42]) { for (const y of [1.88, 2.25]) { spares(t, x, 5, y, 0.27, 1.37 - (y - 1.8) * 0.374, k, { w: 0.16, lean: 0.358 }); } } balken(t, [-0.65, 2.62, (1.29 - 0.82 * 0.374) * k], [0, 0.374, k], 0.8); });
+  // the pig's head: square at the plate, round where it takes the gun
+  g.soft(40, () => g.skin([[1.06, 0.66, 1.86, 2.72], [1.4, 0.64, 1.86, 2.7], [1.56, 0.62, 1.86, 2.68], [1.68, 0.54, 1.88, 2.62], [2.03, 0.29, 1.88, 2.45]].map(([x, z, a, b], j) => Array.from({ length: 16 }, (_, i) => { const w = (i / 16) * 6.2832, C = Math.cos(w), S = Math.sin(w), p = [0.4, 0.4, 0.4, 0.5, 0.85][j]; return [x, (a + b) / 2 + Math.sign(S) * Math.abs(S) ** p * (b - a) / 2, Math.sign(C) * Math.abs(C) ** p * z]; })), pale));
+  gunAt(g, 2.13, 0, (q) => { q.lathe([[2.0, 0.27], [2.02, 0.285], [2.08, 0.285], [2.1, 0.262], [2.42, 0.24], [2.43, 0.25], [2.5, 0.25], [2.51, 0.235], [2.58, 0.23], [2.62, 0.19]], 0, 0, deck, 20); gunTube(q, [[2.6, 0.18], [2.64, 0.15], [2.84, 0.118], [2.86, 0.112], [6.44, 0.078], [6.45, 0.09], [6.65, 0.09]], 0.055, top); });
+  g.box(1.88, 1.96, 2.44, 2.56, -0.04, 0.04, dark);
+  const xs = [2.36, 1.31, 0.26, -0.79, -1.82], mid = [1.835, 0.785, -0.265, -1.305];
+  const track = { z: 1.38, w: 0.8, front: [3.05, 0.88, 0.41], back: [-2.62, 0.69, 0.36], drive: 'front', pitch: 0.15, style: 'german', horns: [-0.2, 0.2], sag: 0.004, rest: xs.map((x) => [x, 0.56, 0.4]), sprocket: { teeth: 18, holes: 9 } };
+  const wheels = { x: [xs[0], mid[0], xs[1], mid[1], xs[2], mid[2], xs[3], mid[3], xs[4]], y: 0.5, r: 0.4, w: 0.12, tyre: 0.015, hub: 0.12, dish: 0.3, bolts: 12, boltR: 0.3, lay: [[0.3, -0.06], [0.12, -0.24]] };
+  return { hull: h, turret: t, gun: g, ring: [0, 1.84, 0], trunnion: [1.45, 2.13, 0], muzzle: 6.65, roof: 2.79, fixed: true, track, wheels, wheel: WHEEL, camo: CAMO,
+    armor: { hull: [zones(slabRings(side, -0.96, 0.96), 'hull'), zones(whole(up), 'hull'), ...trackZones(track, wheels)], turret: [zones(whole(T), 'turret'), zones(whole([cut(1.4, [[0, 1.86], [0.62, 1.86], [0.62, 2.68], [0, 2.7]]), cut(1.68, [[0, 1.87], [0.52, 1.92], [0.52, 2.6], [0, 2.64]]), cut(2.5, [[0, 1.88], [0.2, 1.95], [0.2, 2.32], [0, 2.4]])]), 'turret', { all: 'front' })] } };
+}
+
 /** A machine gun in a ball on a plate that leans back by `lean` rad. */
-const ball = (h, x, y, z, lean, r = 0.17) => { const n = [Math.cos(lean), Math.sin(lean)]; h.soft(60, () => h.pipe([[x - n[0] * 0.03, y - n[1] * 0.03, z], [x + n[0] * 0.05, y + n[1] * 0.05, z], [x + n[0] * 0.1, y + n[1] * 0.1, z]], [r, r, r * 0.66], deck, 16)); h.pipe([[x + n[0] * 0.05, y + n[1] * 0.05, z], [x + 0.42, y + n[1] * 0.08, z]], 0.026, BLACK, 6); };
+export const ball = (h, x, y, z, lean, r = 0.17) => { const n = [Math.cos(lean), Math.sin(lean)]; h.soft(60, () => h.pipe([[x - n[0] * 0.03, y - n[1] * 0.03, z], [x + n[0] * 0.05, y + n[1] * 0.05, z], [x + n[0] * 0.1, y + n[1] * 0.1, z]], [r, r, r * 0.66], deck, 16)); h.pipe([[x + n[0] * 0.05, y + n[1] * 0.05, z], [x + 0.42, y + n[1] * 0.08, z]], 0.026, BLACK, 6); };
 
 /* ------------------------------------------------------------------ Tiger I, late */
 

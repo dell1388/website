@@ -157,6 +157,13 @@ export const ENEMY_TANKS = {
     hull: [80, 40, 40], turret: [80, 50, 40], slope: { hull: 55, turret: 55 }, gun: 105, pen: 234, round: 'PzGr 39/43',
     ai: { sight: 1800, spread: 0.008 },
   },
+  jagdtiger: {
+    name: 'Jagdtiger', nation: 'Germany', kind: 'Tank destroyer',
+    tip: 'The wall on the square: 250 mm in front, and a gun that hurts anything. It turns like a barn, so get to its side.',
+    hp: 2200, speed: 50, reload: 5.2, damage: 1000, r: 19, muzzle: 53, shell: 1450, fixedTurret: true,
+    hull: [150, 80, 80], turret: [250, 80, 80], slope: { hull: 50, turret: 15 }, gun: 128, pen: 272, round: 'PzGr 43',
+    ai: { range: 340, retreat: 0, spread: 0.014 },
+  },
   leopard2: {
     name: 'Leopard 2A7+', nation: 'Germany', kind: 'Boss', role: 'Boss · main battle tank',
     tip: 'Nothing you have goes through its front. Get it to turn, stay close, and shoot its sides or its back.',

@@ -390,6 +390,8 @@ const MODELS = {
     },
   },
   ...ENEMY_MODELS,
+  // Garrison only: these are never drawn flat, only bumped into. Length, width, turret; off the drawings in axis.js and the rest.
+  jagdtiger: { L: 7.1, W: 3.64, T: { px: 0, f: 1.4, b: 1.6, hw: 1.2 } },
 };
 
 /** Draw a vehicle at t.x, t.y facing t.angle. */

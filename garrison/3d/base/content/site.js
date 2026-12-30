@@ -326,7 +326,7 @@ const enemies = [
   { id: 'north-street', model: 'panther', mode: 'patrol', route: [[18, 14], [30, 13], [44, 14.5], [62, 15.5], [73.5, 19], [72.5, 26], [56, 25.5], [45.5, 28], [35, 28.5], [18, 28]] },
   { id: 'south-street', model: 'leopard1', mode: 'patrol', route: [[74, 33], [66, 34], [56, 35.5], [44, 36], [27, 35], [18, 35.5], [18, 20], [29, 19], [44, 14.5], [59, 20]] },
   { id: 'centre', model: 'pz4', mode: 'patrol', route: [[45, 32], [35, 28.5], [33, 33], [44, 36], [57, 35.5], [59, 31], [56, 25.5]] },
-  { id: 'square', model: 'tiger2', mode: 'guard', at: [45, 22], facing: Math.PI / 2 },
+  { id: 'square', model: 'jagdtiger', mode: 'guard', at: [45, 22], facing: Math.PI / 2 },
   { id: 'west-corner', model: 'tiger1', mode: 'guard', at: [18, 23], facing: Math.PI / 2 },
   { id: 'west-ambush', model: 'jagdpanther', mode: 'sniper', posts: SNIPER_POSTS.west },
   { id: 'east-ambush', model: 'jagdpanther', mode: 'sniper', posts: SNIPER_POSTS.east },

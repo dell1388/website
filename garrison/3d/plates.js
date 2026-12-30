@@ -8,6 +8,7 @@
  *   DOC   a document or a measurement, or a book or article that goes back to one:
  *         - Tiger I, Tiger II, Panther: Handbook on German Military Forces, TM-E 30-451, US War Department 1945
  *           (lonesentry.com); roofs and floors: Jentz and Doyle by way of panzerworld.com and F. Prado's Armor Site
+ *         - Jagdtiger: F. Prado's Armor Site; roof and mantlet War Thunder
  *         - Jagdpanther: ww2-weapons.com, after the 1943 specification
  *         - Panzer IV H: Spielberger (hull front), Osprey (skirts)
  *         - IS-4: weaponsystems.net
@@ -35,6 +36,12 @@ export const PLATES = {
       { up: P('glacis', 150, DOC), side: P('upper side', 80, DOC), rear: P('rear', 80, DOC), roof: P('hull roof', 40, DOC), belly: P('sponson floor', 40, GUESS) }],
     turret: [{ mid: P('turret front', 180, DOC), side: P('turret side', 80, DOC), rear: P('turret rear', 80, DOC), roof: P('turret roof', 40, DOC) }, { mid: P('mantlet', 150, DOC) }],
     cupolas: [[-0.06, -0.42, 0.42, 2.82, 3.06, 150, WT]], tracks: [30, WT],
+  },
+  jagdtiger: {
+    hull: [{ up: P('glacis', 150, DOC), low: P('lower front', 100, DOC), side: P('lower side', 80, DOC), rear: P('rear', 80, DOC), roof: P('hull roof', 40, DOC), belly: P('floor', 25, DOC) },
+      { up: P('glacis', 150, DOC), side: P('upper side', 80, DOC), rear: P('rear', 80, DOC), roof: P('hull roof', 40, DOC), belly: P('sponson floor', 40, GUESS) }],
+    turret: [{ up: P('front plate', 250, DOC), mid: P('front plate', 250, DOC), side: P('casemate side', 80, DOC), rear: P('casemate rear', 80, DOC), roof: P('casemate roof', 45, WT) }, { mid: P('mantlet', 250, WT) }],
+    tracks: [30, WT],
   },
   tiger1: {
     hull: [{ up: P('glacis', 62, DOC), mid: P('nose', 102, DOC), low: P('nose', 102, DOC), side: P('lower side', 62, DOC), rear: P('rear', 82, DOC), roof: P('hull roof', 25, DOC), belly: P('floor', 25, DOC) },
