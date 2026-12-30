@@ -122,7 +122,7 @@ export const PLATES = {
     hull: [{ up: P('glacis', 51, WT), low: P('lower front', 25, WT), side: P('lower side', 38, WT), rear: P('rear', 19, WT), roof: P('hull roof', 25, WT), belly: P('floor', 19, GUESS) },
       { up: P('glacis', 51, WT), low: P('lower front', 25, WT), side: P('upper side', 25, WT), rear: P('rear', 19, WT), roof: P('hull roof', 25, WT), belly: P('sponson floor', 19, WT) }],
     turret: [{ mid: P('turret front', 25, WT), side: P('turret side', 25, WT), rear: P('turret rear', 25, WT), roof: P('turret roof', 25, WT) }, { mid: P('gun housing', 25, WT) }],
-    cupolas: [[-0.22, -0.52, 0.4, 1.8, 2.0, 25, WT]], tracks: [20, GUESS], skirts: { z: 1.4, mm: 10, src: WT, cuts: [[0.8, 1.04, 0.5], [-2.8, 1.04, 0.7]] },
+    cupolas: [[-0.42, -0.62, 0.45, 1.75, 2.08, 25, WT]], tracks: [20, GUESS], skirts: { z: 1.4, mm: 10, src: WT, cuts: [[0.8, 1.04, 0.5], [-2.8, 1.04, 0.7]] },
   },
 };
 
