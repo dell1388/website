@@ -36,6 +36,7 @@ robots.txt        what well-behaved crawlers may read
 logo.png, favicon.ico, favicon-32.png, apple-touch-icon.png   the L logo
 baby-names/       Name Nursery (page + backend, see below)
 city-coverage/    City Coverage, the city population quiz (static, no backend)
+spotter-pool/     Vehicle Spotter's review pool (backend, see below)
 russian/          the Россия section: front page, stories, 83-subjects quiz
 garrison/         the whole directory, folders intact (the main page's files, and Garrison at /garrison/)
 bg.jpg            an old background, not used any more
@@ -174,6 +175,35 @@ most once a day, skipped ones included. Per IP (per /64 for IPv6): the same
 matchup at most 3 times a day, the same name at most 12 times a day in a list, 40
 unanswered or skipped matchups an hour, 40 votes a minute and 1,500 a day. A day
 ends at midnight Central time.
+
+
+## Vehicle Spotter review pool
+
+Corrections that players make in Vehicle Spotter wait here for review:
+**https://benpewitt.com/visitors/spotter/** (the `/visitors/` password, user
+`ben`). Approve one and every player gets it on their next visit; **Undo** on the
+Live list takes it back. The game keeps working without the pool.
+
+`spotter-pool/app.py` is the program, `spotter-pool.nix` its service, sockets and
+nginx locations, `setup.sh` installs them on every deploy the way `security/`
+does: builds first, checks the pages after, puts the old settings back if one
+stops answering (copies in `/root/before-spotter-pool.*`, log in
+`/root/spotter-pool-rebuild.log`). Its deploy output is counts only.
+
+- **What gets in:** a new name (80 characters), a new spelling (60), a spelling to
+  drop, a picture to remove, a spare picture from the game's own `js/candidates.js`,
+  or a report to hide an entry with a note (200). Entries, spellings and pictures
+  have to be the game's own; text is cleaned of invisible characters and refused
+  with markup or web addresses. Notes go to the reviewer only.
+- **Limits:** per address (IPv6: per /56) 2 requests a second, 120 corrections an
+  hour, 300 a day, 200 waiting; 20 corrections or 16 KB a request; 1,000 waiting in
+  all. A full pool turns new ones away and the game sends them later.
+- **Who sent it:** a keyed hash of the address, so one sender's pile can be
+  declined at once. No addresses are stored or logged.
+- The program has no network and only nginx can reach its two sockets, one for
+  players and one for the review page. Data: `/var/lib/spotter-pool/pool.db`.
+  Logs: `journalctl -u spotter-pool`.
+- Test: `python3 spotter-pool/test_app.py path/to/vehicle-spotter`.
 
 
 ## Accounts (sign in with rhysfuller.com) + Ski Tracker backup

@@ -76,6 +76,15 @@ jobs:
             "bash /var/www/html/security/setup.sh 2>&1" \
             || echo "::warning::hardening not installed (site deploy is fine)"
 
+      # Vehicle Spotter's review pool (spotter-pool/setup.sh): idempotent, and it puts
+      # the old settings back by itself too.
+      - name: Vehicle Spotter review pool
+        if: steps.cfg.outputs.ok == 'true'
+        run: |
+          ssh -i ~/.ssh/id_deploy -o IdentitiesOnly=yes "$SSH_USER@$SSH_HOST" \
+            "bash /var/www/html/spotter-pool/setup.sh 2>&1" \
+            || echo "::warning::Vehicle Spotter review pool not installed (site deploy is fine)"
+
       - name: Smoke test
         if: steps.cfg.outputs.ok == 'true'
         run: |

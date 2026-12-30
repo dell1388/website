@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#a3604a">
+<title>Vehicle Spotter fixes</title>
+<link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Saira+Stencil+One&family=Oswald:wght@400;600&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/garrison/pages.css?v=2">
+<link rel="stylesheet" href="review.css">
+</head>
+<body>
+<main class="page">
+  <header class="top">
+    <div class="panel room-panel"><span class="eyebrow">now entering</span><h1>Vehicle Spotter fixes</h1>
+      <p>Approve one and every player gets it. Any decision can be taken back.</p></div>
+    <div class="ways">
+      <a class="chip" href="/vehicle-spotter/">Game</a>
+      <a class="chip" href="/" aria-label="Back to the main page"><span class="ico">↰</span><span>Main page</span></a>
+    </div>
+  </header>
+
+  <nav class="tabs" aria-label="Lists">
+    <button class="chip" data-state="waiting">Waiting <b></b></button>
+    <button class="chip" data-state="approved">Live <b></b></button>
+    <button class="chip" data-state="declined">Declined <b></b></button>
+  </nav>
+
+  <div class="bar" id="bar">
+    <label>From <select class="input" id="sender"></select></label>
+    <button class="btn go" id="allYes">Approve all shown</button>
+    <button class="btn" id="allNo">Decline all shown</button>
+    <button class="btn" id="senderNo" hidden>Decline all from this sender</button>
+  </div>
+
+  <p class="say" id="say" role="status"></p>
+  <div id="list"></div>
+  <div class="bar" id="pager" hidden>
+    <button class="btn" id="prev">Previous page</button><span id="where"></span><button class="btn" id="next">Next page</button>
+  </div>
+  <p class="foot"><button class="btn" id="export">Copy the live fixes as JSON</button></p>
+</main>
+<script src="/vehicle-spotter/js/vehicles.js"></script>
+<script src="/vehicle-spotter/js/match.js"></script>
+<script src="review.js"></script>
+</body>
+</html>
