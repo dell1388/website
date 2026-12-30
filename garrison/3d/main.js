@@ -7,7 +7,7 @@
  *
  *   block.js     the map stood up: streets, ruins, rooms, river, and what stops a shell
  *   tanks.js     the models and their armor as shapes
- *   garage.js    your six tanks in the Motor Pool
+ *   garage.js    your tanks in the Motor Pool    quests.js, tree.js  the tech tree: what is yours, and its screen
  *   pads.js      the pads that open pages       beasts.js    the bestiary
  *   trace.js     tracks, scorch marks, trails, snow
  *   crews.js     driving, gun laying, the enemy
@@ -33,6 +33,8 @@ import { RANGE, RIDES, BACK as BACK_IN, inRange, buildTargetsOn, paintRange } fr
 import { Pads, PAD_WAIT } from './pads.js';
 import { Garage, lastTank } from './garage.js';
 import { Beasts } from './beasts.js';
+import { Quests, QUESTS } from './quests.js';
+import { TreeScreen, tally } from './tree.js';
 import { Marks, Trails, Snow } from './trace.js';
 import { load, save, loadJSON, saveJSON } from './base/core/storage.js';
 import { Fx } from './fx.js';
@@ -48,6 +50,7 @@ const CRIT = { track: 'TRACK BROKEN', rack: 'AMMO RACK HIT', fire: 'ON FIRE' };
 const STUFF = { bags: 'bags', tent: 'bags', wreck: 'steel', trap: 'steel', press: 'steel', wagon: 'tree', crate: 'tree', bench: 'tree', shelf: 'tree', post: 'tree' };
 const NEAR = 24;                               // m: closer than this the gun does not climb to the crosshair
 const AWAY = 30;                                                         // s before a crew you knocked out has a new tank, as in 2D
+const DROWN = 5;                                                         // s a tank lasts in water deeper than it can ford: the site owner's number
 const EXPOSED = 8;                                                       // s after hitting somebody that the rear is no shelter, as in 2D
 const TICK = 1 / 60;                                                     // s: the sums are done at this pace and no other, whatever the screen does
 /** The aiming circle is drawn larger than the true spread, so it can be seen: `tall` of the screen's height from the middle for a gun that spreads `of` rad, and at least `least` times. The factor is the same for every tank and all the time, and only changes with the zoom. */
@@ -76,7 +79,7 @@ class Game {
     this.fx = new Fx(this.scene, this.block, HAZE);
     this.audio = new Audio();
 
-    const mine = lastTank(); this.garage = new Garage(this.block, this.scene, $('signs'), mine);
+    this.quests = new Quests({ won: (id) => this._won(id), moved: () => this._quest() }); const mine = lastTank(this.quests); this.garage = new Garage(this.block, this.scene, $('signs'), mine, this.quests);
     this.me = new Player(this.block, mine, PLAYER_TANKS[mine], this.start, this.garage.models[mine]);
     this.foes = ENEMIES.map((def, i) => Object.assign(new Foe(this.block, def), { eyeT: i * 0.03, seenT: -99, tag: this._tag() }));
     this.foes.push(...buildTargetsOn(this.block).map((f, i) => Object.assign(f, { eyeT: i * 0.05, seenT: -99, tag: this._tag() }))); paintRange(this.scene, this.block.ground);
@@ -90,13 +93,14 @@ class Game {
     this.rams = new Rams(RAM); this.aim = new Vector3(); this.layTo = new Vector3(); this.time = 0; this.score = [0, 0]; this.state = 'ready'; this.reachM = small ? 250 : SEE; this.scene.fog.far = this.reachM + 10; this.showT = 0; this.stats = { fired: 0, hit: 0, px: 0, opened: 0, ...loadJSON('garrison3d.stats') }; this.logs = { dealt: [], taken: [] }; this.swapT = 0;
     this.plan = planOf(this.block, small ? 1.5 : 2); this.map = $('map'); this.map.width = this.map.height = 400; this.chart = $('chart');
     this.controls = new Controls(this.view, {
-      playing: () => this.state === 'play', pause: () => this.pause(), mute: () => this.mute(), reset: () => { this.me.home(); this.look.yaw = this.start.angle; }, chart: () => this.unfold(), loose: (on) => document.body.classList.toggle('loose', on), beasts: () => this.beasts.toggle(!this.beasts.open), log: () => $('log').classList.toggle('shut'), mend: () => this._mend(), shell: (i) => this._arm(i),
+      playing: () => this.state === 'play', pause: () => this.pause(), mute: () => this.mute(), reset: () => { this.me.home(); this.look.yaw = this.start.angle; }, chart: () => this.unfold(), loose: (on) => document.body.classList.toggle('loose', on), beasts: () => { if (!this.tree.open) { this.beasts.toggle(!this.beasts.open); } }, tree: () => { if (!this.beasts.open) { this.tree.toggle(); } }, log: () => $('log').classList.toggle('shut'), mend: () => this._mend(), shell: (i) => this._arm(i),
     });
     for (const id of ['go', 'curtain']) { $(id).addEventListener('click', (e) => { if (id === 'go' || e.target === $('curtain')) { e.stopPropagation(); this.play(); } }); }
     this.beasts = new Beasts(this); $('beastsGo').addEventListener('click', (e) => { e.stopPropagation(); this.beasts.toggle(true); }); $('logGo').addEventListener('click', () => $('log').classList.toggle('shut'));
+    this.tree = new TreeScreen(this, this.quests); for (const id of ['treeGo', 'tTree', 'quest']) { $(id).addEventListener('click', (e) => { e.stopPropagation(); this.tree.toggle(true); }); } this._quest();
     this._named();
     $('pause').addEventListener('click', () => this.pause()); $('mute').addEventListener('click', () => this.mute());
-    addEventListener('keydown', (e) => { if (this.beasts.open) { if (e.code === 'Escape') { this.beasts.toggle(false); } return; } if (e.code === 'Enter' && this.state !== 'play' && e.target === document.body) { this.play(); } });
+    addEventListener('keydown', (e) => { if (this.beasts.open) { if (e.code === 'Escape') { this.beasts.toggle(false); } return; } if (this.tree.open) { if (e.code === 'Escape') { this.tree.toggle(false); } return; } if (e.code === 'Enter' && this.state !== 'play' && e.target === document.body) { this.play(); } });
     addEventListener('resize', () => this.fit());
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.state === 'play') { this.pause(); } });
     $('mute').classList.toggle('off', this.audio.muted);
@@ -189,7 +193,7 @@ class Game {
 
   pause() {
     if (this.state !== 'play') { return; }
-    saveJSON('garrison3d.stats', this.stats); save('garrison3d.back', this.back.toFixed(2));
+    saveJSON('garrison3d.stats', this.stats); this.quests.save(); save('garrison3d.back', this.back.toFixed(2));
     this.state = 'paused'; document.body.classList.remove('playing'); this.unfold(false); this.controls.release(); this.controls.firing = false;
     if (this.audio.engine) { this.audio.engineState(0, 0, this.me.spec); } this.audio.ctx?.suspend?.();
   }
@@ -235,7 +239,7 @@ class Game {
     this._shadow(); this.snow.step(this.state === 'paused' ? 0 : dt, this.cam, innerHeight * this.sharp); this.trails.step(this.state === 'play' ? dt : 0, this.shells);
     for (let i = 0; i < this.fx.streaks.length; i++) { const b = this.shells[i], out = b && b.inside <= 0; this.fx.tracer(i, out && (b.at || b.p), out && b.v); }
     this._hud(dt);
-    if (this.beasts.open) { this.beasts.step(dt); }
+    if (this.beasts.open) { this.beasts.step(dt); } this.tree.step(dt);
     this.gl.render(this.scene, this.cam);
     if (ms < 400) { this._pace(ms); }
   }
@@ -401,7 +405,7 @@ class Game {
       this._within(me, dt);
       if (!me.dead) { me.step(dt, c.drive, c.turn, this.layTo); }
       if (me.knock > 1.5) { this._bump(me, me.knock, me.model3.point('body', [me.speed < 0 ? -3.2 : 3.2, 0.8, 0]), false); } me.knock = 0;
-      this._dust(me, dt); this._fell(me, true); if (me.shore) { me.shore = false; if (!(this.time < this.shoreT)) { this.shoreT = this.time + 12; this.say('Too deep for this tank', 'It has to take a bridge.'); } } this.stats.px += Math.abs(me.speed) * dt;
+      this._dust(me, dt); this._fell(me, true); this._drown(dt); this.stats.px += Math.abs(me.speed) * dt; this.quests.tell('km', (Math.abs(me.speed) * dt) / M / 1000);
       if (Math.abs(me.speed) > 20 || Math.abs(me.turnedBy) > 0.004) { this.marks.tread(me.x / M, me.y / M, me.angle, me.model3.d); }
       this.pads.step(dt, me, { tick: (n) => this.audio.tick(n), shut: (t) => { this.audio.denied(); this.say(t.label, (t.locked || 'sealed').toLowerCase()); }, open: (t) => this._leave(t), go: (t) => this._ride(t) });
     }
@@ -534,11 +538,26 @@ class Game {
     const { me, fx } = this;
     if (bay.model === me.model || me.dead) { return; }
     fx.puff(me.model3.point('body', [0, 1, 0]), 12, { spread: 3, size: 2, grow: 3, life: 1.6, a: 0.4 }); fx.sparks(hit.p, new Vector3(0, 1, 0), 20, 9);
-    me.take(bay, this.garage.models[bay.model]); this.garage.park(bay.model); this.garage.keep(bay.model);
+    me.take(bay, this.garage.model(bay.model)); this.garage.park(bay.model); this.garage.keep(bay.model);
     this.look.yaw = bay.angle; this.look.pitch = -0.1; this.reach = undefined; this.marks.lift(); this.swapT = 0.3; this.letGo = true; this.showT = 0;
     this.shells = this.shells.filter((b) => b.team !== 'player'); this._named();
     this.say(bay.spec.name, bay.spec.tip); this.audio.hit(); this.audio.ui();
   }
+
+  /** Straight from the tree: it stands ready where you start. */
+  drive(id) {
+    const { me } = this, s = PLAYER_TANKS[id]; if (!this.quests.yours(id) || me.dead) { return; }
+    const old = me.model3; this.garage.park(id); if (old !== this.garage.models[id] && !this.garage.list.some((p) => p.model3 === old)) { old.root.visible = false; }
+    me.become(id, s, this.garage.model(id)); me.model3.root.visible = true; me.home(); this.garage.keep(id);
+    this.look.yaw = this.start.angle; this.look.pitch = -0.06; this.reach = undefined; this.marks.lift(); this.swapT = 0.3; this.letGo = true; this.showT = 0; this.shells = this.shells.filter((b) => b.team !== 'player'); this._named();
+    this.say(s.name, s.tip); this.audio.ui();
+  }
+
+  /** A quest is done: the tank is yours. */
+  _won(id) { const s = PLAYER_TANKS[id]; this.audio.ui(); this.audio.hit(); this.say(`${s.name} unlocked`, this.small ? 'TREE: drive it, or pick the next one' : 'T: drive it, or pick the next one'); }
+
+  /** The line about it on the panel. */
+  _quest() { const id = this.quests.now, el = $('quest'); el.classList.toggle('none', !id); el.innerHTML = '<b></b><span></span><i><i></i></i>'; el.children[0].textContent = id ? PLAYER_TANKS[id].name : 'Tech tree'; el.children[1].textContent = id ? (QUESTS[id].need === 1 ? QUESTS[id].text : tally(this.quests, id)) : 'pick a tank to research'; const [a, b] = id ? this.quests.far(id) : [0, 1]; el.children[2].firstChild.style.width = `${(a / b) * 100}%`; el.title = id ? QUESTS[id].text : ''; }
 
   /** The name on the panel, and a ring cut into as many pieces as there are rounds in the clip. */
   _named() { $('mine').textContent = this.me.spec.name; $('mine').title = this.me.spec.tip; this._armed(); }
@@ -595,7 +614,7 @@ class Game {
     // and what it broke in there
     const crit = me.shield > 0 && !mine ? { broke: [], more: 0 } : tk.inside.take(hit.plate, r, hit.p, hit.d, b);
     if (crit.more) { r = { ...r, damage: r.damage + crit.more }; }
-    const dead = tk.hp - r.damage < 1;
+    const dead = tk.hp - r.damage < 1; this._tells(tk, hit, b, r);
     this._log(mine ? 'dealt' : 'taken', mine ? tk : b.by, mine ? tk.spec.name : b.spec.name, { ...r, broke: crit.broke, dead, pen: b.pen, gun: `${b.spec.gun} mm ${KINDS[b.ammo].name} ${b.round}`, far: Math.hypot(hit.p.x - b.from.x, hit.p.z - b.from.z) });
     if (!dead) { this._broke(tk, crit.broke, hit); }
     const tail = dead ? '' : crit.broke.map((q) => ` · ${CRIT[q]}`).join('');
@@ -611,6 +630,14 @@ class Game {
     return r;
   }
 
+  /** What a hit is worth to a quest. */
+  _tells(tk, hit, b, r) {
+    const q = this.quests;
+    if (tk === this.me) { if (this.me.shield > 0 || r.damage) { return; } q.tell('blocked', b.damage); if (r.result === 'ricochet') { q.tell('ricochet'); } return; }
+    if (tk.dummy || tk.dead) { return; }
+    q.tell('hit'); if (hit.plate.face === 'side' || hit.plate.face === 'rear') { q.tell('flank'); } this.cause = { b, whole: tk.hp >= tk.maxHp, far: Math.hypot(hit.p.x - b.from.x, hit.p.z - b.from.z) };
+  }
+
   /** An HE shell goes off at `p`: a bang, and whoever stands close by feels it. `but`: the one it hit has had its share. */
   _burst(p, b, but) {
     const k = b.gun / 105; this.fx.light(p, 600 * k, '#ff9a3c'); this.fx.sparks(p, new Vector3(0, 1, 0), Math.round(26 * k), 15); this.fx.puff(p, Math.ceil(9 * k), { v: [0, 3, 0], spread: 3.4 * k, size: 1.1 * k, grow: 3 * k, life: 1.9, c: [0.2, 0.18, 0.16], a: 0.55, rise: 0.8 });
@@ -621,7 +648,7 @@ class Game {
       const q = p.clone().applyMatrix4(t.model3.inv.hull), { f, b: r, hw } = t.model3.d.foot, d = Math.hypot(Math.max(0, q.x - f, -r - q.x), Math.max(0, Math.abs(q.z) - hw), Math.max(0, q.y - 2)), n = blast(b, t, d); if (n < 1) { continue; }
       const mine = t !== this.me, dead = t.hp - n < 1, row = { blast: true, damage: n, dead, thin: [], gun: `${b.spec.gun} mm ${KINDS[b.ammo].name} ${b.round}`, far: Math.hypot(p.x - b.from.x, p.z - b.from.z) };
       this._log(mine ? 'dealt' : 'taken', mine ? t : b.by, mine ? t.spec.name : b.spec.name, row); this._note(mine ? 'note' : 'ouch', `${n} · BLAST`, mine ? (dead ? 'dealt kill' : 'dealt') : 'taken');
-      if (mine && !t.dummy) { this.me.exposedT = EXPOSED; this._alarm(t); } this._harm(t, n, new Vector3(0, 1, 0));
+      if (mine && !t.dummy) { this.me.exposedT = EXPOSED; this._alarm(t); this.cause = { b, whole: false, far: row.far }; } this._harm(t, n, new Vector3(0, 1, 0));
     }
   }
 
@@ -629,12 +656,21 @@ class Game {
   _harm(tk, n, d) {
     const { me } = this, dead = tk.hp - n < 1;
     if (tk !== me) {
-      tk.hurt(n);
-      if (dead) { if (!tk.dummy) { this.score[0]++; } tk.dead = true; tk.backT = tk.dummy ? BACK_IN : AWAY; this._wreck(tk, d); this.say(`${tk.spec.name} destroyed`, tk.dummy ? `back in ${BACK_IN} seconds` : tk.spec.boss ? 'the lair is quiet, for now' : 'it will be back in a while'); }
+      const why = this.cause; this.cause = null; if (!tk.dummy) { this.quests.tell('damage', Math.min(n, tk.hp)); } tk.hurt(n);
+      if (dead) { if (!tk.dummy) { this.score[0]++; this.quests.killed(tk, { far: Math.hypot(tk.x - me.x, tk.y - me.y) / M, ...why, now: this.time, speed: me.speed }); } tk.dead = true; tk.backT = tk.dummy ? BACK_IN : AWAY; this._wreck(tk, d); this.say(`${tk.spec.name} destroyed`, tk.dummy ? `back in ${BACK_IN} seconds` : tk.spec.boss ? 'the lair is quiet, for now' : 'it will be back in a while'); }
     } else {
       if (n) { me.hp -= n; this.audio.hurt(); this.redT = Math.max(this.redT || 0, n < me.maxHp * 0.03 ? 0.18 : 0.5); }
       if (dead) { me.hp = 0; me.dead = true; me.backT = 4.5; this.score[1]++; this._wreck(me, d); this.controls.toggled = this.controls.hold = false; this.say('Knocked out', 'back to the Motor Pool in a moment'); }
     }
+  }
+
+  /** In water deeper than it was made for, your tank has DROWN seconds to get out. The count starts afresh each time. */
+  _drown(dt) {
+    const { me } = this; if (!me.sunk) { me.airT = DROWN; return; }
+    const was = me.airT ?? DROWN; me.airT = was - dt; if (Math.ceil(was) !== Math.ceil(me.airT) || was === DROWN) { this.audio.denied(); }
+    if (me.airT > 0) { return; }
+    me.airT = DROWN; me.hp = 0; me.dead = true; me.backT = 4.5; me.speed = 0; me.blown = { still: true }; me.inside.clear(); this.score[1]++; this.audio.hurt(); this.controls.toggled = this.controls.hold = false;
+    this.say('Drowned', `The ${me.spec.name} can ford ${me.spec.ford} m. Back to the Motor Pool in a moment.`);
   }
 
   /** What is seen and heard of it when something breaks. */
@@ -674,7 +710,7 @@ class Game {
     const mine = tk !== this.me, dead = tk.hp - n < 1, list = this.logs[mine ? 'dealt' : 'taken'], by = mine ? tk : m.by, last = list[0] && list[0].tank === by && list[0].hits[0], b = m.shell;
     if (last && last.fire) { last.damage += n; last.dead = dead; this._list(mine ? 'dealt' : 'taken'); } else { this._log(mine ? 'dealt' : 'taken', by, mine ? tk.spec.name : b.spec.name, { fire: true, damage: n, dead, thin: [], gun: `${b.spec.gun} mm ${KINDS[b.ammo].name} ${b.round}`, far: Math.hypot(tk.x - b.by.x, tk.y - b.by.y) / M }); }
     if (!mine) { this.me.calm = 0; } if (dead) { this._note(mine ? 'note' : 'ouch', 'BURNT OUT', mine ? 'dealt kill' : 'taken'); }
-    this._harm(tk, n, new Vector3(0, 1, 0));
+    this.cause = mine ? { b } : null; this._harm(tk, n, new Vector3(0, 1, 0));
   }
 
   /** It burns, and the turret goes where it likes. */
@@ -783,6 +819,7 @@ class Game {
     if (pad) { box.firstChild.textContent = pad.label; box.children[1].textContent = pad.shut ? (pad.locked || 'sealed').toLowerCase() : pad.spent ? `drive off and back on to ${pad.go ? 'go' : 'open it'}` : `${pad.go ? 'leaving' : 'opening'} in ${Math.max(1, Math.ceil(PAD_WAIT - pad.wait))}`; box.children[2].firstChild.style.transform = `scaleX(${pad.shut || pad.spent ? 0 : pad.wait / PAD_WAIT})`; }
     // where that came from
     const s = this.struck; if (s) { s.t -= dt; $('from').style.opacity = clamp(s.t, 0, 1); $('from').style.transform = `rotate(${angleDelta(this.facing, s.a)}rad)`; $('from').classList.toggle('bad', s.bad); if (s.t <= 0) { this.struck = null; } }
+    { const air = me.airT ?? DROWN, el = $('drown'), on = playing && !me.dead && air < DROWN; el.classList.toggle('on', on); if (on) { el.children[0].textContent = Math.max(0, air).toFixed(1); el.children[2].firstChild.style.width = `${(air / DROWN) * 100}%`; } }
     this.redT = Math.max(0, (this.redT || 0) - dt); $('red').style.opacity = me.dead ? 0.35 : this.redT * 1.1 + (me.hp < me.maxHp * 0.3 ? 0.16 : 0);
     this.planT = (this.planT || 0) - dt; if (this.planT <= 0) { this.planT = 0.06; this._plan(); if (this.open) { this._chart(); } this._where(); const q = this.stats; $('tally').textContent = `${q.fired ? Math.round((q.hit / q.fired) * 100) : 0}% hit · ${q.fired} fired · ${(q.px / 8000).toFixed(1)} km`; }
   }

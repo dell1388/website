@@ -347,18 +347,12 @@ const enemies = [
 ];
 
 /**
- * Parking bays in the Motor Pool (tile coords), in a line along its north
- * wall either side of the gate road. Shoot a parked tank to take it; the
- * one you leave goes back to its own bay. `angle` is the way it faces (PI/2 = south).
+ * Parking bays in the Motor Pool (tile coords), one to a nation, in a line along its north
+ * wall either side of the gate road. In it stands the tank of that nation you drove last (garage.js).
+ * Shoot a parked tank to take it. `angle` is the way it faces (PI/2 = south).
  */
-const motorPool = [
-  { model: 'is7', x: 35, y: 63.2, angle: Math.PI / 2 },
-  { model: 'hstvl', x: 38.8, y: 63.2, angle: Math.PI / 2 },
-  { model: 'amx50', x: 42.6, y: 63.2, angle: Math.PI / 2 },
-  { model: 'strv103', x: 48.8, y: 63.2, angle: Math.PI / 2 },
-  { model: 'of40', x: 52.6, y: 63.2, angle: Math.PI / 2 },
-  { model: 'fv4005', x: 56.6, y: 63.2, angle: Math.PI / 2 },
-];
+const motorPool = [['USSR', 32.6], ['USA', 35.8], ['France', 39], ['Sweden', 42.2], ['Italy', 48.8], ['UK', 52.4], ['Germany', 56.2]]
+  .map(([nation, x]) => ({ nation, x, y: 63.2, angle: Math.PI / 2 }));
 
 /** Where the tank starts (tile coords, inside the hub). */
 const spawn = { x: 45.5, y: 67, angle: -Math.PI / 2 };

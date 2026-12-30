@@ -1,47 +1,61 @@
 /*
  * THE MOTOR POOL
  * ==============
- * Your six tanks, the one you drive and five parked: shoot one and it is yours, as on the 2D map.
- * There is one model of each, which goes where its tank goes.
+ * A bay for each nation, with the tank of its line you drove last: shoot one and you drive it, as on the 2D map. The
+ * tech tree (tree.js) puts another in. There is one model of each, which goes where its tank goes.
  */
 import { PLAYER_TANKS, REPLACED } from './base/content/tanks.js';
 import { MOTOR_POOL } from './base/content/site.js';
 import { TILE } from './base/world/world.js';
 import { rectPoly, bbox } from './base/world/geom.js';
-import { load, save } from './base/core/storage.js';
+import { load, save, loadJSON, saveJSON } from './base/core/storage.js';
+import { TREE, nationOf } from './quests.js';
 import { Model } from './tanks.js';
 import { M } from './block.js';
 import { rounds, KINDS } from './shells.js';
 import { Mesh, BufferGeometry, Float32BufferAttribute, MeshLambertMaterial, CanvasTexture, SRGBColorSpace, Vector3 } from './vendor/three.js';
 
-const KEY = 'garrison3d.tank';
+const KEY = 'garrison3d.tank', LAST = 'garrison3d.bays';
 
-/** What you drove last, here or on the 2D map; the OF-40 if neither. */
-export function lastTank() {
-  for (const k of [load(KEY), load('garrison.tank')]) { const id = REPLACED[k] || k; if (PLAYER_TANKS[id]) { return id; } }
-  return 'of40';
+/** What you drove last, here or on the 2D map, if it is yours; else the T-34-57. */
+export function lastTank(quests) {
+  for (const k of [load(KEY), load('garrison.tank')]) { const id = REPLACED[k] || k; if (PLAYER_TANKS[id] && quests.yours(id)) { return id; } }
+  return 't3457';
 }
 
 export class Garage {
-  constructor(block, scene, labels, mine) {
-    this.block = block; this.world = block.world;
-    this.bays = MOTOR_POOL.filter((b) => PLAYER_TANKS[b.model]).map((b) => ({ ...b, x: (b.x + 0.5) * TILE, y: (b.y + 0.5) * TILE, spec: PLAYER_TANKS[b.model] }));
-    this.models = {};
-    for (const b of this.bays) {
-      const m = this.models[b.model] = new Model(b.model); scene.add(m.root);
-      // what a shell or the gun's mark needs to know of it: near enough a tank
-      b.parked = { bay: b, model3: m, spec: b.spec, parked: true };
-      const el = b.el = document.createElement('div'), s = b.spec; el.className = 'sign bay'; el.innerHTML = '<b></b><span></span><em></em>'; labels.append(el);
-      el.children[0].textContent = s.name; el.children[1].textContent = `${s.nation} · ${s.kind}`; el.children[2].textContent = `${s.hp.toLocaleString('en-US')} HP · ${s.damage.toLocaleString('en-US')} damage · ${rounds(s).map((r) => KINDS[r.ammo].name).join(', ')}`;
-      b.at = new Vector3(b.x / M, m.d.roof + 1.5, b.y / M);
-    }
+  constructor(block, scene, labels, mine, quests) {
+    this.block = block; this.world = block.world; this.scene = scene; this.quests = quests; this.models = {};
+    this.last = loadJSON(LAST) || {}; this.last[nationOf(mine)] = mine;
+    this.bays = MOTOR_POOL.map((b) => {
+      const o = { ...b, x: (b.x + 0.5) * TILE, y: (b.y + 0.5) * TILE, el: document.createElement('div') }; o.el.className = 'sign bay'; o.el.innerHTML = '<b></b><span></span><em></em>'; labels.append(o.el);
+      return o;
+    });
+    for (const b of this.bays) { this._stand(b, quests.yours(this.last[b.nation]) ? this.last[b.nation] : TREE[b.nation][0]); }
     this._paint(scene);
     this.park(mine);
   }
 
+  /** The one model there is of a tank, made when it is first asked for. */
+  model(id) {
+    if (!this.models[id]) { const m = this.models[id] = new Model(id); this.scene.add(m.root); m.root.visible = false; m.rim.uniforms.size.value.set(innerWidth, innerHeight); }
+    return this.models[id];
+  }
+
+  /** This tank in that bay. */
+  _stand(b, id) {
+    const s = PLAYER_TANKS[id], m = this.model(id); if (b.model && b.model !== id) { this.models[b.model].root.visible = false; }
+    b.model = id; b.spec = s;
+    // what a shell or the gun's mark needs to know of it: near enough a tank
+    b.parked = { bay: b, model3: m, spec: s, parked: true };
+    b.el.children[0].textContent = s.name; b.el.children[1].textContent = `${s.nation} · ${s.kind}`; b.el.children[2].textContent = `${s.hp.toLocaleString('en-US')} HP · ${s.damage.toLocaleString('en-US')} damage · ${rounds(s).map((r) => KINDS[r.ammo].name).join(', ')}`;
+    b.at = new Vector3(b.x / M, m.d.roof + 1.5, b.y / M);
+  }
+
   /** Stand every tank but yours in its bay: solid, and there to be shot at. */
   park(mine) {
-    this.mine = mine; const out = this.bays.filter((b) => b.model !== mine);
+    const home = this.bays.find((b) => b.nation === nationOf(mine)); if (home.model !== mine) { this._stand(home, mine); } this.last[home.nation] = mine;
+    this.mine = mine; const out = this.bays.filter((b) => b !== home);
     this.list = out.map((b) => b.parked);
     this.world.parked = out.map((bay) => {
       const { f, b, hw } = Object.fromEntries(Object.entries(this.models[bay.model].d.foot).map(([k, v]) => [k, v * M])), c = Math.cos(bay.angle), s = Math.sin(bay.angle), o = (f - b) / 2, poly = rectPoly(bay.x + c * o, bay.y + s * o, f + b, hw * 2, bay.angle);
@@ -51,7 +65,7 @@ export class Garage {
     });
   }
 
-  keep(id) { save(KEY, id); }
+  keep(id) { save(KEY, id); saveJSON(LAST, this.last); }
 
   show(x, z, zoom) { for (const p of this.list) { const d = Math.hypot(p.bay.x / M - x, p.bay.y / M - z); p.near = p.model3.root.visible = d < 260; p.model3.fineLines(d < 75 * zoom, d < 42 * zoom); } }
 

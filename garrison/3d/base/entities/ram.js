@@ -32,6 +32,7 @@ export const TONS = {
   is7: 68, hstvl: 20, amx50: 57.8, strv103: 42.5, of40: 43, fv4005: 50,
   pz4: 23.7, leopard1: 40, panther: 44.8, tiger1: 57.3, tiger2: 69.8, jagdtiger: 75.2, jagdpanther: 46, leopard2: 66.3,
   is4: 60, isu152: 46, obj268: 50,
+  t3457: 28.5, is3: 46.5, locust: 7.4, sheridan: 15.2, amx13: 14.8, char25: 25.4, pvkv: 12, ikv103: 8.8, sahariano: 13.5, breda: 8.9, sarc: 6.4, conway: 50, puma: 11.7, maus: 188,
 };
 
 const GENTLE = 2.8;                  // m/s (10 km/h): slower than this is a nudge

@@ -100,7 +100,7 @@ export function buildBlock({ sharp = 1 } = {}) {
     for (let i = 0; i < (sharp < 1 ? 700 : 1300); i++) {
       const x = (bx + rng() * bw) * T, y = (by + rng() * bh) * T, seed = rng(); if (world.countryAt(x, y)?.id !== 'forest' || y > world.pxH) { continue; }
       const den = Math.hypot(x - world.lair.x * T, y - world.lair.y * T) < world.lair.r * T + 20;
-      if (den || world.roadGap(x, y) < 14 || nearLine(world.river.line, x, y).d < world.river.hw + 16 || [0, 1, 2, 3, 4].some((k) => world.isBlockedPx(x + (k && Math.cos(k * 1.57) * 10), y + (k && Math.sin(k * 1.57) * 10)))) { continue; }
+      if (den || ground.hill(x / M, y / M) > 27 || world.roadGap(x, y) < 14 || nearLine(world.river.line, x, y).d < world.river.hw + 16 || [0, 1, 2, 3, 4].some((k) => world.isBlockedPx(x + (k && Math.cos(k * 1.57) * 10), y + (k && Math.sin(k * 1.57) * 10)))) { continue; }
       grown.push({ kind: 'pine', x, y, r: 24 + seed * 14, seed });
     }
   }

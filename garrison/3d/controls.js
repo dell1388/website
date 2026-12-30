@@ -17,6 +17,7 @@ export class Controls {
       if (e.code === 'Tab' && on.playing()) { on.chart(); }
       if (e.code === 'KeyX' && on.playing() && !this.touch) { this.free(); }
       if (e.code === 'KeyB') { on.beasts(); }
+      if (e.code === 'KeyT') { on.tree(); }
       if (e.code === 'KeyH' && on.playing()) { on.log(); }
       if (e.code === 'KeyF' && on.playing()) { on.mend(); }
       if (/^Digit[1-4]$/.test(e.code) && on.playing()) { on.shell(+e.code[5] - 1); }

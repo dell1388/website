@@ -392,6 +392,20 @@ const MODELS = {
   ...ENEMY_MODELS,
   // Garrison only: these are never drawn flat, only bumped into. Length, width, turret; off the drawings in axis.js and the rest.
   jagdtiger: { L: 7.1, W: 3.64, T: { px: 0, f: 1.4, b: 1.6, hw: 1.2 } },
+  t3457: { L: 6.0, W: 3.0, T: { px: 0.4, f: 1.0, b: 1.3, hw: 0.75 } },
+  is3: { L: 6.7, W: 3.15, T: { px: 0.6, f: 1.5, b: 1.2, hw: 1.0 } },
+  locust: { L: 3.94, W: 2.25, T: { px: 0.06, f: 0.75, b: 0.75, hw: 0.7 } },
+  sheridan: { L: 6.15, W: 2.8, T: { px: 0.3, f: 1.3, b: 1.3, hw: 1.1 } },
+  amx13: { L: 4.88, W: 2.5, T: { px: -0.5, f: 0.7, b: 1.4, hw: 0.8 } },
+  char25: { L: 5.67, W: 3.16, T: { px: -0.2, f: 0.6, b: 1.5, hw: 0.9 } },
+  pvkv: { L: 4.6, W: 2.14, T: { px: -0.2, f: 1.1, b: 1.1, hw: 0.85 } },
+  ikv103: { L: 4.95, W: 2.23, T: { px: 1.6, f: 0.2, b: 0.2, hw: 0.3 } },
+  sahariano: { L: 5.8, W: 2.8, T: { px: 0.48, f: 0.7, b: 0.7, hw: 0.7 } },
+  breda: { L: 5.9, W: 2.2, T: { px: 0.9, f: 0.6, b: 0.4, hw: 0.8 } },
+  sarc: { L: 4.5, W: 1.95, T: { px: -0.1, f: 0.7, b: 1.1, hw: 0.65 } },
+  conway: { L: 7.0, W: 3.3, T: { px: 0.35, f: 1.3, b: 1.8, hw: 1.2 } },
+  puma: { L: 6.0, W: 2.33, T: { px: 0.5, f: 0.85, b: 0.9, hw: 0.82 } },
+  maus: { L: 9.0, W: 3.7, T: { px: -1.4, f: 2.2, b: 2.2, hw: 1.5 } },
 };
 
 /** Draw a vehicle at t.x, t.y facing t.angle. */

@@ -208,8 +208,16 @@ function wheelMesh(s, c, far) {
   turned(m, [[0, -w * 0.96], [H, -w * 0.96, dark], [H, -w * 0.9, dark], [R, -w * 0.9, dark], [s.r, -w], [s.r, w * 0.92], [s.r - 0.012, w], [R, w], ...(T ? [[R, w * 0.94, c], [R - 0.03, w * 0.94, c]] : [[R - 0.04, w, c]]), [R - 0.045, zf, dark], [H * 1.3, zf + w * 0.12 * d, c], [H, w * 0.95, c], [H * 0.72, w * 1.04, c], [0, w * 1.08, shade(c, 1.08)]], n, rim);
   if (s.bolts) { dots(m, s.bolts, s.boltR || H * 1.55, 0.017, (s.boltR || 0) > R - 0.06 ? w * 0.95 + 0.004 : zf + w * 0.12 + 0.012, STEEL); }
   if (s.holes) { dots(m, s.holes, s.holeAt || (R + H * 1.3) / 2, s.holeR || 0.05, zf + w * 0.06 + 0.012, BLACK, 7, 0.5); }
+  for (let i = 0; i < (s.lugs || 0); i++) { const a = (i / s.lugs) * TAU, k = i % 2 ? 1 : -1; spoke(m, a, s.r - 0.02, s.r + 0.012, TAU * s.r * 0.17 / s.lugs, TAU * s.r * 0.17 / s.lugs, k > 0 ? 0 : -w, k > 0 ? w : 0, shade(RUBBER, 1.25)); }
   for (let i = 0; i < (s.spokes || 0); i++) { spoke(m, (i / s.spokes) * TAU, H * 0.9, R - 0.02, (s.spokeW || 0.05) * 0.6, (s.spokeW || 0.05) * 0.45, zf - 0.02, w * 0.84, c); }
   return m;
+}
+
+/** A spare: a wheel somewhere on the hull or the turret, its axle along `n`, its outer face that way. */
+export function spareWheel(m, [x, y, z], n, s, c) {
+  const q = wheelMesh(s, c), l = Math.hypot(...n), N = n.map((v) => v / l), U = Math.abs(N[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0], a = [U[1] * N[2] - U[2] * N[1], U[2] * N[0] - U[0] * N[2], U[0] * N[1] - U[1] * N[0]], b = Math.hypot(...a), A = a.map((v) => v / b), B = [N[1] * A[2] - N[2] * A[1], N[2] * A[0] - N[0] * A[2], N[0] * A[1] - N[1] * A[0]];
+  const put = (list, o) => { const out = []; for (let i = 0; i < list.length; i += 3) { for (let e = 0; e < 3; e++) { out.push(A[e] * list[i] + B[e] * list[i + 1] + N[e] * list[i + 2] + o[e]); } } return out; };
+  for (const v of put(q.pos, [x, y, z])) { m.pos.push(v); } for (const v of put(q.nor, [0, 0, 0])) { m.nor.push(v); } for (const v of q.col) { m.col.push(v); } for (const v of q.grp) { m.grp.push(v); }
 }
 
 /** The driving wheel: two toothed rings on a drum. */
@@ -233,7 +241,7 @@ function sprocketMesh(s, c, far) {
  * slides every link towards the next and starts over, which cannot be told from running on for ever.
  */
 export function gear(d, far) {
-  const P = [], N = [], C = [], H = [], G = [], [c] = d.wheel, t = d.track, w = d.wheels, line = trackLine(t, w);
+  const P = [], N = [], C = [], H = [], G = [], [c] = d.wheel, t = d.track, w = d.wheels, line = t.wheeled ? { pitch: 0.15, len: 0.15 } : trackLine(t, w);
   const done = new Map(), arr = (m) => { if (!done.has(m)) { const g = m.geometry(); done.set(m, ['position', 'normal', 'color'].map((k) => g.attributes[k].array)); } return done.get(m); };
   // its outer face out: on the left side mirrored, so each triangle goes round the other way
   const add = (m, x, y, z, r, side) => { const [p, n, q] = arr(m); for (let t = 0; t < p.length; t += 9) { for (const v of side > 0 ? [0, 3, 6] : [0, 6, 3]) { const i = t + v; P.push(p[i] + x, p[i + 1] + y, p[i + 2] * side + z); N.push(n[i], n[i + 1], n[i + 2] * side); C.push(q[i], q[i + 1], q[i + 2]); H.push(x, y, 1 / r, side); G.push(0, 0); } } };
@@ -243,6 +251,7 @@ export function gear(d, far) {
   for (const k of [-1, 1]) {
     const z = t.z * k;
     w.x.forEach((x, i) => { const lay = w.lay ? w.lay[i % w.lay.length] : [0]; for (const o of lay) { add(road, x, w.y, z + o * k, w.r, k); } });
+    if (t.wheeled) { continue; }                                                        // an armored car: its tires are all there is
     const [dr, id] = t.drive === 'back' ? [t.back, t.front] : [t.front, t.back];
     add(drive, dr[0], dr[1], z, dr[2], k); add(idle, id[0], id[1], z, id[2], k);
     if (small) { for (const [x, y, r] of t.rollers) { add(small, x, y, z, r, k); } }

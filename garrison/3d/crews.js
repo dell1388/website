@@ -26,6 +26,8 @@ const pace = (rise) => (rise > 0 ? Math.max(0.4, 1 - HILL.up * rise) : 1 - HILL.
 
 /** m/s through the deepest of the river. */
 const WADE = 3.4;
+/** m/s it is slowed to, and how soon, where it is deeper than it can ford: too slow to be across before it drowns (main.js DROWN). */
+const SINK = 2.3, SOAK = 4.5;
 
 /** How far a gun with no turret swings in its mount; the rest is up to the driver. */
 const TRAIN = 0.16;
@@ -37,12 +39,14 @@ const TRAIN = 0.16;
  */
 const AIM = {
   strv103: [0.1, 5, 1], of40: [0.15, 2, 0.9], hstvl: [0.15, 2, 0.8], is7: [0.2, 3, 1.1], amx50: [0.2, 3, 1], fv4005: [0.25, 3.5, 1.8],
+  t3457: [0.18, 2.8, 0.9], is3: [0.22, 3.2, 1.3], locust: [0.2, 2.2, 0.7], sheridan: [0.24, 3, 1.3], amx13: [0.17, 2.8, 0.9], char25: [0.17, 2.6, 0.9], pvkv: [0.14, 3.6, 1], ikv103: [0.17, 3.2, 1.1],
+  sahariano: [0.2, 2.2, 0.8], breda: [0.15, 4, 1.2], sarc: [0.2, 2.3, 0.7], conway: [0.14, 3.6, 1.4], puma: [0.17, 2.3, 0.8], maus: [0.16, 3.4, 1.6],
   pz4: [0.22, 3, 0.9], leopard1: [0.16, 2.6, 0.9], panther: [0.16, 3, 1], tiger1: [0.18, 3, 1.1], tiger2: [0.15, 3.2, 1.2], jagdtiger: [0.12, 3.6, 1.5], leopard2: [0.1, 1.7, 0.8],
   jagdpanther: [0.12, 3.4, 1.2], is4: [0.22, 3.2, 1.3], isu152: [0.24, 3.5, 1.6], obj268: [0.18, 3.5, 1.4],
 };
 
-/** What a hull sits on: how far it gives to a pull or a blow (1: as a light tank), how stiff, how well damped, how fast bumps come through. Steel this heavy hardly rocks and stops at once; the HSTV-L, the light one, halfway to that. */
-const SPRINGS = { hstvl: { give: 0.65, k: 122, c: 15, bump: 12 } }, HEAVY = { give: 0.3, k: 150, c: 21, bump: 10 };
+/** What a hull sits on: how far it gives to a pull or a blow (1: as a light tank), how stiff, how well damped, how fast bumps come through. Steel this heavy hardly rocks and stops at once; the light ones halfway to that. */
+const LIGHT = { give: 0.65, k: 122, c: 15, bump: 12 }, MIDDLE = { give: 0.45, k: 138, c: 18, bump: 11 }, SPRINGS = { hstvl: LIGHT, locust: LIGHT, sheridan: LIGHT, amx13: LIGHT, pvkv: LIGHT, ikv103: LIGHT, sahariano: LIGHT, breda: LIGHT, sarc: LIGHT, puma: LIGHT, char25: MIDDLE, t3457: MIDDLE }, HEAVY = { give: 0.3, k: 150, c: 21, bump: 10 };
 
 /** How hard the ground holds a tank that is pushed, m/s² to begin with: along its tracks, and across them. */
 const SCRAPE = { along: 2.2, across: 4 };
@@ -53,7 +57,7 @@ const SCRAPE = { along: 2.2, across: 4 };
  * real ones, which take half a minute to get going. `brake`, `roll`, `back` m/s²: on the brakes, with nothing pressed, pulling away in
  * reverse. `slip` 1/s: how soon a tank that turns stops sliding the way it was going.
  */
-const ENGINE = { is7: 15.4, hstvl: 32, amx50: 20, strv103: 18, of40: 19, fv4005: 13 };
+const ENGINE = { is7: 15.4, hstvl: 32, amx50: 20, strv103: 18, of40: 19, fv4005: 13, t3457: 17.5, is3: 11.2, locust: 21, sheridan: 19.7, amx13: 18, char25: 19.7, pvkv: 13, ikv103: 16.5, sahariano: 20, breda: 15.5, sarc: 17, conway: 13, puma: 18.7, tiger2: 10, maus: 7.5 };
 const DRIVE = { grip: 3.7, watts: 1.36, brake: 8.5, roll: 3, back: 3.1, slip: 7 };
 
 const near = (v, to, rate, dt) => v + (to - v) * (1 - Math.exp(-rate * dt));
@@ -182,13 +186,13 @@ const Bodied = (Base) => class extends Base {
 
   /** Swing the turret and lift the gun toward a direction (world), at `rate` rad/s. First the gun is kept on what it was on, whatever the hull under it did: turned, tipped, was rammed or kicked. */
   swing(d, rate, dt) {
-    const tips = this.model3.d.tips, v = d.clone().transformDirection(this.model3.inv.hull), ask = Math.atan2(v.z, v.x), want = tips ? 0 : this.spec.fixedTurret ? clamp(ask, -TRAIN, TRAIN) : ask, rise = Math.asin(clamp(v.y, -1, 1)) + (tips ? this.lift : 0), up = clamp(rise, tips ? TIPS[0] : DOWN, tips ? TIPS[1] : UP);
+    const tips = this.model3.d.tips, v = d.clone().transformDirection(this.model3.inv.hull), ask = Math.atan2(v.z, v.x), far = this.spec.fixedTurret ? TRAIN : this.spec.arc || 0, want = tips ? 0 : far ? clamp(ask, -far, far) : ask, rise = Math.asin(clamp(v.y, -1, 1)) + (tips ? this.lift : 0), up = clamp(rise, tips ? TIPS[0] : DOWN, tips ? TIPS[1] : UP);
     this.short = Math.abs(rise - up);                                               // by how much the gun can't dip or lift to it
     if (this.held) {
       const h = this.held.clone().transformDirection(this.model3.inv.hull), y = Math.atan2(h.z, h.x);
-      this.yaw = tips ? 0 : this.spec.fixedTurret ? clamp(y, -TRAIN, TRAIN) : y; this.lift = clamp(Math.asin(clamp(h.y, -1, 1)) + (tips ? this.lift : 0), tips ? TIPS[0] : DOWN, tips ? TIPS[1] : UP);
+      this.yaw = tips ? 0 : far ? clamp(y, -far, far) : y; this.lift = clamp(Math.asin(clamp(h.y, -1, 1)) + (tips ? this.lift : 0), tips ? TIPS[0] : DOWN, tips ? TIPS[1] : UP);
     } else { this.yaw = angleDelta(0, this.yaw - (this.turnedBy || 0)); }
-    const e = angleDelta(this.yaw, want), step = Math.min(rate, Math.abs(e) * 9 + 0.05) * dt;
+    const e = far ? want - this.yaw : angleDelta(this.yaw, want), step = Math.min(rate, Math.abs(e) * 9 + 0.05) * dt;
     this.yaw += clamp(e, -step, step);
     const s = 0.7 * dt, l = clamp(up - this.lift, -s, s); this.lift += l;
     this.steady(dt, Math.hypot(clamp(e, -step, step), l));
@@ -207,7 +211,7 @@ const Bodied = (Base) => class extends Base {
     const rel = this.yaw, big = (this.spec.gun / 105) * (this.reloadTime < 1 ? 0.3 : 1);                // an autocannon taps
     this.kick(Math.cos(rel) * 0.62 * big, -Math.sin(rel) * 0.75 * big);
     if (Math.abs(this.speed) > 8) { this.speed -= 6 * big * Math.cos(rel); }                                  // standing still, the brakes hold it
-    return { p: o.clone(), v: d.clone().multiplyScalar(this.shellSpeed3), team: this.team, by: this, spec: this.spec, gun: this.spec.gun, ammo: this.round.ammo, skip: this.round.skip, round: this.round.round, pen: this.pen, damage: this.damage, life: 2.6, from: o.clone(), tip, inside: tip.distanceTo(o) };
+    return { p: o.clone(), v: d.clone().multiplyScalar(this.shellSpeed3), team: this.team, by: this, spec: this.spec, gun: this.spec.gun, ammo: this.round.ammo, skip: this.round.skip, round: this.round.round, pen: this.pen, damage: this.damage, life: 2.6, going: this.speed, mag: this.spec.clip ? this.mag : 0, from: o.clone(), tip, inside: tip.distanceTo(o) };
   }
 
   /** Rest the wreck: the turret comes off in its own time (main.js throws it). */
@@ -222,7 +226,7 @@ const Bodied = (Base) => class extends Base {
  * together (IS-7 38 km/h, OF-40 75, HSTV-L 80) in the order they had, and turrets have weight.
  */
 const QUICKER = { of40: 1.155 };                                                                        // the owner wanted more of it (December 2026)
-const handling = (s, id) => {
+export const handling = (s, id) => {
   const top = (14.5 + 0.388 * s.speed * KMH) * (QUICKER[id] || 1);                                                          // km/h
   return { top: top / KMH, power: ENGINE[id] || 18, pivot: 0.98 * (s.turn / 1.3) ** 0.8, traverse: 1.5 * ((s.traverse ?? 6.2) / 5) ** 0.6 };
 };
@@ -237,8 +241,8 @@ export class Player extends Bodied(Hulled(Tank)) {
 
   /** Climb into another tank: full armor, a full clip. */
   become(id, spec, model) {
-    this.applySpec(id, spec); this.wait = 0;
-    this.feel = handling(spec, id); this.maxSpeed = this.feel.top; this.wades = (spec.ford || 0) >= DEEP;
+    this.applySpec(id, spec); this.wait = 0; this.mag = Math.ceil(Math.random() * 1e9);                                  // its magazines are told apart by number
+    this.feel = handling(spec, id); this.maxSpeed = this.feel.top; this.wades = this.team === 'player' || (spec.ford || 0) >= DEEP;
     this.dress(this.block, model);
   }
 
@@ -262,7 +266,7 @@ export class Player extends Bodied(Hulled(Tank)) {
     const load = this.inside.load;                                                  // shells burnt or out of their racks: it takes longer
     if (!clip) { this.reload = this.reloadTime * load; this.wait = this.reload; return; }
     this.clipLeft--;
-    if (this.clipLeft > 0) { this.reload = clip.gap; } else { this.reload = this.reloadTime * load; this.clipRefill = true; } this.wait = this.reload;
+    if (this.clipLeft > 0) { this.reload = clip.gap; } else { this.reload = this.reloadTime * load; this.clipRefill = true; this.mag++; } this.wait = this.reload;
   }
 
   /**
@@ -274,7 +278,7 @@ export class Player extends Bodied(Hulled(Tank)) {
     this.load3(next);
     const busy = clip ? this.clipRefill : this.reload > 0; if (busy) { return true; }
     this.reload = this.wait = this.reloadTime * this.inside.load * (clip && this.clipLeft < clip.size ? 1 : SWAP);
-    if (clip) { this.clipLeft = 0; this.clipRefill = true; }
+    if (clip) { this.clipLeft = 0; this.clipRefill = true; this.mag++; }
     return true;
   }
 
@@ -285,7 +289,7 @@ export class Player extends Bodied(Hulled(Tank)) {
     // no turret: with the hands off the tracks the whole tank swings to where you look
     const lay = this.spec.fixedTurret && !drive && !turn ? angleDelta(this.angle, Math.atan2(aim.z - this.y / M, aim.x - this.x / M)) : null;
     if (lay !== null) { turn = clamp(lay * 5, -1, 1); }
-    const v = this.speed / M, hill = this.grade(), wet = this.wet = Math.min(1, this.block.ground.water(this.x / M, this.y / M) / DEEP), dry = (this.maxSpeed / M) * pace(hill * (drive < 0 ? -1 : 1)), top = dry + (Math.min(dry, WADE) - dry) * wet;
+    const v = this.speed / M, hill = this.grade(), deep = this.block.ground.water(this.x / M, this.y / M), wet = this.wet = Math.min(1, deep / DEEP), dry = (this.maxSpeed / M) * pace(hill * (drive < 0 ? -1 : 1)), top = dry + (Math.min(dry, WADE) - dry) * wet;
     this.throttle = drive;
     this.loud = Math.max(0, (this.loud || 0) - dt);
     const lame = this.inside.lame; if (lame) { drive = 0; }                          // a track is off: it can only drag itself round
@@ -298,6 +302,7 @@ export class Player extends Bodied(Hulled(Tank)) {
     if (!drive) { const drag = ((lame ? 9 : DRIVE.roll) + G * HILL.pull * hill * Math.sign(v)) * dt; w = Math.abs(v) <= drag ? 0 : v - Math.sign(v) * drag; }
     w -= w * Math.min(0.5, Math.abs(this.spin) * 0.28) * dt;                    // turning scrubs off pace
     this.speed = clamp(w, Math.min(-top * 0.38, v + 6 * dt), Math.max(top, v - 6 * dt)) * M;
+    this.sunk = deep > (this.spec.ford || 0); if (this.sunk) { const s = Math.min(Math.abs(this.speed), SINK * M) * Math.sign(this.speed); this.speed = s + (this.speed - s) * Math.exp(-SOAK * dt); }
 
     const pivot = this.feel.pivot * (1 - 0.22 * Math.min(1, Math.abs(v) / top)), want = turn * pivot * (v < -0.6 && lay === null ? -1 : 1) * (lame ? BREAK.track.turn : 1);
     this.spin = near(this.spin, want, lay !== null ? 14 : (turn ? 4.4 : 6) * (this.feel.power / 18) ** 0.5, dt);          // it takes a moment to swing that weight round, and to stop it

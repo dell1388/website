@@ -222,8 +222,8 @@ export function amx50() {
 
 /* ------------------------------------------------------------------ FV4005 stage 2: a barn on a Centurion */
 
-export function fv4005() {
-  const [base, deck, top, pale, dark] = ['#475236', '#546243', '#667452', '#768464', '#3a442d'], h = new Mesher(), t = new Mesher(), g = new Mesher();
+/** What the FV4005 and the Conway stand on: the Centurion's hull and its running gear. */
+export function centurion(h, [base, deck, top, pale, dark]) {
   const side = [[3.48, 1.04], [2.24, 1.68], [-1.1, 1.7], [-1.3, 1.8], [-3.42, 1.8], [-3.5, 1.1], [-3.05, 0.5], [2.96, 0.5]];
   h.slab(side, -0.96, 0.96, base, base);
   two((k) => {
@@ -238,6 +238,12 @@ export function fv4005() {
   // engine deck: ribbed covers, louvres at both ends
   h.box(-3.1, -2.02, 1.8, 1.85, -0.94, 0.94, deck); h.quiet(() => { h.box(-3.1, -2.02, 1.85, 1.858, -0.006, 0.006, BLACK); for (const z of [-0.5, 0.5]) { h.box(-2.7, -2.56, 1.85, 1.88, z - 0.03, z + 0.03, dark); } }); grille(h, -3.4, -3.16, -0.92, 0.92, 1.8, dark, { along: true, n: 14 }); grille(h, -1.98, -1.2, -0.92, 0.92, 1.8, dark, { along: true, n: 9, h: 0.05 }); h.box(-3.62, -3.44, 1.3, 1.74, -0.5, 0.5, dark);
   h.box(1.92, 2.46, 1.56, 1.72, 0.12, 0.9, deck, { at: [0, 0, 0] }); for (const z of [0.36, 0.66]) { h.drum(2.22, z, 0.09, 1.7, 1.76, dark, 10); } hatch(h, 2.16, 1.66, -0.42, 0.18, deck); h.quiet(() => { for (let i = 0; i < 5; i++) { h.box(2.5 + i * 0.13, 2.6 + i * 0.13, 1.525 - i * 0.067, 1.56 - i * 0.067, -0.36, 0.0, STEEL); } });
+  const track = { z: 1.3, w: 0.58, front: [3.32, 0.8, 0.3], back: [-3.05, 0.9, 0.37], drive: 'back', pitch: 0.14, style: 'steel', horns: [0], sag: 0.02, rest: [[1.9, 1.08, 0.1], [0.0, 1.08, 0.1], [-1.8, 1.08, 0.1]], rollers: [[-2.55, 1.02, 0.09]], sprocket: { teeth: 19, holes: 8 }, idler: { holes: 0, spokes: 8 } }, wheels = { x: [2.4, 1.48, 0.47, -0.43, -1.3, -2.2], y: 0.471, r: 0.385, w: 0.4, tyre: 0.075, hub: 0.11, dish: 0.3, bolts: 8, boltR: 0.15, holes: 0 };
+  return { track, wheels, zones: [zones(slabRings(side, -0.96, 0.96), 'hull'), zones(slabRings([[3.64, 1.2], [2.86, 1.47], [-3.16, 1.47], [-3.16, 1.34], [-1.02, 0.63], [2.98, 0.63]], -1.64, 1.64), 'hull'), zones(slabRings([[2.24, 1.47], [2.24, 1.7], [-0.84, 1.7], [-0.84, 1.47]], -1.58, 1.58), 'hull'), ...trackZones(track, wheels)] };
+}
+
+export function fv4005() {
+  const C = ['#475236', '#546243', '#667452', '#768464', '#3a442d'], [base, deck, top, pale, dark] = C, h = new Mesher(), t = new Mesher(), g = new Mesher(), { track, wheels, zones: low } = centurion(h, C);
   // the turret: thin plate on a frame, its back half hung out over the engine
   t.drum(-0.1, 0, 1.12, 1.66, 1.8, dark, 24);
   const front = [[[1.58, 1.78, 0.62], [1.0, 1.78, 1.28], [-0.02, 1.78, 1.32]], [[1.42, 3.0, 0.56], [0.7, 3.14, 1.22], [-0.02, 3.26, 1.24]]], back = [[[0.02, 1.95, 1.32], [-1.93, 1.95, 1.32]], [[0.02, 3.38, 1.24], [-1.93, 3.4, 1.24]]]; t.body(front, base); t.body(back, base); t.solid([[[0.06, 1.95, -1.1], [0.06, 1.95, 1.1], [-0.5, 1.95, 1.1], [-0.5, 1.95, -1.1]], [[0.06, 1.78, -1.1], [0.06, 1.78, 1.1], [0.04, 1.78, 1.1], [0.04, 1.78, -1.1]], [[0.04, 1.78, -1.1], [0.04, 1.78, 1.1], [-0.5, 1.95, 1.1], [-0.5, 1.95, -1.1]], ...[1.1, -1.1].map((z) => [[0.06, 1.95, z], [0.06, 1.78, z], [0.04, 1.78, z], [-0.5, 1.95, z]])], dark);
@@ -252,9 +258,8 @@ export function fv4005() {
   t.box(-1.8, -1.36, 3.4, 3.43, -0.6, 0.6, deck); t.drum(-0.95, 0, 0.18, 3.4, 3.48, dark, 14);
   squircle(g, [[1.3, 0.5, 2.18, 2.88], [1.52, 0.48, 2.2, 2.86], [1.6, 0.42, 2.24, 2.82]], pale, 0, 0.35); g.quiet(() => { g.pipe([[1.58, 2.72, 0.32], [1.64, 2.72, 0.32]], 0.05, GLASS, 8); });
   gunAt(g, 2.53, 0, (q) => gunTube(q, [[1.56, 0.2], [1.68, 0.18], [1.72, 0.145], [3.34, 0.138], [3.36, 0.152], [3.98, 0.15], [4.0, 0.13], [5.92, 0.118]], 0.0915, top));
-  const track = { z: 1.3, w: 0.58, front: [3.32, 0.8, 0.3], back: [-3.05, 0.9, 0.37], drive: 'back', pitch: 0.14, style: 'steel', horns: [0], sag: 0.02, rest: [[1.9, 1.08, 0.1], [0.0, 1.08, 0.1], [-1.8, 1.08, 0.1]], rollers: [[-2.55, 1.02, 0.09]], sprocket: { teeth: 19, holes: 8 }, idler: { holes: 0, spokes: 8 } }, wheels = { x: [2.4, 1.48, 0.47, -0.43, -1.3, -2.2], y: 0.471, r: 0.385, w: 0.4, tyre: 0.075, hub: 0.11, dish: 0.3, bolts: 8, boltR: 0.15, holes: 0 };
   return { hull: h, turret: t, gun: g, ring: [-0.1, 1.72, 0], trunnion: [1.42, 2.53, 0], muzzle: 5.92, roof: 3.42, track, wheels, wheel: WHEEL(base),
-    armor: { hull: [zones(slabRings(side, -0.96, 0.96), 'hull'), zones(slabRings([[3.64, 1.2], [2.86, 1.47], [-3.16, 1.47], [-3.16, 1.34], [-1.02, 0.63], [2.98, 0.63]], -1.64, 1.64), 'hull'), zones(slabRings([[2.24, 1.47], [2.24, 1.7], [-0.84, 1.7], [-0.84, 1.47]], -1.58, 1.58), 'hull'), ...trackZones(track, wheels)], turret: [zones(whole(front), 'turret', { nose: 0.5 }), zones(whole(back), 'turret')] } };
+    armor: { hull: low, turret: [zones(whole(front), 'turret', { nose: 0.5 }), zones(whole(back), 'turret')] } };
 }
 
 /* ------------------------------------------------------------------ HSTV-L */

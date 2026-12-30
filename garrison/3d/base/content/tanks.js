@@ -55,8 +55,28 @@ export const KMH = 3.6 / 8;
  * guess; past 385 it makes no odds, for no gun of yours goes through more.
  */
 
-/** Yours to pick from in the Motor Pool. */
+/**
+ * Yours, once the tree (tree.js) has given them to you: three to a nation, the first one free. The six at the top of it carry the site
+ * owner's own numbers; the others' pens, rounds and speeds are the real ones as War Thunder has them, their health, damage and
+ * reload are fitted under those. `arc`: rad a gun may swing either way, where it can't go all the way round.
+ */
 export const PLAYER_TANKS = {
+  t3457: {
+    name: 'T-34-57', nation: 'USSR', kind: 'Medium', role: 'Medium tank · 57 mm',
+    tip: 'Sloped all round, with a thin, sharp gun. Good at everything, best at nothing.',
+    hp: 1050, speed: 226, turn: 1.25, ford: 1.3, reload: 2.1, damage: 220, r: 16, muzzle: 30, shell: 1900, traverse: 5,
+    hull: [45, 45, 40], turret: [53, 53, 45], slope: { hull: 60, turret: 20 }, gun: 57, pen: 145, round: 'BR-271',
+    also: [{ ammo: 'he', round: 'O-271U', pen: 12, damage: 290, shell: 1300 }],
+    engine: { cyl: 12, idle: 600, max: 1800, rough: 1.1 },
+  },
+  is3: {
+    name: 'IS-3', nation: 'USSR', kind: 'Heavy', role: 'Heavy tank · 122 mm',
+    tip: 'A pike for a nose and a turret like a bowl. Let them hit it. Then five seconds to load.',
+    hp: 2100, speed: 129, turn: 0.75, ford: 1.3, reload: 4.6, damage: 430, r: 18, muzzle: 52, shell: 1560, traverse: 3,
+    hull: [110, 110, 60], turret: [249, 150, 90], slope: { hull: 60, turret: 45 }, gun: 122, pen: 205, round: 'BR-471B',
+    also: [{ ammo: 'he', round: 'OF-471', pen: 42, damage: 560, shell: 1500 }],
+    engine: { cyl: 12, idle: 580, max: 2000, rough: 1.1 },
+  },
   is7: {
     name: 'IS-7', nation: 'USSR', kind: 'Heavy', role: 'Heavy tank · 130 mm',
     tip: 'A wall from the front, thick even at the side. Nothing about it is quick.',
@@ -65,12 +85,44 @@ export const PLAYER_TANKS = {
     also: [{ ammo: 'he', round: 'OF-482M', pen: 46, damage: 620, shell: 1650 }],
     engine: { cyl: 12, idle: 560, max: 1850, rough: 1.15 },
   },
+  locust: {
+    name: 'M22 Locust', nation: 'USA', kind: 'Light', role: 'Airborne tank · 37 mm',
+    tip: 'The smallest thing here. Its shells only sting, so hit sides and turrets, and never stand still.',
+    hp: 800, speed: 284, turn: 1.7, ford: 1.07, reload: 0.95, damage: 120, r: 12, muzzle: 17, shell: 1770, traverse: 6,
+    hull: [25, 13, 10], turret: [25, 25, 25], slope: { hull: 65 }, gun: 37, pen: 79, round: 'M51',
+    also: [{ ammo: 'he', round: 'M63', pen: 5, damage: 150, shell: 1550 }],
+    engine: { cyl: 6, idle: 700, max: 2800, rough: 1 },
+  },
+  sheridan: {
+    name: 'M551 Sheridan', nation: 'USA', kind: 'Light', role: 'Light tank · 152 mm',
+    tip: 'A huge shell on a tin tank. It can finish a Tiger with one. Eight seconds until the next.',
+    hp: 1100, speed: 306, turn: 1.4, ford: 3, reload: 8, damage: 1600, r: 15, muzzle: 25, shell: 1370, traverse: 5,
+    hull: [25, 25, 13], turret: [40, 25, 25], slope: { hull: 60 }, gun: 152, pen: 380, round: 'M409A1', ammo: 'heat', skip: 'finned',
+    also: [{ ammo: 'he', round: 'M657A2', pen: 38, damage: 1900, shell: 1370 }],
+    engine: { cyl: 6, idle: 700, max: 2800, rough: 0.9 },
+  },
   hstvl: {
     name: 'HSTV-L', nation: 'USA', kind: 'Light', role: 'Light tank · 75 mm autocannon',
     tip: 'Very fast, never stops firing, made of foil. Get round behind them.',
     hp: 1500, speed: 370, turn: 1.6, ford: 1.07, reload: 0.35, damage: 300, r: 15, muzzle: 44, shell: 2400, traverse: 9, turbine: true,
     hull: [38, 38, 25], turret: [25, 25, 25], slope: { hull: 80 }, gun: 75, pen: 273, round: 'XM885', ammo: 'apfsds',
     also: [{ ammo: 'he', round: 'XM884', pen: 18, damage: 330, shell: 1500 }],
+  },
+  amx13: {
+    name: 'AMX-13', nation: 'France', kind: 'Light', role: 'Light tank · 75 mm autoloader',
+    tip: 'Six shells in its drums, then it has to hide. Small, quick, and no armor to speak of.',
+    hp: 900, speed: 261, turn: 1.35, ford: 0.6, reload: 8, clip: { size: 6, gap: 1.5 }, damage: 270, r: 14, muzzle: 32, shell: 2000, traverse: 3.4,
+    hull: [40, 20, 15], turret: [40, 20, 20], slope: { hull: 55, turret: 45 }, gun: 75, pen: 202, round: 'PCOT-51P',
+    also: [{ ammo: 'he', round: 'OE Mle 49', pen: 15, damage: 340, shell: 1500 }],
+    engine: { cyl: 8, idle: 700, max: 3200, rough: 1 },
+  },
+  char25: {
+    name: 'Char 25t', nation: 'France', kind: 'Autoloader', role: 'Medium tank · 90 mm autoloader',
+    tip: 'The AMX-13 grown up: five 90 mm shells, then seven seconds without. Sixty-five on the road.',
+    hp: 1400, speed: 289, turn: 1.2, ford: 1.1, reload: 7, clip: { size: 5, gap: 1.1 }, damage: 330, r: 16, muzzle: 32, shell: 2050, traverse: 3.6,
+    hull: [50, 25, 30], turret: [50, 25, 20], slope: { hull: 68, turret: 45 }, gun: 90, pen: 209, round: 'PCOT-90',
+    also: [{ ammo: 'he', round: 'OE-90', pen: 19, damage: 440, shell: 1550 }],
+    engine: { cyl: 12, idle: 700, max: 2600, rough: 0.9 },
   },
   amx50: {
     name: 'AMX 50 Surbaissé', nation: 'France', kind: 'Autoloader', role: 'Heavy tank · 120 mm autoloader',
@@ -79,6 +131,22 @@ export const PLAYER_TANKS = {
     hull: [60, 30, 30], turret: [90, 60, 40], slope: { hull: 50, turret: 48 }, gun: 120, pen: 320, round: 'AP shell',
     also: [{ ammo: 'he', round: 'HE shell', pen: 40, damage: 520, shell: 1600 }],
     engine: { cyl: 12, idle: 720, max: 2600, rough: 0.8 },
+  },
+  pvkv: {
+    name: 'Pvkv II', nation: 'Sweden', kind: 'Tank destroyer', role: 'Tank destroyer · 75 mm',
+    tip: 'An anti-aircraft gun in an open box. It sees them off from afar; anything that hits it goes through.',
+    hp: 850, speed: 175, turn: 1.2, ford: 0.9, reload: 2.6, damage: 310, r: 14, muzzle: 31, shell: 1850, traverse: 3.4,
+    hull: [25, 15, 15], turret: [15, 15, 10], slope: { turret: 40 }, gun: 75, pen: 145, round: 'slpprj m/42',
+    also: [{ ammo: 'he', round: 'sgr m/38', pen: 12, damage: 390, shell: 1650 }],
+    engine: { cyl: 6, idle: 650, max: 2200, rough: 1 },
+  },
+  ikv103: {
+    name: 'Ikv 103', nation: 'Sweden', kind: 'Tank destroyer', role: 'Assault gun · 105 mm',
+    tip: 'No turret and no armor, but its shell goes through nearly anything. Slow in flight: lead them.',
+    hp: 1050, speed: 243, turn: 1.35, ford: 0.9, reload: 4.8, damage: 700, r: 14, muzzle: 27, shell: 1260, traverse: 5, fixedTurret: true,
+    hull: [18, 8, 8], slope: { hull: 50 }, gun: 105, pen: 400, round: 'slpsgr m/54', ammo: 'heat', skip: 'finned',
+    also: [{ ammo: 'he', round: 'sgr m/54', pen: 23, damage: 820, shell: 1200 }],
+    engine: { cyl: 4, idle: 650, max: 2400, rough: 1.1 },
   },
   strv103: {
     name: 'Strv 103', nation: 'Sweden', kind: 'Sniper', role: 'Turretless tank · 105 mm',
@@ -89,6 +157,22 @@ export const PLAYER_TANKS = {
     engine: { cyl: 12, idle: 640, max: 2500, rough: 0.7 },
     voice: 'long105',
   },
+  sahariano: {
+    name: 'Celere Sahariano', nation: 'Italy', kind: 'Light', role: 'Fast tank · 47 mm',
+    tip: 'Built for the desert: very fast and very flat. A small gun, so run round to their sides.',
+    hp: 950, speed: 324, turn: 1.35, ford: 1.0, reload: 1.05, damage: 150, r: 15, muzzle: 19, shell: 1260, traverse: 5.5,
+    hull: [30, 25, 15], turret: [30, 25, 25], slope: { hull: 65, turret: 20 }, gun: 47, pen: 62, round: 'Granata Perforante',
+    also: [{ ammo: 'he', round: 'Granata Mod. 35', pen: 5, damage: 200, shell: 1130 }],
+    engine: { cyl: 12, idle: 700, max: 2400, rough: 0.9 },
+  },
+  breda: {
+    name: 'Breda 501', nation: 'Italy', kind: 'Tank destroyer', role: 'Truck gun · 90 mm',
+    tip: 'A 90 mm anti-aircraft gun on an armored truck. All gun: it can only fire forward and to the sides.',
+    hp: 1100, speed: 261, turn: 1.05, ford: 0.7, reload: 2.9, damage: 380, r: 16, muzzle: 31, shell: 1950, traverse: 2.6, arc: 1.45,
+    hull: [30, 8, 8], turret: [30, 5, 5], gun: 90, pen: 152, round: 'Granata Perforante',
+    also: [{ ammo: 'he', round: 'Granata Dirompente', pen: 20, damage: 520, shell: 1900 }],
+    engine: { cyl: 6, idle: 600, max: 2200, rough: 1 },
+  },
   of40: {
     name: 'OF-40', nation: 'Italy', kind: 'Medium', role: 'Main battle tank · 105 mm',
     tip: 'Quick, with a turret and a gun that goes through nearly anything. Keep moving: its armor is thin.',
@@ -97,12 +181,52 @@ export const PLAYER_TANKS = {
     also: [{ ammo: 'apfsds', round: 'DM33', pen: 404, damage: 500, shell: 2450 }, { ammo: 'hesh', round: 'M393A2', pen: 127, damage: 780, shell: 1150 }],
     engine: { cyl: 10, idle: 680, max: 2300 },
   },
+  sarc: {
+    name: 'SARC Mk IV', nation: 'UK', kind: 'Light', role: 'Armored car · 2-pounder',
+    tip: 'Four wheels, two guns and nothing between you and them. Drive like it.',
+    hp: 750, speed: 364, turn: 1.35, ford: 0.6, reload: 1.0, damage: 135, r: 12, muzzle: 14, shell: 1580, traverse: 5.5,
+    hull: [12, 6, 6], turret: [12, 6, 6], gun: 40, pen: 80, round: 'Shot Mk I APC',
+    also: [{ ammo: 'he', round: 'HE/T Mk II', pen: 5, damage: 170, shell: 1580 }],
+    engine: { cyl: 8, idle: 700, max: 3600, rough: 0.8 },
+  },
+  conway: {
+    name: 'Conway', nation: 'UK', kind: 'Tank destroyer', role: 'Tank destroyer · 120 mm',
+    tip: 'A 120 with a shell that goes through anything, in a tall turret that needs hiding.',
+    hp: 1600, speed: 117, turn: 0.8, ford: 1.45, reload: 4.4, damage: 560, r: 18, muzzle: 56, shell: 3000, traverse: 2.2,
+    hull: [76, 51, 38], turret: [127, 51, 51], slope: { hull: 57, turret: 20 }, gun: 120, pen: 502, round: 'L15A3', ammo: 'apds',
+    also: [{ ammo: 'hesh', round: 'L31', pen: 152, damage: 820, shell: 1340 }],
+    engine: { cyl: 12, idle: 640, max: 2350, rough: 0.9 },
+  },
   fv4005: {
     name: 'FV4005', nation: 'UK', kind: 'Heavy hitter', role: 'Tank destroyer · 183 mm',
     tip: 'If it goes through, it kills. Then seven seconds of hiding behind a tin turret.',
     hp: 1850, speed: 150, turn: 0.7, ford: 1.45, reload: 7, damage: 3000, r: 18, muzzle: 62, shell: 1500, traverse: 1.1,
     hull: [76, 51, 38], turret: [14, 14, 14], slope: { hull: 57 }, gun: 183, pen: 228, round: 'L1', ammo: 'hesh',
     engine: { cyl: 12, idle: 640, max: 2350, rough: 0.9 },
+  },
+  puma: {
+    name: 'Sd.Kfz. 234/2 Puma', nation: 'Germany', kind: 'Light', role: 'Armored car · 50 mm',
+    tip: 'Eight wheels and eighty on the clock. Bites hard for its size and dies fast.',
+    hp: 900, speed: 387, turn: 1.3, ford: 1.2, reload: 1.4, damage: 175, r: 15, muzzle: 29, shell: 1690, traverse: 5,
+    hull: [30, 8, 10], turret: [30, 10, 10], slope: { hull: 55, turret: 40 }, gun: 50, pen: 106, round: 'PzGr 39',
+    also: [{ ammo: 'he', round: 'SprGr 38', pen: 8, damage: 230, shell: 1100 }],
+    engine: { cyl: 12, idle: 650, max: 2250, rough: 0.9 },
+  },
+  tiger2: {
+    name: 'Tiger II', nation: 'Germany', kind: 'Heavy', role: 'Heavy tank · 88 mm',
+    tip: 'The long 88 behind 150 mm of sloped steel. Keep your nose to them: the sides are half as thick.',
+    hp: 2000, speed: 135, turn: 0.65, ford: 1.75, reload: 3.0, damage: 400, r: 18, muzzle: 52, shell: 2000, traverse: 2.4,
+    hull: [150, 80, 80], turret: [185, 80, 80], slope: { hull: 50 }, gun: 88, pen: 237, round: 'PzGr 39/43',
+    also: [{ ammo: 'he', round: 'SprGr 43', pen: 11, damage: 520, shell: 1500 }],
+    engine: { cyl: 12, idle: 600, max: 2300, rough: 1 },
+  },
+  maus: {
+    name: 'Maus', nation: 'Germany', kind: 'Heavy', role: 'Superheavy tank · 128 mm',
+    tip: 'A hundred and eighty-eight tons. Hardly a gun here gets through its front. It walks, so pick your road.',
+    hp: 3000, speed: 37, turn: 0.45, ford: 2, reload: 7, damage: 1000, r: 22, muzzle: 45, shell: 1760, traverse: 1.6,
+    hull: [200, 185, 150], turret: [220, 210, 210], slope: { hull: 55, turret: 10 }, gun: 128, pen: 272, round: 'PzGr 43',
+    also: [{ ammo: 'he', round: 'SprGr', pen: 37, damage: 1250, shell: 1500 }],
+    engine: { cyl: 12, idle: 520, max: 1900, rough: 1.1 },
   },
 };
 

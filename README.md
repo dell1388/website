@@ -57,7 +57,7 @@ from other repos (Word War 3, Aetherfall, Vehicle Spotter, Транссиб) car
 ## Garrison (the 3D game)
 
 `garrison/index.html`, its own files in `garrison/3d/`: the whole map in 3D with everything the main page does there
-(your six tanks, every enemy crew and the boss, the page pads, the bestiary, the hit log). On the main page it opens
+(your tanks, every enemy crew and the boss, the page pads, the bestiary, the hit log). On the main page it opens
 from the pad in the boss's lair (`pad` in `LAIR`, `content/site.js`); in Garrison that pad is left out. It used to be at
 `/garrison/3d/`, which now only redirects.
 
@@ -66,6 +66,10 @@ rules, enemy crews, pads, bestiary, sound) are its own copies in `3d/base/`, so 
 other: a new page or pad wanted in both goes into both `content/site.js` files. A new tank needs its numbers in
 `3d/base/content/tanks.js` and a shape in `3d/`. What its files do is at the top of `3d/main.js`. What it
 remembers in the browser starts with `garrison3d.`.
+Your 21 tanks are a tech tree, three to each of seven nations: `3d/quests.js` holds the tree and the quests, `3d/tree.js` its
+screen. The first of each nation is free, the others take a quest. What a player has unlocked is kept by tank id under
+`garrison3d.tree`, so tanks may move in the tree but should keep their ids. A tank that can't ford the river (`ford`, m) has
+`DROWN` seconds (`3d/main.js`) to get out.
 Changed anything in `garrison/3d/`? Run `node ops/bump-garrison.mjs`: it puts every file, new ones too, in the import map one version up.
 
 `3d/vendor/three.js` is three.js 0.188 (MIT) cut down with esbuild to the names the page imports.
