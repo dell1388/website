@@ -155,6 +155,9 @@ export class Fx {
 
   burn(at, secs, k = 1, every = 0.14) { const f = { at, t: 0, k, left: secs, every }; this.fires.push(f); return f; }
 
+  /** Every fire out, but those that belong to the city. */
+  douse() { this.fires = this.fires.filter((f) => f.forever); }
+
   tracer(i, p, v) {
     const m = this.streaks[i]; m.visible = !!p;
     if (p) { m.position.copy(p); m.lookAt(p.x - v.x, p.y - v.y, p.z - v.z); m.scale.set(1.3, 1.3, 7); }

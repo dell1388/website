@@ -51,7 +51,7 @@ export class Enemy extends Tank {
     this.route = (def.route || [def.at || def.posts[0]]).map(([tx, ty]) => ({ x: (tx + 0.5) * TILE, y: (ty + 0.5) * TILE }));
     this.home = this.posts[0] || { ...this.route[0], angle: def.facing ?? 0 };
     const id = ENEMY_TANKS[def.model] ? def.model : 'panther';
-    this.applySpec(id, ENEMY_TANKS[id]);
+    this.applySpec(def.spec ? def.model : id, def.spec || ENEMY_TANKS[id]);          // `spec`: a tank that isn't on the enemy's list (battle.js)
     this.ai = { sight: SIGHT, range: 300, retreat: 0.34, spread: 0.04, strafe: false, ...(this.spec.ai || {}), ...(def.ai || {}) };
     this.east = world.isEast(this.home);               // which side of the border it keeps to
     this.away = def.away ?? (this.spec.boss ? BOSS_AWAY : AWAY);

@@ -29,6 +29,7 @@ export { inRange };
 /** Pads that take you there and back (pads.js): `go` is where, and which way you face. */
 export const RIDES = [
   { id: 'to-range', label: 'To the range', blurb: 'the shooting range', accent: '#5f7d4a', x: 51.5, y: 107.6, go: [LINE - 1.4, MID, 0] },
+  { id: 'fight', label: '5v5', blurb: 'you and four crews against five, in the town', accent: '#3c8f9c', x: 40.6, y: 107.6, go: [0, 0, 0], fight: true },
   { id: 'from-range', label: 'To the Motor Pool', blurb: 'the Motor Pool', accent: '#c98f4b', x: 129.6, y: 111.6, go: null },
 ].map((r) => ({ ...r, x: r.x * TILE, y: r.y * TILE, href: '#', state: 'idle', wait: 0, spent: false }));
 

@@ -341,8 +341,8 @@ const HEFT = {
 export class Foe extends Bodied(Hulled(Enemy)) {
   constructor(block, def) {
     super(block.world, def);
-    this.heft = HEFT[def.model]; this.turnMul = this.heft[0]; this.maxSpeed *= this.heft[3];
-    this.dress(block, def.model);
+    this.heft = def.heft || HEFT[def.model]; this.turnMul = this.heft[0]; this.maxSpeed *= this.heft[3];
+    this.dress(block, def.body || def.model);
     this.pose(0);
   }
 

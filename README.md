@@ -70,6 +70,8 @@ Your 21 tanks are a tech tree, three to each of seven nations: `3d/quests.js` ho
 screen. The first of each nation is free, the others take a quest. What a player has unlocked is kept by tank id under
 `garrison3d.tree`, so tanks may move in the tree but should keep their ids. A tank that can't ford the river (`ford`, m) has
 `DROWN` seconds (`3d/main.js`) to get out.
+The 5v5 (`3d/battle.js`: line-ups, bots, ground, result) is played in the town while the rest of Garrison stands still. Its bots drive the tech
+tree's tanks with the same numbers as the player; how well they shoot is `HANDS`, how long it lasts `TIME`.
 Hills are in `3d/hills.js`, the forest's mountain (`MOUNTAIN`) with them; its crags past the map's edge are `3d/peak.js`. Crews may be
 moved freely in `ENEMIES`, but `clearings` in the same file holds the ground the ruins were laid out round: changing that moves houses.
 Changed anything in `garrison/3d/`? Run `node ops/bump-garrison.mjs`: it puts every file, new ones too, in the import map one version up.

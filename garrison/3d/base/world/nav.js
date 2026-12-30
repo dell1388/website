@@ -146,5 +146,11 @@ export function buildNav(world, maxY) {
     return null;
   }
 
-  return { passable, snap, path, nearest };
+  /** Something was put down or taken away at (x, y) px: look again at the ground `r` tiles round it. */
+  function forget(x, y, r) {
+    const cx = Math.floor(x / TILE), cy = Math.floor(y / TILE);
+    for (let ty = Math.max(0, cy - r); ty <= Math.min(H - 1, cy + r); ty++) { for (let tx = Math.max(0, cx - r); tx <= Math.min(W - 1, cx + r); tx++) { const i = ty * W + tx; ok[i] = 0; links.fill(0, i * 8, i * 8 + 8); } }
+  }
+
+  return { passable, snap, path, nearest, forget };
 }

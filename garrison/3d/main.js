@@ -12,6 +12,7 @@
  *   trace.js     tracks, scorch marks, trails, snow
  *   crews.js     driving, gun laying, the enemy
  *   shells.js    the kinds of shell, and shell against plate
+ *   battle.js    five against five: the bots, the line-ups, who has won
  *   fx.js        smoke, fire, sparks       controls.js   keys, mouse, touch
  *   vendor/three.js   the 3D library, cut down to what is used (see README.md)
  */
@@ -36,6 +37,7 @@ import { Beasts } from './beasts.js';
 import { Quests, QUESTS } from './quests.js';
 import { TreeScreen, tally } from './tree.js';
 import { Marks, Trails, Snow } from './trace.js';
+import { Battle, FIELD } from './battle.js';
 import { load, save, loadJSON, saveJSON } from './base/core/storage.js';
 import { Fx } from './fx.js';
 import { Controls } from './controls.js';
@@ -83,7 +85,7 @@ class Game {
     this.me = new Player(this.block, mine, PLAYER_TANKS[mine], this.start, this.garage.models[mine]);
     this.foes = ENEMIES.map((def, i) => Object.assign(new Foe(this.block, def), { eyeT: i * 0.03, seenT: -99, tag: this._tag() }));
     this.foes.push(...buildTargetsOn(this.block).map((f, i) => Object.assign(f, { eyeT: i * 0.05, seenT: -99, tag: this._tag() }))); paintRange(this.scene, this.block.ground);
-    this.tanks = [this.me, ...this.foes];
+    this.tanks = [this.me, ...this.foes]; this.allies = []; this.battle = null;                            // the last two: battle.js
     for (const f of this.foes) { this.scene.add(f.model3.root); }
     for (const f of this.foes) { f.tag.name.textContent = f.spec.name; }
     this.marks = new Marks(this.scene, this.block.ground); this.trails = new Trails(this.scene); this.snow = new Snow(this.scene, small ? 260 : 620);
@@ -93,14 +95,15 @@ class Game {
     this.rams = new Rams(RAM); this.aim = new Vector3(); this.layTo = new Vector3(); this.time = 0; this.score = [0, 0]; this.state = 'ready'; this.reachM = small ? 250 : SEE; this.scene.fog.far = this.reachM + 10; this.showT = 0; this.stats = { fired: 0, hit: 0, px: 0, opened: 0, ...loadJSON('garrison3d.stats') }; this.logs = { dealt: [], taken: [] }; this.swapT = 0;
     this.plan = planOf(this.block, small ? 1.5 : 2); this.map = $('map'); this.map.width = this.map.height = 400; this.chart = $('chart');
     this.controls = new Controls(this.view, {
-      playing: () => this.state === 'play', pause: () => this.pause(), mute: () => this.mute(), reset: () => { this.me.home(); this.look.yaw = this.start.angle; }, chart: () => this.unfold(), loose: (on) => document.body.classList.toggle('loose', on), beasts: () => { if (!this.tree.open) { this.beasts.toggle(!this.beasts.open); } }, tree: () => { if (!this.beasts.open) { this.tree.toggle(); } }, log: () => $('log').classList.toggle('shut'), mend: () => this._mend(), shell: (i) => this._arm(i),
+      playing: () => this.state === 'play', pause: () => this.pause(), mute: () => this.mute(), reset: () => { if (this.battle) { this.say('No way back', 'in a 5v5 you fight on from where you are'); return; } this.me.home(); this.look.yaw = this.start.angle; }, chart: () => this.unfold(), loose: (on) => document.body.classList.toggle('loose', on), beasts: () => { if (!this.tree.open) { this.beasts.toggle(!this.beasts.open); } }, tree: () => { if (!this.beasts.open) { this.tree.toggle(); } }, log: () => $('log').classList.toggle('shut'), mend: () => this._mend(), shell: (i) => this._arm(i),
     });
     for (const id of ['go', 'curtain']) { $(id).addEventListener('click', (e) => { if (id === 'go' || e.target === $('curtain')) { e.stopPropagation(); this.play(); } }); }
     this.beasts = new Beasts(this); $('beastsGo').addEventListener('click', (e) => { e.stopPropagation(); this.beasts.toggle(true); }); $('logGo').addEventListener('click', () => $('log').classList.toggle('shut'));
     this.tree = new TreeScreen(this, this.quests); for (const id of ['treeGo', 'tTree', 'quest']) { $(id).addEventListener('click', (e) => { e.stopPropagation(); this.tree.toggle(true); }); } this._quest();
+    $('fightGo').addEventListener('click', (e) => { e.stopPropagation(); if (this.battle) { this.leave(); } else { this.fight(); } }); $('again').addEventListener('click', () => { this.leave(); this.fight(); }); $('enough').addEventListener('click', () => { this.leave(); this.play(); });
     this._named();
     $('pause').addEventListener('click', () => this.pause()); $('mute').addEventListener('click', () => this.mute());
-    addEventListener('keydown', (e) => { if (this.beasts.open) { if (e.code === 'Escape') { this.beasts.toggle(false); } return; } if (this.tree.open) { if (e.code === 'Escape') { this.tree.toggle(false); } return; } if (e.code === 'Enter' && this.state !== 'play' && e.target === document.body) { this.play(); } });
+    addEventListener('keydown', (e) => { if (this.beasts.open) { if (e.code === 'Escape') { this.beasts.toggle(false); } return; } if (this.tree.open) { if (e.code === 'Escape') { this.tree.toggle(false); } return; } if (this.battle && this.battle.phase === 'done') { if (e.code === 'Escape') { this.leave(); } return; } if (e.code === 'Enter' && this.state !== 'play' && e.target === document.body) { this.play(); } });
     addEventListener('resize', () => this.fit());
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.state === 'play') { this.pause(); } });
     $('mute').classList.toggle('off', this.audio.muted);
@@ -119,6 +122,16 @@ class Game {
     this.gl.setAnimationLoop((t) => this.frame(t));
   }
 
+  /** Every crew that is about: the enemy's, and in a 5v5 your own. */
+  get crews() { return this.allies.length ? [...this.foes, ...this.allies] : this.foes; }
+  /** Whom the picture follows: you, or once you are out of a 5v5 the friend you look on over. */
+  get seat() { const b = this.battle; return b && this.me.dead && b.watch ? b.watch : this.me; }
+
+  /** Into a 5v5, in the tank you are in; and out of it again, to the Motor Pool. */
+  fight() { if (this.battle || this.state === 'left') { return; } if (this.me.dead) { this.me.home(); } this.battle = new Battle(this); this.fit(); this.gl.compile(this.scene, this.cam); this._entry(); this.welcomed = true; this.play(); this.say('Five against five', 'the town · last side standing · nothing mends'); }
+  leave() { if (this.battle) { this.pause(); this.battle.end(); this._entry(); this.room = 'hub'; } }
+  _entry() { $('fightGo').textContent = this.battle ? 'LEAVE THE 5v5' : '5v5'; }
+
   /** Everything the graphics card has to be told once, told now: else the first look at each thing would hold a picture up. */
   async _warm() {
     this.gl.compile(this.scene, this.cam); let n = 0;
@@ -131,7 +144,7 @@ class Game {
     const { x, z } = this.cam.position, zoom = this.inScope ? ZOOMS[this.zoom] : 1, fine = Math.min(this.reachM, (this.small ? 55 : 80) * (this.lean ? 0.6 : 1) * zoom);
     // the more it magnifies the less it takes in: whole trees far off, but only where it points
     this.block.show(x, z, this.reachM, fine, zoom > 2 ? { x: this.dir.x, z: this.dir.z, near: 50, wide: Math.cos(0.12 + Math.atan(Math.tan((this.cam.fov * Math.PI) / 360) * Math.max(1, this.cam.aspect))) } : null);
-    for (const f of this.foes) { const d = Math.hypot(f.x / M - x, f.y / M - z); f.near = d < this.reachM; f.model3.root.visible = f.near; const k = f.fine ? 1.1 : 1, j = f.links ? 1.1 : 1; f.fine = d < 75 * zoom * k; f.links = d < 42 * zoom * j; f.model3.fineLines(f.fine, f.links); }
+    for (const f of this.crews) { const d = Math.hypot(f.x / M - x, f.y / M - z); f.near = d < this.reachM; f.model3.root.visible = f.near; const k = f.fine ? 1.1 : 1, j = f.links ? 1.1 : 1; f.fine = d < 75 * zoom * k; f.links = d < 42 * zoom * j; f.model3.fineLines(f.fine, f.links); }
     this.garage.show(x, z, zoom);
   }
 
@@ -164,7 +177,7 @@ class Game {
     const w = innerWidth, h = innerHeight;
     this.gl.setPixelRatio(this.sharp); this.gl.setSize(w, h, false);
     this.cam.aspect = w / h; this.cam.updateProjectionMatrix();
-    for (const m of [...this.foes.map((f) => f.model3), ...Object.values(this.garage.models)]) { m.rim.uniforms.size.value.set(w, h); }
+    for (const m of [...this.crews.map((f) => f.model3), ...Object.values(this.garage.models)]) { m.rim.uniforms.size.value.set(w, h); }
   }
 
   /** Too slow? Draw fewer pixels, then plainer trees and no grass, then less of the distance, then no shadows. Never the other way within a visit, so it doesn't see-saw. */
@@ -182,7 +195,7 @@ class Game {
   /* ------------------------------------------------------------------ start, stop */
 
   play() {
-    if (this.state === 'play' || this.state === 'left') { return; }
+    if (this.state === 'play' || this.state === 'left' || (this.battle && this.battle.phase === 'done')) { return; }
     this.audio.start(); this.audio.resume(); this.controls.grab();
     this.controls.tap = false; this.state = 'play'; document.body.classList.add('playing'); $('go').textContent = 'BACK TO THE TANK'; this.last = performance.now();
     if (!this.welcomed) { this.welcomed = true; this.say('The Motor Pool', 'shoot a tank to take it · stand on a pad to open its page'); this.room = 'hub'; }
@@ -210,7 +223,8 @@ class Game {
   }
 
   /** A pad that sets you down somewhere else on the map. */
-  _ride({ go: [x, y, a] }) {
+  _ride({ go: [x, y, a], fight }) {
+    if (fight) { this.fight(); return; }
     const { me } = this;
     this.fx.puff(me.model3.point('body', [0, 1, 0]), 10, { spread: 3, size: 2, grow: 3, life: 1.4, a: 0.4 });
     me.x = x * TILE; me.y = y * TILE; me.angle = me.turret = me.wasA = a; me.yaw = 0; me.speed = me.spin = me.vx = me.vy = 0; me.high = undefined; me.pose(0);
@@ -233,8 +247,8 @@ class Game {
     } else if (this.state === 'ready') { this.look.yaw += dt * 0.05; }
     for (const k of this.tanks) { k.model3.wind(); }
     this._camera(dt); this._show(dt);
-    this.block.trees.draw(this.cam.position, this.me.model3.root.position);
-    this.block.work(this.me.x / M, this.me.y / M, this.state === 'play' ? 3 : 14, this.state === 'play' ? 220 : Infinity);
+    this.block.trees.draw(this.cam.position, this.seat.model3.root.position);
+    this.block.work(this.seat.x / M, this.seat.y / M, this.state === 'play' && !(this.battle && this.battle.held) ? 3 : 14, this.state === 'play' ? 220 : Infinity);
     this.fx.lens(innerHeight * this.sharp, this.cam.fov, this.inScope ? Math.min(16, ZOOMS[this.zoom] * 2) : 0); this.fx.step(this.state === 'paused' ? 0 : dt, this.cam.position);
     this._shadow(); this.snow.step(this.state === 'paused' ? 0 : dt, this.cam, innerHeight * this.sharp); this.trails.step(this.state === 'play' ? dt : 0, this.shells);
     for (let i = 0; i < this.fx.streaks.length; i++) { const b = this.shells[i], out = b && b.inside <= 0; this.fx.tracer(i, out && (b.at || b.p), out && b.v); }
@@ -255,7 +269,7 @@ class Game {
     // a strong sight looks past the shadows round your own tank: they go where it looks
     const out = this.inScope && ZOOMS[this.zoom] >= 8 ? clamp(this.aim.distanceTo(this.cam.position) - 12, 26, this.reachM) : 26; this.shadeAt = this.shadeAt === undefined || Math.abs(out - this.shadeAt) > 25 ? out : this.shadeAt;
     // moved by whole texels across the light's own picture: any other step makes every edge shimmer
-    const s = this.sun, step = (this.shadowR * 2) / s.shadow.mapSize.x * 4, f = this.dir ? this.shadeAt : 0, at = this.me.model3.root.position, x = at.x + (this.dir?.x || 0) * f, z = at.z + (this.dir?.z || 0) * f, A = this.shadeAxes ||= (() => { const n = this.sunAt, u = new Vector3(0, 1, 0).cross(n).normalize(); return [u, n.clone().cross(u)]; })();
+    const s = this.sun, step = (this.shadowR * 2) / s.shadow.mapSize.x * 4, f = this.dir ? this.shadeAt : 0, at = this.seat.model3.root.position, x = at.x + (this.dir?.x || 0) * f, z = at.z + (this.dir?.z || 0) * f, A = this.shadeAxes ||= (() => { const n = this.sunAt, u = new Vector3(0, 1, 0).cross(n).normalize(); return [u, n.clone().cross(u)]; })();
     const p = new Vector3(x, this.block.ground.hill(x, z), z); for (const a of A) { const q = p.dot(a); p.addScaledVector(a, Math.round(q / step) * step - q); }
     s.target.position.copy(p); s.position.copy(p).addScaledVector(this.sunAt, 110);
     this.dome.position.copy(this.cam.position);
@@ -293,8 +307,8 @@ class Game {
 
   /** The middle the eye behind the tank swings round: over the turret, and a little behind when the tank is stopped short or thrown. */
   _pivot() {
-    const at = this.me.model3.root.position, s = this.sway, k = s.p ? this.k ?? 1 : 1, on = (i) => (s.p ? s.p[i] + (s.x[i] - s.p[i]) * k : s.x[i]);
-    return new Vector3(at.x + on(0), at.y + on(1) + Math.max(3.4, this.me.model3.d.roof + 1.34), at.z + on(2));
+    const seat = this.seat, at = seat.model3.root.position, s = this.sway, k = s.p ? this.k ?? 1 : 1, on = (i) => (s.p ? s.p[i] + (s.x[i] - s.p[i]) * k : s.x[i]);
+    return new Vector3(at.x + on(0), at.y + on(1) + Math.max(3.4, seat.model3.d.roof + 1.34), at.z + on(2));
   }
 
   /** A point on the line you look along, near the tank: down the gun itself in the scope, so what it sees a shell can reach. */
@@ -302,7 +316,7 @@ class Game {
 
   /** Where the eye is. */
   _eye(dt) {
-    const me = this.me; if (this.inScope) { return this._from(); }
+    const me = this.seat; if (this.inScope) { return this._from(); }
     const d = this.viewNow, p = this._pivot(), back = d.clone().negate(), far = this.back + Math.max(0, me.model3.d.roof - 2.45) * 3 + (d.y > 0 ? d.y * 4 : 0), g = this.block.ground;
     const [wall, soon] = this._room(p, back, far); let l = Math.min(wall, soon);
     // never under the ground: nearer when you look up from it, higher where there is a hill behind you
@@ -328,7 +342,7 @@ class Game {
 
   /** The eye keeps some of its way when the tank is stopped, rammed or thrown up, and catches up in a third of a second. */
   _sway(dt) {
-    const s = this.sway, me = this.me, at = me.model3.root.position, bump = me.bumps ? me.bumps[0] : 0; s.p = [...s.x];
+    const s = this.sway, me = this.seat, at = me.model3.root.position, bump = me.bumps ? me.bumps[0] : 0; s.p = [...s.x];
     const now = [at.x, at.y - bump, at.z], v = s.at ? now.map((q, i) => (q - s.at[i]) / dt) : null; s.at = now;
     if (!v || Math.hypot(...v) > 60) { s.v = [0, 0, 0]; s.w = null; s.x = [0, 0, 0]; s.p = null; s.ride = bump; s.y = 0; return; }
     if (s.w) { const a = v.map((q, i) => q - s.w[i]), n = Math.hypot(...a), over = Math.max(0, n - RIDE.hold * dt) / (n || 1); for (let i = 0; i < 3; i++) { s.v[i] -= a[i] * over; } } s.w = v;
@@ -365,7 +379,7 @@ class Game {
   _findAim(dt = TICK) {
     const d = this.dirNow, o = this._from().addScaledVector(d, this.inScope ? 0.5 : -1), h = ray(this.block, o, d, 330);
     let t = h ? h.t : 330, tank = false;
-    for (const f of this.foes) { if (!f.near) { continue; } const p = f.model3.root.position, u = (p.x - o.x) * d.x + (p.y + 1.4 - o.y) * d.y + (p.z - o.z) * d.z; if (u < -6 || u > t + 6 || Math.hypot(o.x + d.x * u - p.x, o.y + d.y * u - p.y - 1.4, o.z + d.z * u - p.z) > 7) { continue; } const q = f.model3.plateAt(o, d); if (q && q.t < t) { t = q.t; tank = true; } }
+    for (const f of this.crews) { if (!f.near || f === this.seat) { continue; } const p = f.model3.root.position, u = (p.x - o.x) * d.x + (p.y + 1.4 - o.y) * d.y + (p.z - o.z) * d.z; if (u < -6 || u > t + 6 || Math.hypot(o.x + d.x * u - p.x, o.y + d.y * u - p.y - 1.4, o.z + d.z * u - p.z) > 7) { continue; } const q = f.model3.plateAt(o, d); if (q && q.t < t) { t = q.t; tank = true; } }
     for (const f of this.garage.list) { if (f.near) { const q = f.model3.plateAt(o, d); if (q && q.t < t) { t = q.t; tank = true; } } }
     this.far = this._glide(this.far, Math.max(4, t), tank, dt);
     this.aim.copy(o).addScaledVector(d, this.far.d);
@@ -393,36 +407,36 @@ class Game {
   /* ------------------------------------------------------------------ a tick */
 
   update(dt) {
-    const { me, foes, controls: c, fx } = this;
+    const { me, crews: foes, controls: c, fx, battle } = this;
     for (const t of this.tanks) { t.model3.back(); if (t === me || t.near) { t.model3.keep(); } } for (const b of this.shells) { b.was = b.p.clone(); }
     this.k = 1;
     if (me.exposedT > 0) { me.exposedT -= dt; } if (this.swapT > 0) { this.swapT -= dt; }
     if (this.letGo && !c.firing && !c.down('Space')) { this.letGo = false; }                       // just picked a tank: lift the trigger first
     if (me.dead) {
       me.speed = 0; me.vx = me.vy = 0; me.backT -= dt;
-      if (me.backT <= 0) { me.home(); this.look.yaw = this.start.angle; this.look.pitch = -0.06; this.reach = undefined; this.shells = this.shells.filter((b) => b.team !== 'enemy'); }
+      if (me.backT <= 0 && !battle) { me.home(); this.look.yaw = this.start.angle; this.look.pitch = -0.06; this.reach = undefined; this.shells = this.shells.filter((b) => b.team !== 'enemy'); }
     } else {
       this._within(me, dt);
-      if (!me.dead) { me.step(dt, c.drive, c.turn, this.layTo); }
+      if (!me.dead) { if (battle && battle.held) { me.step(dt, 0, 0, me.spec.fixedTurret ? { x: me.x / M + Math.cos(me.angle) * 50, z: me.y / M + Math.sin(me.angle) * 50 } : this.layTo); } else { me.step(dt, c.drive, c.turn, this.layTo); } if (battle) { me.calm = 0; } }
       if (me.knock > 1.5) { this._bump(me, me.knock, me.model3.point('body', [me.speed < 0 ? -3.2 : 3.2, 0.8, 0]), false); } me.knock = 0;
       this._dust(me, dt); this._fell(me, true); this._drown(dt); this.stats.px += Math.abs(me.speed) * dt; this.quests.tell('km', (Math.abs(me.speed) * dt) / M / 1000);
       if (Math.abs(me.speed) > 20 || Math.abs(me.turnedBy) > 0.004) { this.marks.tread(me.x / M, me.y / M, me.angle, me.model3.d); }
-      this.pads.step(dt, me, { tick: (n) => this.audio.tick(n), shut: (t) => { this.audio.denied(); this.say(t.label, (t.locked || 'sealed').toLowerCase()); }, open: (t) => this._leave(t), go: (t) => this._ride(t) });
+      if (!battle) { this.pads.step(dt, me, { tick: (n) => this.audio.tick(n), shut: (t) => { this.audio.denied(); this.say(t.label, (t.locked || 'sealed').toLowerCase()); }, open: (t) => this._leave(t), go: (t) => this._ride(t) }); }
     }
     this.audio.engineState(me.speed01, me.dead ? 0 : Math.abs(me.throttle), me.spec);
-    this.block.trees.step(dt);
+    this.block.trees.step(dt); if (this.battle !== battle) { return; }                                       // off to a 5v5 just now
 
     for (const foe of foes) { this._crew(foe, dt); }
-    for (let i = 0; i < foes.length; i++) { const a = foes[i]; if (!me.dead) { this._shove(me, a); } if (!a.dead) { for (let k = i + 1; k < foes.length; k++) { this._shove(a, foes[k]); } } }
+    for (let i = 0; i < foes.length; i++) { const a = foes[i]; if (!me.dead) { this._shove(me, a); } if (!a.dead) { for (let k = i + 1; k < foes.length; k++) { this._shove(a, foes[k]); } } else if (battle) { for (let k = i + 1; k < foes.length; k++) { if (!foes[k].dead) { this._shove(foes[k], a); } } } }
     // now that everybody stands where they will stand: your hull, your eye, the spot you look at, and only then the gun
     for (const f of foes) { f.resettle(); }
     if (me.dead) { me.pose(dt); } else { me.lie(dt); } me.moved = false;
     this._sway(dt); this._findAim(dt);
-    if (!me.dead) { me.lay(dt, this.layTo); if (c.tap && me.reload > 0.15 && me.reloadSpan > 1) { dry(this.audio); } if (c.takeFire() && !this.letGo && this.swapT <= 0 && me.reload <= 0) { this._fire(me); } }
+    if (!me.dead) { me.lay(dt, this.layTo); if (c.tap && me.reload > 0.15 && me.reloadSpan > 1) { dry(this.audio); } if (c.takeFire() && !this.letGo && this.swapT <= 0 && me.reload <= 0 && !(battle && battle.held)) { this._fire(me); } }
     if (this.wasLoading && me.reload <= 0 && !me.dead) { breech(this.audio); } this.wasLoading = me.reload > 0 && me.reloadSpan > 1; this._bites(me, dt);
-    this._shells(dt); this._turrets(dt);
+    this._shells(dt); this._turrets(dt); if (battle) { battle.step(dt); }
     // where a shell fired now would end up
-    if (!me.dead) { const { o, d } = me.bore(); this.lands = flight(this.block, o, d.multiplyScalar(me.shellSpeed3), [...foes.filter((f) => f.near), ...this.garage.list.filter((f) => f.near)], 2, 0.08); this.lands.odds = this.lands.tank && !this.lands.tank.parked && !this.lands.tank.dead ? odds(this.lands.plate, me.round) : null; }
+    if (!me.dead) { const { o, d } = me.bore(); this.lands = flight(this.block, o, d.multiplyScalar(me.shellSpeed3), [...foes.filter((f) => f.near), ...this.garage.list.filter((f) => f.near)], 2, 0.08); this.lands.odds = this.lands.tank && !this.lands.tank.parked && !this.lands.tank.dead && !this.lands.tank.ally ? odds(this.lands.plate, me.round) : null; }
     this._reads(dt);
   }
 
@@ -434,12 +448,12 @@ class Game {
       if (foe.backT <= 0 && !foe.comeBack(me, (q) => this._hidden(q))) { foe.backT = 1; }
     } else {
       this._within(foe, dt); if (foe.dead) { return; }
-      const shot = foe.live(dt, me, this.foes, foe.near);
+      if (this.battle && this.battle.held) { foe.reload = Math.max(0, foe.reload - dt); foe.pose(dt); } const shot = this.battle ? (this.battle.held ? null : foe.live(dt)) : foe.live(dt, me, this.foes, foe.near);
       if (shot) { this.shells.push(shot); fx.muzzle(shot.tip, shot.v.clone().normalize(), shot.gun); this.audio.enemyFire(foe.spec, this._px(shot.p)); this.shake += clamp(0.8 - this._px(shot.p) / 1200, 0, 0.5); }
       if (foe.near) { this._dust(foe, dt); this._fell(foe); }
     }
     foe.eyeT -= dt;
-    if (foe.eyeT <= 0) { foe.eyeT = 0.12; const sees = !foe.dead && foe.near && this._sees(foe); foe.sawT = sees ? 0.4 : (foe.sawT || 0) - 0.12; foe.visible = !foe.dead && foe.near && foe.sawT > 0; if (sees) { foe.seenT = this.time; foe.seenAt = { x: foe.x, y: foe.y }; } foe.model3.outline(foe.visible ? '#e2521f' : '#262a1d', foe.visible ? 2.4 : 1.3); }
+    if (foe.eyeT <= 0) { foe.eyeT = 0.12; const sees = !foe.dead && foe.near && (foe.ally || this._sees(foe)); foe.sawT = sees ? 0.4 : (foe.sawT || 0) - 0.12; foe.visible = !foe.dead && foe.near && foe.sawT > 0; if (sees) { foe.seenT = this.time; foe.seenAt = { x: foe.x, y: foe.y }; } foe.model3.outline(foe.visible ? (foe.ally ? '#2f93a3' : '#e2521f') : '#262a1d', foe.visible ? 2.4 : 1.3); }
   }
 
   /** Trees in the way go over. */
@@ -451,11 +465,11 @@ class Game {
   /** Is there a hill between two tanks? */
   _ridge(a, b) { const o = a.model3.root.position, d = b.model3.root.position.clone().sub(o), l = d.length(); return this.block.ground.meet({ x: o.x, y: o.y + 2.4, z: o.z }, d.normalize(), l) >= 0; }
 
-  /** You shot at `e`: it knows where from, however far that is, and so does every crew that can see it. */
-  _alarm(e) { for (const a of this.foes) { if (a === e || (!a.dead && Math.hypot(a.x - e.x, a.y - e.y) < a.ai.sight && clearLine(this.block.world, a.x, a.y, e.x, e.y) && !this._ridge(a, e))) { a.rouse(this.me); } } }
+  /** You (or `by`) shot at `e`: it knows where from, however far that is, and so does every crew that can see it. */
+  _alarm(e, by = this.me) { for (const a of this.battle ? this.battle.beside(e).filter((t) => t.rouse) : this.foes) { if (a === e || (!a.dead && Math.hypot(a.x - e.x, a.y - e.y) < a.ai.sight && clearLine(this.block.world, a.x, a.y, e.x, e.y) && !this._ridge(a, e))) { a.rouse(by); } } }
 
   /** Metres to the 2D game's px, for how far off a sound is. */
-  _px(p) { return Math.hypot(p.x * M - this.me.x, p.z * M - this.me.y); }
+  _px(p) { return Math.hypot(p.x * M - this.seat.x, p.z * M - this.seat.y); }
 
   _fire(tk) {
     const s = tk.shoot(), gun = s.gun; tk.spend(); tk.loud = 4;
@@ -475,8 +489,8 @@ class Game {
   _reads(dt) {
     const l = this.lands, me = this.me, g = me.model3.point('gun', [0, 0, 0]); if (me.dead || !l) { this.reach3 = null; this.word = null; return; }
     this.reach3 = this._glide(this.reach3, clamp(l.p.distanceTo(g), 1, 330), !!l.tank, dt);
-    const o = l.odds, parked = l.tank && l.tank.parked, short = !l.tank && !l.sky && this.aim.distanceTo(g) - l.p.distanceTo(g) > 6 && me.off < 0.03;
-    const now = { say: o ? o.say : parked ? 'mine' : short ? 'short' : '', plate: o ? l.plate.name : parked ? l.tank.spec.name : '', mm: o ? Math.round(o.say === 'burst' ? o.harm : o.worth) : 0, off: o && o.off < 1 && o.say !== 'no' ? Math.round((o.off || 0) * 20) * 5 : 0 }, w = this.word ||= { ...now, t: 0, u: 0 };
+    const o = l.odds, parked = l.tank && l.tank.parked, friend = l.tank && l.tank.ally && !l.tank.dead, short = !l.tank && !l.sky && this.aim.distanceTo(g) - l.p.distanceTo(g) > 6 && me.off < 0.03;
+    const now = { say: o ? o.say : parked ? 'mine' : friend ? 'friend' : short ? 'short' : '', plate: o ? l.plate.name : parked || friend ? l.tank.spec.name : '', mm: o ? Math.round(o.say === 'burst' ? o.harm : o.worth) : 0, off: o && o.off < 1 && o.say !== 'no' ? Math.round((o.off || 0) * 20) * 5 : 0 }, w = this.word ||= { ...now, t: 0, u: 0 };
     w.u -= dt;
     if (now.say === w.say && now.plate === w.plate) { w.t = 0; if ((now.mm !== w.mm || now.off !== w.off) && w.u <= 0) { w.mm = now.mm; w.off = now.off; w.u = 0.15; } }
     else { w.t += dt; if (w.t > (w.say && !now.say ? 0.12 : 0.06)) { Object.assign(w, now, { t: 0, u: 0.15 }); } }
@@ -491,7 +505,7 @@ class Game {
 
   /** Two hulls that touch (hulls.js). The first touch in a while is a crash; what follows is pushing. */
   _shove(a, b) {
-    const hit = press(a, b); if (a === this.me) { this._ram(b, hit); } if (!hit) { return; }
+    const hit = press(a, b); if (a === this.me && !b.ally) { this._ram(b, hit); } if (!hit) { return; }
     const met = a.met ||= new Map(), last = met.get(b) ?? -9; met.set(b, this.time);
     if (this.time - last > 0.5 && hit.closing > 0.8) { this._crash(a, b, hit); }
   }
@@ -546,7 +560,7 @@ class Game {
 
   /** Straight from the tree: it stands ready where you start. */
   drive(id) {
-    const { me } = this, s = PLAYER_TANKS[id]; if (!this.quests.yours(id) || me.dead) { return; }
+    const { me } = this, s = PLAYER_TANKS[id]; if (!this.quests.yours(id) || me.dead || this.battle) { return; }
     const old = me.model3; this.garage.park(id); if (old !== this.garage.models[id] && !this.garage.list.some((p) => p.model3 === old)) { old.root.visible = false; }
     me.become(id, s, this.garage.model(id)); me.model3.root.visible = true; me.home(); this.garage.keep(id);
     this.look.yaw = this.start.angle; this.look.pitch = -0.06; this.reach = undefined; this.marks.lift(); this.swapT = 0.3; this.letGo = true; this.showT = 0; this.shells = this.shells.filter((b) => b.team !== 'player'); this._named();
@@ -565,10 +579,10 @@ class Game {
   /* ------------------------------------------------------------------ shells */
 
   _shells(dt) {
-    const { me, foes, fx } = this;
+    const { me, crews: foes, fx, battle } = this;
     this.shells = this.shells.filter((b) => {
       // everything with a hull is in its way; what it can't hurt (wrecks, its own side, your parked tanks for them) just stops it
-      const against = [...foes.filter((f) => f !== b.by), ...this.garage.list, ...(b.by === me ? [] : [me])], fair = (t) => !t.dead && (b.team === 'player' ? true : t === me);
+      const against = [...foes.filter((f) => f !== b.by), ...(battle ? [] : this.garage.list), ...(b.by === me ? [] : [me])], fair = (t) => !t.dead && (battle ? battle.hostile(b.by, t) : b.team === 'player' ? true : t === me);
       const hit = leg(this.block, b.p, b.v, b.spent ? [] : against, dt, true);
       b.life -= dt;
       if (!b.spent && b.inside <= 0) { fx.shed(b, dt); }                                              // nothing to see until it is out of the barrel
@@ -595,14 +609,14 @@ class Game {
         if (!hit.plate) { this.marks.scorch(hit.p, [w.nx, w.ny, w.nz], 0.5 + b.gun / 130); }
         fx.wall(w, hit.d, b.gun, col); if (b.ammo === 'he') { this._burst(hit.p, b); }
         const d = this._px(hit.p); this.audio.thud(clamp(1 - d / 1100, 0.15, 1) * 1.4); this.shake += clamp(1.6 - d / 200, 0, 1.6);
-        if (b.team === 'player') { for (const f of foes) { if (!f.dead && Math.hypot(f.x / M - hit.p.x, f.y / M - hit.p.z) < 14) { f.rouse(me); } } }
+        if (battle || b.team === 'player') { for (const f of battle ? battle.against(b.by).filter((t) => t !== me) : foes) { if (!f.dead && Math.hypot(f.x / M - hit.p.x, f.y / M - hit.p.z) < 14) { f.rouse(b.by); } } }
       }
       return false;
     });
   }
 
   _strike(tk, hit, b) {
-    const { fx, me } = this, foe = tk, mine = tk !== me;
+    const { fx, me } = this, foe = tk, mine = tk !== me, dealt = mine && b.by === me;                      // in a 5v5 most hits are neither yours nor on you
     let r = strike3(hit.plate, b);
     if (!mine && me.shield > 0) { r = { ...r, result: 'stopped', damage: 0 }; }
     fx.plate(hit.p, hit.plate.n, hit.d, r.result, b.gun); if (b.ammo === 'he' && r.result !== 'ricochet') { this._burst(hit.p, b, tk); } tk.model3.mark(hit.plate.skin, hit.p, hit.plate.n, r.damage > 0);
@@ -614,19 +628,20 @@ class Game {
     // and what it broke in there
     const crit = me.shield > 0 && !mine ? { broke: [], more: 0 } : tk.inside.take(hit.plate, r, hit.p, hit.d, b);
     if (crit.more) { r = { ...r, damage: r.damage + crit.more }; }
-    const dead = tk.hp - r.damage < 1; this._tells(tk, hit, b, r);
-    this._log(mine ? 'dealt' : 'taken', mine ? tk : b.by, mine ? tk.spec.name : b.spec.name, { ...r, broke: crit.broke, dead, pen: b.pen, gun: `${b.spec.gun} mm ${KINDS[b.ammo].name} ${b.round}`, far: Math.hypot(hit.p.x - b.from.x, hit.p.z - b.from.z) });
+    const dead = tk.hp - r.damage < 1; if (dealt || !mine) { this._tells(tk, hit, b, r); }
+    if (dealt || !mine) { this._log(mine ? 'dealt' : 'taken', mine ? tk : b.by, mine ? tk.spec.name : b.spec.name, { ...r, broke: crit.broke, dead, pen: b.pen, gun: `${b.spec.gun} mm ${KINDS[b.ammo].name} ${b.round}`, far: Math.hypot(hit.p.x - b.from.x, hit.p.z - b.from.z) }); }
     if (!dead) { this._broke(tk, crit.broke, hit); }
     const tail = dead ? '' : crit.broke.map((q) => ` · ${CRIT[q]}`).join('');
-    if (mine) {
+    if (dealt) {
       if (r.damage) { this.stats.hit++; }
       if (!foe.dummy) { me.exposedT = EXPOSED; this._alarm(foe); }
       this._note('note', r.damage ? `${r.damage}${tail}` : tail ? tail.slice(3) : word(r), r.damage ? (dead ? 'dealt kill' : 'dealt') : tail ? 'dealt' : 'none');
-    } else {
+    } else if (!mine) {
       me.calm = 0; this.shake += r.damage ? 6 : 3.5; this.struck = { a: Math.atan2(b.from.z - me.y / M, b.from.x - me.x / M), t: 2.2, bad: !!r.damage };
       this._note('ouch', r.damage ? `${r.damage}${tail}` : tail ? tail.slice(3) : word(r), r.damage || tail ? 'taken' : 'none');
     }
-    this._harm(tk, r.damage, hit.d);
+    if (this.battle && b.by !== me) { this._alarm(tk, b.by); }
+    this._harm(tk, r.damage, hit.d, b.by);
     return r;
   }
 
@@ -643,24 +658,24 @@ class Game {
     const k = b.gun / 105; this.fx.light(p, 600 * k, '#ff9a3c'); this.fx.sparks(p, new Vector3(0, 1, 0), Math.round(26 * k), 15); this.fx.puff(p, Math.ceil(9 * k), { v: [0, 3, 0], spread: 3.4 * k, size: 1.1 * k, grow: 3 * k, life: 1.9, c: [0.2, 0.18, 0.16], a: 0.55, rise: 0.8 });
     if (b.by.reloadTime > 1) { this.audio.thud(clamp(1.3 - this._px(p) / 1200, 0.15, 1.3)); }
     const far = reach(b.gun);
-    for (const t of b.team === 'player' ? this.foes : [this.me]) {
+    for (const t of this.battle ? this.battle.against(b.by) : b.team === 'player' ? this.foes : [this.me]) {
       if (t === but || t.dead || Math.hypot(t.x / M - p.x, t.y / M - p.z) > far + 6 || (t === this.me && t.shield > 0)) { continue; }
       const q = p.clone().applyMatrix4(t.model3.inv.hull), { f, b: r, hw } = t.model3.d.foot, d = Math.hypot(Math.max(0, q.x - f, -r - q.x), Math.max(0, Math.abs(q.z) - hw), Math.max(0, q.y - 2)), n = blast(b, t, d); if (n < 1) { continue; }
-      const mine = t !== this.me, dead = t.hp - n < 1, row = { blast: true, damage: n, dead, thin: [], gun: `${b.spec.gun} mm ${KINDS[b.ammo].name} ${b.round}`, far: Math.hypot(p.x - b.from.x, p.z - b.from.z) };
-      this._log(mine ? 'dealt' : 'taken', mine ? t : b.by, mine ? t.spec.name : b.spec.name, row); this._note(mine ? 'note' : 'ouch', `${n} · BLAST`, mine ? (dead ? 'dealt kill' : 'dealt') : 'taken');
-      if (mine && !t.dummy) { this.me.exposedT = EXPOSED; this._alarm(t); this.cause = { b, whole: false, far: row.far }; } this._harm(t, n, new Vector3(0, 1, 0));
+      const mine = t !== this.me, dealt = mine && b.by === this.me, dead = t.hp - n < 1, row = { blast: true, damage: n, dead, thin: [], gun: `${b.spec.gun} mm ${KINDS[b.ammo].name} ${b.round}`, far: Math.hypot(p.x - b.from.x, p.z - b.from.z) };
+      if (dealt || !mine) { this._log(mine ? 'dealt' : 'taken', mine ? t : b.by, mine ? t.spec.name : b.spec.name, row); this._note(mine ? 'note' : 'ouch', `${n} · BLAST`, mine ? (dead ? 'dealt kill' : 'dealt') : 'taken'); }
+      if (dealt && !t.dummy) { this.me.exposedT = EXPOSED; this._alarm(t); this.cause = { b, whole: false, far: row.far }; } this._harm(t, n, new Vector3(0, 1, 0), b.by);
     }
   }
 
-  /** Take `n` off a tank; if that is the end of it, it goes up. */
-  _harm(tk, n, d) {
-    const { me } = this, dead = tk.hp - n < 1;
+  /** Take `n` off a tank, `by`'s doing; if that is the end of it, it goes up. */
+  _harm(tk, n, d, by = this.me) {
+    const { me, battle } = this, dead = tk.hp - n < 1; if (battle && !tk.dead) { battle.tell(by, tk, n, dead); }
     if (tk !== me) {
-      const why = this.cause; this.cause = null; if (!tk.dummy) { this.quests.tell('damage', Math.min(n, tk.hp)); } tk.hurt(n);
-      if (dead) { if (!tk.dummy) { this.score[0]++; this.quests.killed(tk, { far: Math.hypot(tk.x - me.x, tk.y - me.y) / M, ...why, now: this.time, speed: me.speed }); } tk.dead = true; tk.backT = tk.dummy ? BACK_IN : AWAY; this._wreck(tk, d); this.say(`${tk.spec.name} destroyed`, tk.dummy ? `back in ${BACK_IN} seconds` : tk.spec.boss ? 'the lair is quiet, for now' : 'it will be back in a while'); }
+      const why = this.cause; this.cause = null; if (by === me && !tk.dummy) { this.quests.tell('damage', Math.min(n, tk.hp)); } tk.hurt(n);
+      if (dead) { if (by === me && !tk.dummy) { if (!battle) { this.score[0]++; } this.quests.killed(tk, { far: Math.hypot(tk.x - me.x, tk.y - me.y) / M, ...why, now: this.time, speed: me.speed }); } tk.dead = true; tk.backT = tk.dummy ? BACK_IN : AWAY; this._wreck(tk, d); if (battle) { battle.lost(tk); if (by === me) { const n = battle.up(battle.them); this.say(`${tk.spec.name} destroyed`, n ? `${n} to go` : ''); } } else { this.say(`${tk.spec.name} destroyed`, tk.dummy ? `back in ${BACK_IN} seconds` : tk.spec.boss ? 'the lair is quiet, for now' : 'it will be back in a while'); } }
     } else {
       if (n) { me.hp -= n; this.audio.hurt(); this.redT = Math.max(this.redT || 0, n < me.maxHp * 0.03 ? 0.18 : 0.5); }
-      if (dead) { me.hp = 0; me.dead = true; me.backT = 4.5; this.score[1]++; this._wreck(me, d); this.controls.toggled = this.controls.hold = false; this.say('Knocked out', 'back to the Motor Pool in a moment'); }
+      if (dead) { me.hp = 0; me.dead = true; me.backT = 4.5; if (battle) { battle.lost(me); } else { this.score[1]++; } this._wreck(me, d); this.controls.toggled = this.controls.hold = false; this.say('Knocked out', battle ? (battle.up(battle.us) ? 'your team fights on' : '') : 'back to the Motor Pool in a moment'); }
     }
   }
 
@@ -707,10 +722,11 @@ class Game {
   /** The crew mends and the fire eats: yours and theirs. */
   _within(tk, dt) {
     const m = tk.inside, n = m.step(dt); if (!n) { return; }
+    if (this.battle && tk !== this.me && m.by !== this.me) { this._harm(tk, n, new Vector3(0, 1, 0), m.by); return; }                  // set alight by a friend
     const mine = tk !== this.me, dead = tk.hp - n < 1, list = this.logs[mine ? 'dealt' : 'taken'], by = mine ? tk : m.by, last = list[0] && list[0].tank === by && list[0].hits[0], b = m.shell;
     if (last && last.fire) { last.damage += n; last.dead = dead; this._list(mine ? 'dealt' : 'taken'); } else { this._log(mine ? 'dealt' : 'taken', by, mine ? tk.spec.name : b.spec.name, { fire: true, damage: n, dead, thin: [], gun: `${b.spec.gun} mm ${KINDS[b.ammo].name} ${b.round}`, far: Math.hypot(tk.x - b.by.x, tk.y - b.by.y) / M }); }
     if (!mine) { this.me.calm = 0; } if (dead) { this._note(mine ? 'note' : 'ouch', 'BURNT OUT', mine ? 'dealt kill' : 'taken'); }
-    this.cause = mine ? { b } : null; this._harm(tk, n, new Vector3(0, 1, 0));
+    this.cause = mine ? { b } : null; this._harm(tk, n, new Vector3(0, 1, 0), m.by);
   }
 
   /** It burns, and the turret goes where it likes. */
@@ -720,7 +736,7 @@ class Game {
     m.look.char.value = 0.93; tk.speed = 0; tk.inside.clear();
     // a casemate is part of the hull: it stays, with its gun on the ground
     if (m.d.fixed) { tk.blown = { still: true }; if (!m.d.tips) { m.gun.rotation.set(0, -tk.yaw, -0.16, 'YZX'); } } else { tk.blown = { v: new Vector3(d.x * 1.6 + (Math.random() - 0.5) * 2, 8.5, d.z * 1.6 + (Math.random() - 0.5) * 2), w: new Vector3((Math.random() - 0.5) * 4, (Math.random() - 0.5) * 3, (Math.random() - 0.5) * 4) }; }
-    this.fx.burn(() => m.point('body', [-0.4, 1.7, 0]), tk === this.me ? 4.4 : (tk.dummy ? BACK_IN : AWAY) - 0.5, 1.1);
+    this.fx.burn(() => m.point('body', [-0.4, 1.7, 0]), this.battle ? 40 : tk === this.me ? 4.4 : (tk.dummy ? BACK_IN : AWAY) - 0.5, 1.1);
   }
 
   _turrets(dt) {
@@ -755,6 +771,7 @@ class Game {
   _list(which) {
     const list = this.logs[which];
     const el = (tag, text, cls) => { const e = document.createElement(tag); e.textContent = text; if (cls) { e.className = cls; } return e; }, n = Math.round, num = (v) => n(v).toLocaleString('en-US');
+    if (!list.length) { $(which).replaceChildren(el('li', 'none yet', 'none')); return; }
     $(which).replaceChildren(...list.map(({ name: who, hits }) => {
       const li = document.createElement('li'), more = el('div', '', 'more'), sum = hits.reduce((s, h) => s + h.damage, 0), b = el('b', who); li.className = hits[0].dead ? 'in dead' : sum ? 'in' : 'out';
       if (hits.length > 1) { b.append(el('small', `×${hits.length}`)); }
@@ -782,20 +799,20 @@ class Game {
   }
 
   _hud(dt) {
-    const { me, foes } = this, put = (el, p) => { if (!p) { el.style.opacity = 0; return; } el.style.opacity = 1; el.style.transform = `translate(${p[0].toFixed(1)}px, ${p[1].toFixed(1)}px)`; };
+    const { me, crews: foes } = this, put = (el, p) => { if (!p) { el.style.opacity = 0; return; } el.style.opacity = 1; el.style.transform = `translate(${p[0].toFixed(1)}px, ${p[1].toFixed(1)}px)`; };
     const playing = this.state === 'play', screen = (p) => this._screen(p);
     // the gun's own mark: where it points now, against where you are looking
     const mark = $('gun'), l = this.lands;
     const at3 = playing && l && !me.dead && this.reach3 ? this._mark() : null, at = at3 && this._screen(at3.p), w = this.word, plate = $('plate');
     put(mark, at);
-    const say = at3 && w ? w.say : '', tint = say === 'mine' ? 'through' : say === 'burst' || (say === 'through' && w.off >= 25) ? 'maybe' : say;
+    const say = at3 && w ? w.say : '', tint = say === 'friend' ? '' : say === 'mine' ? 'through' : say === 'burst' || (say === 'through' && w.off >= 25) ? 'maybe' : say;
     mark.dataset.odds = say === 'short' ? '' : tint; mark.dataset.ready = me.reload <= 0 ? '1' : '';
     // the circle every shell lands in: to scale in a strong sight, drawn larger where to scale it would be too small to see
     this.bloom = me.dead ? 1 : (this.bloom || 1) + (me.bloom - (this.bloom || 1)) * (1 - Math.exp((me.bloom > this.bloom ? -30 : -22) * dt));
     const f = innerHeight / 2 / Math.tan((this.cam.fov * Math.PI) / 360), sp = $('spread'), wide = at ? (Math.tan((me.spread / me.bloom) * this.bloom) * at3.l * f * Math.max(CIRCLE.least, (CIRCLE.tall * innerHeight) / (CIRCLE.of * f))) / Math.max(1, at3.p.distanceTo(this.cam.position)) : 0;
     put(sp, at && [at[0] - wide, at[1] - wide]); if (at) { sp.style.width = sp.style.height = `${(wide * 2).toFixed(1)}px`; }
     mark.classList.toggle('short', say === 'short');
-    const text = say === 'mine' ? `${w.plate} · shoot to take it` : say === 'short' ? 'something in the way' : say === 'burst' ? `${w.plate} · bursts on it · about ${w.mm} damage` : say ? `${w.plate} · ${w.mm} mm · ${{ track: 'nothing behind it', through: 'goes through', maybe: 'might go through', no: 'too thick', skip: 'will skip off' }[say]}${w.off ? ` · ${w.off}% skips off` : ''}` : ''; if (plate.textContent !== text) { plate.textContent = text; }
+    const text = say === 'mine' ? `${w.plate} · shoot to take it` : say === 'friend' ? `${w.plate} · on your side` : say === 'short' ? 'something in the way' : say === 'burst' ? `${w.plate} · bursts on it · about ${w.mm} damage` : say ? `${w.plate} · ${w.mm} mm · ${{ track: 'nothing behind it', through: 'goes through', maybe: 'might go through', no: 'too thick', skip: 'will skip off' }[say]}${w.off ? ` · ${w.off}% skips off` : ''}` : ''; if (plate.textContent !== text) { plate.textContent = text; }
     plate.dataset.odds = say === 'short' ? 'no' : tint;
     this._ring(); this._insides();
     const span = me.reloadSpan, clip = me.spec.clip, ready = me.reload <= 0 || (span < 1 && !me.clipRefill); $('load').textContent = ready ? (clip ? `${me.clipLeft} READY` : 'READY') : me.reloadLeft; $('load').classList.toggle('ready', ready);
@@ -805,7 +822,7 @@ class Game {
     // the crews: a tag over each one you can see, an arrow toward each that sees you and is not in the picture
     let eyes = 0, loaded = false; const taken = [];                    // two tags never on top of each other
     for (const f of foes) {
-      f.eyesT = f.seen ? 0.35 : (f.eyesT || 0) - dt; const sees = playing && !me.dead && !f.dead && f.eyesT > 0; if (sees) { eyes++; loaded ||= f.reload <= 0.8; }
+      f.eyesT = f.seen && (!f.quarry || f.quarry === me) ? 0.35 : (f.eyesT || 0) - dt; const sees = playing && !me.dead && !f.dead && f.eyesT > 0; if (sees) { eyes++; loaded ||= f.reload <= 0.8; }
       let at = null;
       if (playing && f.visible && !f.dead) { at = this._screen(f.model3.point('body', [0, 3.9, 0])); if (at && (at[0] < -20 || at[0] > innerWidth + 20)) { at = null; } if (at) { at[1] = Math.max(at[1], 78); for (let i = 0; i < taken.length; i++) { const q = taken[i]; if (Math.abs(q[0] - at[0]) < 125 && Math.abs(q[1] - at[1]) < 27) { at[1] = q[1] - 28; i = -1; if (at[1] < 40) { break; } } } taken.push(at); } }
       put(f.tag.el, at); f.tag.el.classList.toggle('eyes', sees);
@@ -814,13 +831,13 @@ class Game {
     }
     $('seen').classList.toggle('on', eyes > 0); if (eyes) { $('seen').textContent = `${eyes > 1 ? `${eyes} SEE YOU` : 'SEEN'}${loaded ? ' · LOADED' : ''}`; }
     // the pads
-    this.garage.label(me, screen, playing, this.lands && this.lands.tank); this.pads.label(me, this.dir, screen, playing, this.inScope);
-    const pad = playing && this.pads.here, box = $('onpad'); box.classList.toggle('on', !!(pad && pad.state !== 'done'));
+    this.garage.label(me, screen, playing, this.lands && this.lands.tank); this.pads.label(me, this.dir, screen, playing && !this.battle, this.inScope); if (this.battle) { this.battle.paint(); }
+    const pad = playing && !this.battle && this.pads.here, box = $('onpad'); box.classList.toggle('on', !!(pad && pad.state !== 'done'));
     if (pad) { box.firstChild.textContent = pad.label; box.children[1].textContent = pad.shut ? (pad.locked || 'sealed').toLowerCase() : pad.spent ? `drive off and back on to ${pad.go ? 'go' : 'open it'}` : `${pad.go ? 'leaving' : 'opening'} in ${Math.max(1, Math.ceil(PAD_WAIT - pad.wait))}`; box.children[2].firstChild.style.transform = `scaleX(${pad.shut || pad.spent ? 0 : pad.wait / PAD_WAIT})`; }
     // where that came from
     const s = this.struck; if (s) { s.t -= dt; $('from').style.opacity = clamp(s.t, 0, 1); $('from').style.transform = `rotate(${angleDelta(this.facing, s.a)}rad)`; $('from').classList.toggle('bad', s.bad); if (s.t <= 0) { this.struck = null; } }
     { const air = me.airT ?? DROWN, el = $('drown'), on = playing && !me.dead && air < DROWN; el.classList.toggle('on', on); if (on) { el.children[0].textContent = Math.max(0, air).toFixed(1); el.children[2].firstChild.style.width = `${(air / DROWN) * 100}%`; } }
-    this.redT = Math.max(0, (this.redT || 0) - dt); $('red').style.opacity = me.dead ? 0.35 : this.redT * 1.1 + (me.hp < me.maxHp * 0.3 ? 0.16 : 0);
+    this.redT = Math.max(0, (this.redT || 0) - dt); $('red').style.opacity = this.seat !== me ? 0 : me.dead ? 0.35 : this.redT * 1.1 + (me.hp < me.maxHp * 0.3 ? 0.16 : 0);
     this.planT = (this.planT || 0) - dt; if (this.planT <= 0) { this.planT = 0.06; this._plan(); if (this.open) { this._chart(); } this._where(); const q = this.stats; $('tally').textContent = `${q.fired ? Math.round((q.hit / q.fired) * 100) : 0}% hit · ${q.fired} fired · ${(q.px / 8000).toFixed(1)} km`; }
   }
 
@@ -841,7 +858,7 @@ class Game {
 
   /** Where you are; and a word about a room as you come into it. */
   _where() {
-    const w = this.block.world, { x, y } = this.me, r = w.roomAtPx(x, y);
+    if (this.battle) { return; } const w = this.block.world, { x, y } = this.me, r = w.roomAtPx(x, y);
     const land = r ? null : inRange(x, y) ? RANGE : w.inLair(this.me) ? { ...w.lair, id: 'lair' } : w.countryAt(x, y);
     $('place').textContent = r ? r.name : land ? land.name : Math.abs(x - w.riverX(y)) < w.river.hw + 14 ? 'The river' : w.isEast(this.me) ? 'The East Bank' : y > w.safeY ? 'The Rear' : y > w.frontY + 80 ? 'Between the lines' : 'The Ruins';
     const id = r ? r.id : land ? land.id : null; if (id !== this.room) { this.room = id; if ((r || land) && !this.me.dead) { this.say((r || land).name, (r || land).blurb || ''); } }
@@ -850,21 +867,23 @@ class Game {
   /** Tanks and pads on a map. X, Y: from px to its own. */
   _marks(g, X, Y, u) {
     const { me } = this;
-    for (const t of this.pads.list) { g.fillStyle = t.shut ? '#8d8778' : t.accent; g.strokeStyle = '#262a1d'; g.lineWidth = 1.4 * u; g.beginPath(); g.arc(X(t.x), Y(t.y), 4.6 * u, 0, 7); g.fill(); g.stroke(); }
+    if (this.battle) { g.save(); g.strokeStyle = '#c8432d'; g.lineWidth = 2 * u; g.setLineDash([7 * u, 5 * u]); g.strokeRect(X(FIELD.x0), Y(FIELD.y0), X(FIELD.x1) - X(FIELD.x0), Y(FIELD.y1) - Y(FIELD.y0)); g.restore(); }
+    for (const t of this.battle ? [] : this.pads.list) { g.fillStyle = t.shut ? '#8d8778' : t.accent; g.strokeStyle = '#262a1d'; g.lineWidth = 1.4 * u; g.beginPath(); g.arc(X(t.x), Y(t.y), 4.6 * u, 0, 7); g.fill(); g.stroke(); }
     const tank = (tk, c) => {
       g.save(); g.translate(X(tk.x), Y(tk.y)); g.rotate(tk.angle); g.fillStyle = c; g.strokeStyle = '#262a1d'; g.lineWidth = u; g.beginPath(); g.rect(-5.5 * u, -3.4 * u, 11 * u, 6.8 * u); g.fill(); g.stroke(); g.restore();
       g.lineWidth = 1.8 * u; g.beginPath(); g.moveTo(X(tk.x), Y(tk.y)); g.lineTo(X(tk.x) + Math.cos(tk.turret) * 10 * u, Y(tk.y) + Math.sin(tk.turret) * 10 * u); g.stroke();
     };
+    for (const f of this.allies) { if (!f.dead) { tank(f, '#3c8f9c'); } }
     for (const f of this.foes) {
       const ago = this.time - f.seenT; if (f.dead || ago > 10) { continue; }
       if (f.visible) { tank(f, '#c8532d'); } else { g.globalAlpha = 1 - ago / 10; g.strokeStyle = '#c8532d'; g.lineWidth = 2 * u; g.beginPath(); g.arc(X(f.seenAt.x), Y(f.seenAt.y), 6 * u, 0, 7); g.stroke(); g.globalAlpha = 1; }
     }
-    tank(me, '#5f6b3c');
+    if (!me.dead || !this.battle) { tank(me, '#5f6b3c'); }
   }
 
   /** The corner map: ninety metres each way, north up. */
   _plan() {
-    const g = this.map.getContext('2d'), p = this.plan, { me } = this, R = 95, k = 200 / R / 2, cx = clamp(me.x / M, p.ox + R, p.ox + p.width / p.k - R), cz = clamp(me.y / M, p.oz + R, p.oz + p.height / p.k - R);
+    const g = this.map.getContext('2d'), p = this.plan, me = this.seat, R = 95, k = 200 / R / 2, cx = clamp(me.x / M, p.ox + R, p.ox + p.width / p.k - R), cz = clamp(me.y / M, p.oz + R, p.oz + p.height / p.k - R);
     const X = (x) => (x / M - cx + R) * k, Y = (y) => (y / M - cz + R) * k;
     g.setTransform(2, 0, 0, 2, 0, 0); g.drawImage(p, (cx - R - p.ox) * p.k, (cz - R - p.oz) * p.k, R * 2 * p.k, R * 2 * p.k, 0, 0, 200, 200);
     this._cone(g, X(me.x), Y(me.y), 62); this._marks(g, X, Y, 1);
@@ -878,7 +897,7 @@ class Game {
     if (c.width !== W || c.height !== H) { c.width = W; c.height = H; c.style.width = `${w}px`; }
     const g = c.getContext('2d'), k = (w / p.width) * p.k, X = (x) => (x / M - p.ox) * k, Y = (y) => (y / M - p.oz) * k, u = clamp(w / 900, 0.6, 1.1);
     g.setTransform(d, 0, 0, d, 0, 0); g.drawImage(p, 0, 0, w, h);
-    this._cone(g, X(this.me.x), Y(this.me.y), 80 * u); this._marks(g, X, Y, u);
+    this._cone(g, X(this.seat.x), Y(this.seat.y), 80 * u); this._marks(g, X, Y, u);
     g.textAlign = 'center'; g.lineJoin = 'round'; g.font = `600 ${Math.max(9, 14 * u)}px Oswald, sans-serif`;
     for (const { name, box: [bx, by, bw, bh] } of this.block.world.country) { g.fillStyle = 'rgba(38,42,29,0.5)'; g.fillText(name.toUpperCase(), clamp(X((bx + bw / 2) * TILE), 70, w - 70), clamp(Y((by + bh / 2) * TILE), 30, h - 20)); }
     { const l = this.block.world.lair; g.fillStyle = '#a83a1c'; g.fillText(l.name.toUpperCase(), Math.min(X(l.x * TILE), w - 40), Y((l.y + l.r) * TILE) + 14 * u); }
