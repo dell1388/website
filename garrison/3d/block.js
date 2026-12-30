@@ -32,7 +32,9 @@ const FLOOR = 3.2;                                      // m from one storey to 
 const T = TILE;
 const CELL = 40;                                        // m: the squares meshes are cut into, so what is behind you isn't drawn
 const BUMP = 0.5;                                                                // m: nothing on the ground itself is higher, hills apart
-const WATER = -0.85, BED = -2;                          // m: the river, and what is under it
+const WATER = -0.85, BED = -1.9, BANK = 6;              // m: the river, what is under it, and how far out from the bank the bed slopes
+/** m of water in the middle of the river: tanks that may stand deeper than this (content/tanks.js `ford`) wade it. */
+export const DEEP = WATER - BED;
 /** The map's wall colours, dustier: what reads well as a small flat shape shouts as a house. */
 const TONES = MAP_TONES.map((t) => t.map((c) => { const [r, g, b] = mix(c, '#9a9182', 0.3), l = r * 0.3 + g * 0.6 + b * 0.1; return [r, g, b].map((v) => l + (v - l) * 0.86); }));
 
@@ -202,16 +204,18 @@ function terrain(world, art, area, hill) {
   for (const p of river.line) { for (let x = p.x / M - R; x <= p.x / M + R; x += S) { for (let z = p.y / M - R; z <= p.y / M + R; z += S) { wet.add(key(x, z)); } } }
   const none = [];
   const g = {
-    wet, hill,
+    wet, hill, top: WATER,
     /** How far below its bank the river bed is here; 0 on land and on a bridge. */
     river(x, z) {
       if (!wet.has(key(x, z))) { return 0; }
       const d = nearLine(river.line, x * M, z * M).d / M;
       if (d >= hw || bridges.some((b) => insideConvex(b, x, z))) { return 0; }
-      return BED * Math.min(1, (hw - d) / 3);
+      return BED * Math.min(1, (hw - d) / BANK);
     },
+    /** Metres of water over the bed here. */
+    water(x, z) { return Math.max(0, WATER - g.river(x, z)); },
     /** The ground itself, bridges not counted: what is drawn. */
-    land(x, z) { const d = wet.has(key(x, z)) ? nearLine(river.line, x * M, z * M).d / M : hw; return d < hw ? BED * Math.min(1, (hw - d) / 3) : g.height(x, z); },
+    land(x, z) { const d = wet.has(key(x, z)) ? nearLine(river.line, x * M, z * M).d / M : hw; return d < hw ? BED * Math.min(1, (hw - d) / BANK) : g.height(x, z); },
     /** What a track or a boot rests on. */
     height(x, z) { return hill(x, z) + g.dent(x, z); },
     /** Its bumps and holes alone, as if there were no hills. */

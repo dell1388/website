@@ -119,9 +119,11 @@ export function buildWorld() {
     return plots.some((q) => tooClose(poly, q, 16)) || ways.some((q) => b.x1 > q.b.x0 - q.d && b.x0 < q.b.x1 + q.d && b.y1 > q.b.y0 - q.d && b.y0 < q.b.y1 + q.d && lineNear(poly, q.line, q.d));
   };
   buildCity(world);
-  world.keepClear = null;
+  world.river.city = [world.river.line[0], world.river.line[world.river.line.length - 1]].map((p) => [p.x, p.y]);
   world.river.line = joinLines(smoothLine(px(RIVER.north), 30), world.river.line, smoothLine(px(RIVER.south), 30));
+  const kept = world.keepClear; world.keepClear = null;
   buildWilds(world);
+  world.keepClear = kept; world.banks(); world.keepClear = null;
   world.roads.push(...world.tracks);
   world.art.sort((a, b) => a.z - b.z);
   return world;

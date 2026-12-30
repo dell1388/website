@@ -8,9 +8,10 @@
  */
 import { Mesher, shade } from './mesh.js';
 import { BLACK, GLASS, STEEL, WOOD, RUBBER, CANVAS, two, at, cut, hatch, lid, scope, blocks, grille, fan, lamp, hook, bolts, rail, tool, chest, spares, roll, aerial, smokes, mg, gunTube, roundel, star, plate, zones, whole, slabRings, trackZones } from './parts.js';
-import { gunAt, cable } from './axis.js';
+import { cable } from './axis.js';
 
 const OLIVE = ['#5a5c3a', '#656845', '#707351', '#7f8260', '#454730'], FRENCH = ['#5c5e39', '#696b43', '#7a7d53', '#8b8e66', '#4a4c2e'], STAR = '#e8e4d4';
+const gunAt = (g, y, z, f) => { const q = new Mesher(); f(q); for (let i = 0; i < q.pos.length; i += 3) { g.pos.push(q.pos[i], q.pos[i + 1] + y, q.pos[i + 2] + z); } g.nor.push(...q.nor); g.col.push(...q.col); g.grp.push(...q.grp); };
 const WHEEL = (c) => [c, '#2f302a'];
 /** Suspension arms behind the wheels, each trailing back from its pivot. */
 const arms = (h, k, xs, y, z, c, lead = 0.34) => h.quiet(() => { for (const x of xs) { h.pipe([[x + lead, y + 0.16, z * k], [x + lead, y + 0.16, (z + 0.12) * k]], 0.085, c, 8); h.pipe([[x + lead, y + 0.16, (z + 0.08) * k], [x, y, (z + 0.08) * k]], 0.05, c, 6); } });

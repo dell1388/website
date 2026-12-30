@@ -16,7 +16,7 @@
  *   hull, turret   [front, sides, rear] plate in mm; no `turret` means there isn't one; on a tank with fixedTurret it is the casemate
  *   slope    { hull, turret }: degrees the front plate leans back from upright
  *   gun      caliber, mm (how it sounds)   pen   mm of plate it goes through
- *   round    the shell that figure is for   ammo   what kind it is (shells.js KINDS), AP if not given; skip: how it bounces, if not as its kind does
+ *   round    the shell that figure is for   ammo   what kind it is (shells.js KINDS), AP if not given; ford: m of water it may stand in (its own data sheet); skip: how it bounces, if not as its kind does
  *   also     what else it carries: { ammo, round, pen, damage, shell }, as the real gun did
  *
  * Damage and penetration are the middle of a range: every shell rolls each within ROLL of it.
@@ -60,7 +60,7 @@ export const PLAYER_TANKS = {
   is7: {
     name: 'IS-7', nation: 'USSR', kind: 'Heavy', role: 'Heavy tank · 130 mm',
     tip: 'A wall from the front, thick even at the side. Nothing about it is quick.',
-    hp: 2500, speed: 130, turn: 0.6, reload: 4.5, damage: 490, r: 18, muzzle: 62, shell: 1700, traverse: 2.6,
+    hp: 2500, speed: 130, turn: 0.6, ford: 1.5, reload: 4.5, damage: 490, r: 18, muzzle: 62, shell: 1700, traverse: 2.6,
     hull: [150, 150, 60], turret: [320, 203, 99], slope: { hull: 65 }, gun: 130, pen: 309, round: 'BR-482B',
     also: [{ ammo: 'he', round: 'OF-482M', pen: 46, damage: 620, shell: 1650 }],
     engine: { cyl: 12, idle: 560, max: 1850, rough: 1.15 },
@@ -68,14 +68,14 @@ export const PLAYER_TANKS = {
   hstvl: {
     name: 'HSTV-L', nation: 'USA', kind: 'Light', role: 'Light tank · 75 mm autocannon',
     tip: 'Very fast, never stops firing, made of foil. Get round behind them.',
-    hp: 1500, speed: 370, turn: 1.6, reload: 0.35, damage: 300, r: 15, muzzle: 44, shell: 2400, traverse: 9, turbine: true,
+    hp: 1500, speed: 370, turn: 1.6, ford: 1.07, reload: 0.35, damage: 300, r: 15, muzzle: 44, shell: 2400, traverse: 9, turbine: true,
     hull: [38, 38, 25], turret: [25, 25, 25], slope: { hull: 80 }, gun: 75, pen: 273, round: 'XM885', ammo: 'apfsds',
     also: [{ ammo: 'he', round: 'XM884', pen: 18, damage: 330, shell: 1500 }],
   },
   amx50: {
     name: 'AMX 50 Surbaissé', nation: 'France', kind: 'Autoloader', role: 'Heavy tank · 120 mm autoloader',
     tip: 'Four big rounds in one second, then six seconds with nothing. Its armor stops very little.',
-    hp: 2000, speed: 215, turn: 0.95, reload: 6, clip: { size: 4, gap: 0.33 }, damage: 400, r: 17, muzzle: 61, shell: 1900,
+    hp: 2000, speed: 215, turn: 0.95, ford: 1.2, reload: 6, clip: { size: 4, gap: 0.33 }, damage: 400, r: 17, muzzle: 61, shell: 1900,
     hull: [60, 30, 30], turret: [90, 60, 40], slope: { hull: 50, turret: 48 }, gun: 120, pen: 320, round: 'AP shell',
     also: [{ ammo: 'he', round: 'HE shell', pen: 40, damage: 520, shell: 1600 }],
     engine: { cyl: 12, idle: 720, max: 2600, rough: 0.8 },
@@ -83,7 +83,7 @@ export const PLAYER_TANKS = {
   strv103: {
     name: 'Strv 103', nation: 'Sweden', kind: 'Sniper', role: 'Turretless tank · 105 mm',
     tip: 'Shells skip off its nose, but its sides stop nothing. Keep it pointed at them.',
-    hp: 1800, speed: 230, turn: 1.25, reload: 2.5, damage: 450, r: 17, muzzle: 43, shell: 2700, fixedTurret: true,
+    hp: 1800, speed: 230, turn: 1.25, ford: 1.5, reload: 2.5, damage: 450, r: 17, muzzle: 43, shell: 2700, fixedTurret: true,
     hull: [40, 30, 30], slope: { hull: 78 }, gun: 105, pen: 336, round: 'slpprj m/80', ammo: 'apfsds',
     also: [{ ammo: 'hesh', round: 'slspgr m/61', pen: 127, damage: 580, shell: 1350 }, { ammo: 'he', round: 'slsgr m/61A', pen: 25, damage: 560, shell: 1250 }],
     engine: { cyl: 12, idle: 640, max: 2500, rough: 0.7 },
@@ -92,7 +92,7 @@ export const PLAYER_TANKS = {
   of40: {
     name: 'OF-40', nation: 'Italy', kind: 'Medium', role: 'Main battle tank · 105 mm',
     tip: 'Quick, with a turret and a gun that goes through nearly anything. Keep moving: its armor is thin.',
-    hp: 1800, speed: 290, turn: 1.3, reload: 3.2, damage: 625, r: 17, muzzle: 47, shell: 2300, traverse: 5,
+    hp: 1800, speed: 290, turn: 1.3, ford: 1.2, reload: 3.2, damage: 625, r: 17, muzzle: 47, shell: 2300, traverse: 5,
     hull: [70, 35, 25], turret: [68, 47, 30], slope: { hull: 55 }, gun: 105, pen: 347, round: 'M392A2', ammo: 'apds',
     also: [{ ammo: 'apfsds', round: 'DM33', pen: 404, damage: 500, shell: 2450 }, { ammo: 'hesh', round: 'M393A2', pen: 127, damage: 780, shell: 1150 }],
     engine: { cyl: 10, idle: 680, max: 2300 },
@@ -100,7 +100,7 @@ export const PLAYER_TANKS = {
   fv4005: {
     name: 'FV4005', nation: 'UK', kind: 'Heavy hitter', role: 'Tank destroyer · 183 mm',
     tip: 'If it goes through, it kills. Then seven seconds of hiding behind a tin turret.',
-    hp: 1850, speed: 150, turn: 0.7, reload: 7, damage: 3000, r: 18, muzzle: 62, shell: 1500, traverse: 1.1,
+    hp: 1850, speed: 150, turn: 0.7, ford: 1.45, reload: 7, damage: 3000, r: 18, muzzle: 62, shell: 1500, traverse: 1.1,
     hull: [76, 51, 38], turret: [14, 14, 14], slope: { hull: 57 }, gun: 183, pen: 228, round: 'L1', ammo: 'hesh',
     engine: { cyl: 12, idle: 640, max: 2350, rough: 0.9 },
   },

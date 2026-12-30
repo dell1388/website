@@ -9,7 +9,7 @@ import { rounds, SWAP } from './shells.js';
 import { KMH } from './base/content/tanks.js';
 import { clamp, angleDelta, TAU } from './base/core/rng.js';
 import { Model } from './tanks.js';
-import { M, ray } from './block.js';
+import { M, DEEP, ray } from './block.js';
 import { Modules, BREAK } from './modules.js';
 import { Hulled } from './hulls.js';
 import { Vector3 } from './vendor/three.js';
@@ -23,6 +23,9 @@ const SHELL = 2;
 /** What a hill does: the share of its pull that is felt, and how much pace a slope takes, or gives going down (by its rise over run). */
 const HILL = { pull: 0.55, up: 1.15, down: 0.3 };
 const pace = (rise) => (rise > 0 ? Math.max(0.4, 1 - HILL.up * rise) : 1 - HILL.down * rise);
+
+/** m/s through the deepest of the river. */
+const WADE = 3.4;
 
 /** How far a gun with no turret swings in its mount; the rest is up to the driver. */
 const TRAIN = 0.16;
@@ -235,7 +238,7 @@ export class Player extends Bodied(Hulled(Tank)) {
   /** Climb into another tank: full armor, a full clip. */
   become(id, spec, model) {
     this.applySpec(id, spec); this.wait = 0;
-    this.feel = handling(spec, id); this.maxSpeed = this.feel.top;
+    this.feel = handling(spec, id); this.maxSpeed = this.feel.top; this.wades = (spec.ford || 0) >= DEEP;
     this.dress(this.block, model);
   }
 
@@ -282,7 +285,7 @@ export class Player extends Bodied(Hulled(Tank)) {
     // no turret: with the hands off the tracks the whole tank swings to where you look
     const lay = this.spec.fixedTurret && !drive && !turn ? angleDelta(this.angle, Math.atan2(aim.z - this.y / M, aim.x - this.x / M)) : null;
     if (lay !== null) { turn = clamp(lay * 5, -1, 1); }
-    const v = this.speed / M, hill = this.grade(), top = (this.maxSpeed / M) * pace(hill * (drive < 0 ? -1 : 1));
+    const v = this.speed / M, hill = this.grade(), wet = this.wet = Math.min(1, this.block.ground.water(this.x / M, this.y / M) / DEEP), dry = (this.maxSpeed / M) * pace(hill * (drive < 0 ? -1 : 1)), top = dry + (Math.min(dry, WADE) - dry) * wet;
     this.throttle = drive;
     this.loud = Math.max(0, (this.loud || 0) - dt);
     const lame = this.inside.lame; if (lame) { drive = 0; }                          // a track is off: it can only drag itself round

@@ -401,7 +401,7 @@ class Game {
       this._within(me, dt);
       if (!me.dead) { me.step(dt, c.drive, c.turn, this.layTo); }
       if (me.knock > 1.5) { this._bump(me, me.knock, me.model3.point('body', [me.speed < 0 ? -3.2 : 3.2, 0.8, 0]), false); } me.knock = 0;
-      this._dust(me, dt); this._fell(me, true); this.stats.px += Math.abs(me.speed) * dt;
+      this._dust(me, dt); this._fell(me, true); if (me.shore) { me.shore = false; if (!(this.time < this.shoreT)) { this.shoreT = this.time + 12; this.say('Too deep for this tank', 'It has to take a bridge.'); } } this.stats.px += Math.abs(me.speed) * dt;
       if (Math.abs(me.speed) > 20 || Math.abs(me.turnedBy) > 0.004) { this.marks.tread(me.x / M, me.y / M, me.angle, me.model3.d); }
       this.pads.step(dt, me, { tick: (n) => this.audio.tick(n), shut: (t) => { this.audio.denied(); this.say(t.label, (t.locked || 'sealed').toLowerCase()); }, open: (t) => this._leave(t), go: (t) => this._ride(t) });
     }
@@ -514,13 +514,13 @@ class Game {
 
   /** Pulling away and braking: the tracks throw up a little dust, at the end that bites. */
   _bites(me, dt) {
-    const v = me.speed / M, a = (v - (this.wasV ?? v)) / dt; this.wasV = v; this.biteT = (this.biteT || 0) - dt; if (this.biteT > 0 || me.dead) { return; }
+    const v = me.speed / M, a = (v - (this.wasV ?? v)) / dt; this.wasV = v; this.biteT = (this.biteT || 0) - dt; if (this.biteT > 0 || me.dead || me.wet) { return; }
     if (me.throttle && Math.abs(v) < 4 && Math.abs(a) > 1.5 && a * me.throttle > 0) { this.biteT = 0.12; bite(this.fx, me, -Math.sign(a), 0.7); } else if (Math.abs(v) > 3 && a * v < 0 && Math.abs(a) > 6) { this.biteT = 0.07; bite(this.fx, me, Math.sign(v), 0.9); }
   }
 
   _dust(tk, dt) {
     tk.dustT = (tk.dustT || 0) - dt * (Math.abs(tk.speed) / M + Math.abs(tk.turnedBy || 0) / Math.max(dt, 1e-4) * 2);
-    if (tk.dustT < 0) { tk.dustT = 1.1; const k = Math.random() < 0.5 ? -1 : 1, s = Math.sign(tk.speed) || 1, u = -3 * s, v = 1.4 * k, c = Math.cos(tk.angle), n = Math.sin(tk.angle); this.fx.dust(tk.x / M + u * c - v * n, tk.high || 0, tk.y / M + u * n + v * c, clamp(Math.abs(tk.speed) / tk.maxSpeed + 0.3, 0, 1)); }
+    if (tk.dustT < 0) { tk.dustT = 1.1; const k = Math.random() < 0.5 ? -1 : 1, s = Math.sign(tk.speed) || 1, u = -3 * s, v = 1.4 * k, c = Math.cos(tk.angle), n = Math.sin(tk.angle); const X = tk.x / M + u * c - v * n, Z = tk.y / M + u * n + v * c; if (this.block.ground.water(X, Z) > 0) { tk.dustT = 0.35; this.fx.spray(X, this.block.ground.top, Z, 0.7); } else { this.fx.dust(X, tk.high || 0, Z, clamp(Math.abs(tk.speed) / tk.maxSpeed + 0.3, 0, 1)); } }
     if (tk.skids > 24) {
       // the bare wheels plough and spark
       tk.skidT = (tk.skidT || 0) - dt; if (tk.skidT < 0) { tk.skidT = 0.045; const v = tk.inside.track[0] > 0 ? -1.4 : 1.4, u = Math.random() * 3.4 - 1.7, c = Math.cos(tk.angle), n = Math.sin(tk.angle), p = new Vector3(tk.x / M + u * c - v * n, (tk.high || 0) + 0.1, tk.y / M + u * n + v * c), k = clamp(tk.skids / 130, 0.2, 1); this.fx.dust(p.x, p.y, p.z, k); if (Math.random() < 0.5) { this.fx.sparks(p, new Vector3(tk.vx, 40, tk.vy).normalize(), 3, 7); } }

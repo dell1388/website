@@ -148,6 +148,9 @@ export class Fx {
   /** Dust off the tracks. */
   dust(x, y, z, k) { this.smoke.add({ x: x + R(-0.3, 0.3), y: y + 0.15, z: z + R(-0.3, 0.3), vx: R(-0.6, 0.6), vy: R(0.2, 0.9), vz: R(-0.6, 0.6), drag: 1.1, size: 0.5, grow: 1.4, life: R(0.9, 1.9), c: [0.62, 0.57, 0.49], a: 0.26 * k }); }
 
+  /** Water thrown up by the tracks of whoever wades. */
+  spray(x, y, z, k) { for (let i = 0; i < 3; i++) { this.smoke.add({ x: x + R(-0.5, 0.5), y: y + 0.1, z: z + R(-0.5, 0.5), vx: R(-1, 1), vy: R(1.2, 2.8) * k, vz: R(-1, 1), drag: 1.5, rise: -5, size: 0.28, grow: 0.8, life: R(0.4, 0.8), c: [0.8, 0.86, 0.88], a: 0.32 * k }); } }
+
   exhaust(p, k) { this.smoke.add({ x: p.x, y: p.y, z: p.z, vx: R(-0.3, 0.3), vy: R(0.6, 1.4), vz: R(-0.3, 0.3), drag: 0.8, rise: 0.4, size: 0.25, grow: 0.9, life: R(0.6, 1.2), c: [0.22, 0.21, 0.2], a: 0.12 + 0.24 * k }); }
 
   burn(at, secs, k = 1, every = 0.14) { const f = { at, t: 0, k, left: secs, every }; this.fires.push(f); return f; }

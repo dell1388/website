@@ -45,8 +45,8 @@ export const Hulled = (Base) => class extends Base {
     const e = w.edge; for (const [d, x, y] of [[e.x0 - x0, 1, 0], [x1 - e.x1, -1, 0], [e.y0 - y0, 0, 1], [y1 - e.y1, 0, -1]]) { if (d > HARD && (!best || d > best.deep)) { best = { x, y, deep: d }; } }
     const seen = this._seen ||= new Set(); seen.clear();
     const meet = (o) => {
-      if (seen.has(o) || x1 <= o.x0 || x0 >= o.x1 || y1 <= o.y0 || y0 >= o.y1) { return; } seen.add(o);
-      const m = o.mid ||= middle(o.poly), h = apart(pts, o.poly, this.x, this.y, m[0], m[1]); if (h && (!best || h.deep > best.deep)) { best = h; h.of = o.poly; }
+      if (seen.has(o) || (o.water && this.wades) || x1 <= o.x0 || x0 >= o.x1 || y1 <= o.y0 || y0 >= o.y1) { return; } seen.add(o);
+      const m = o.mid ||= middle(o.poly), h = apart(pts, o.poly, this.x, this.y, m[0], m[1]); if (h && (!best || h.deep > best.deep)) { best = h; h.of = o.poly; h.deepWater = o.water; }
     };
     for (let ty = Math.floor(y0 / TILE); ty <= Math.floor(y1 / TILE); ty++) { for (let tx = Math.floor(x0 / TILE); tx <= Math.floor(x1 / TILE); tx++) { const l = w.near(tx, ty); if (l) { for (const o of l) { meet(o); } } } }
     if (this.team === 'player') { for (const o of w.parked) { meet(o); } }
@@ -73,6 +73,7 @@ export const Hulled = (Base) => class extends Base {
     this.x += dx; this.y += dy; const met = this._out();
     if (!met) { this.x = x; this.y = y; }
     if (met && !met.length) { return false; }
+    if (met && met.some((h) => h.deepWater)) { this.shore = true; }
     // set down inside something, it comes out bit by bit
     const gone = Math.hypot(this.x - x, this.y - y), most = want * 1.05 + 1; if (gone > most) { this.x = x + ((this.x - x) * most) / gone; this.y = y + ((this.y - y) * most) / gone; }
     // the pace goes with the way: what ran into the face is lost, what ran along it is kept

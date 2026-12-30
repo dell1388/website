@@ -16,6 +16,8 @@ import { rectPoly, discPoly, bbox, tooClose, nearLine, lineBeyond, pointAt, line
 
 const T = 40;
 const SEED = 1942;
+/** px between the ruins on the river's banks: a tank gets down to the water there. */
+const FORD = 92;
 const FLAT = new Set(['rails', 'frontline', 'border', 'label', 'post']);
 const LOW = new Set(['block', 'bench']);                   // half cover: shells come over it (entities/armor.js)
 
@@ -488,6 +490,34 @@ export function buildCity(world) {
     rng = makeRng(SEED + rects.length); rects.push(q);           // dice of its own
     raise(q);
   }
+
+  /* ------------------------------------------------------------ the banks: rows of ruins, so that the far side sees less of the town.
+   * world.js calls this once the country stands, so nothing out there moves for it. */
+  world.banks = () => {
+    rng = makeRng(SEED + 77);
+    const hits = (poly, gap) => { const b = bbox(poly); return world.solids.some((s) => s.x1 > b.x0 - gap && s.x0 < b.x1 + gap && s.y1 > b.y0 - gap && s.y0 < b.y1 + gap && tooClose(poly, s.poly, gap)); };
+    const beside = (s, k, off) => { const p = pointAt(river.line, s), q0 = pointAt(river.line, Math.max(0, s - 60)), q1 = pointAt(river.line, Math.min(river.line.total, s + 60)), a = Math.atan2(q1.y - q0.y, q1.x - q0.x); return { x: p.x - Math.sin(a) * off * k, y: p.y + Math.cos(a) * off * k, a }; };
+    const fits = (poly, x, y, R) => !offCity(x, y) && !hits(poly, 6) && roads.every((r) => !lineNear(poly, r.line, r.hw + 16)) && !world.tracks.some((r) => lineNear(poly, r.line, r.hw + 16))
+      && !roomPolys.some((q) => tooClose(poly, q, 40)) && posts.every(([ex, ey]) => Math.hypot(ex - x, ey - y) > R + 62);
+    // (the river's line has grown at both ends since)
+    const start = nearLine(river.line, ...river.city[0]).s, end = nearLine(river.line, ...river.city[1]).s;
+    // a house, a gap a tank fits through, a house; the gaps of one bank face the houses of the other
+    for (const k of [1, -1]) {
+      for (let s = start + (k > 0 ? 40 : 160); s < end - 260;) {
+        let built = 0;
+        for (const len of [190, 160, 130, 100, 76]) {
+          for (const deep of [96, 80, 62]) {
+            const m = beside(s + len / 2, k, river.hw + 14 + deep / 2), poly = rectPoly(m.x, m.y, len, deep, m.a); if (!fits(poly, m.x, m.y, Math.hypot(len, deep) / 2)) { continue; }
+            const z = zone(m.x, m.y), clear = rectPoly(m.x, m.y, len + 30, deep + 30, m.a);
+            for (let i = art.length - 1; i >= 0; i--) { const q = art[i]; if (['tree', 'pine', 'crater', 'rubble'].includes(q.kind) && insideConvex(clear, q.x, q.y)) { art.splice(i, 1); } }
+            house(m.x, m.y, len, deep, m.a, z === 'east' ? (rng() < 0.6 ? 'roof' : 'shell') : 'shell', tone(z)); built = len; break;
+          }
+          if (built) { break; }
+        }
+        s += built ? built + FORD : 30;
+      }
+    }
+  };
 
   /* ------------------------------------------------------------ paint on the ground */
   for (const r of roads) {

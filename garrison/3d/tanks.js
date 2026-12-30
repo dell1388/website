@@ -2,7 +2,7 @@
  * THE TANKS
  * =========
  * Shapes in metres, read off drawings: x forward, y up, z to the right, the hull's middle at 0. They are
- * written down in axis.js, east.js and west.js, from the parts in parts.js.
+ * written down in axis.js, east.js, west.js and allies.js, from the parts in parts.js.
  * `armor` holds the same shapes as closed boxes for the shells: hull and turret, each face known by the way
  * it looks (front, side, rear, roof). plates.js gives each its name and its thickness.
  */
@@ -15,9 +15,10 @@ import { gear, gears, shift, tipped, tippedDesign, trackZones, KEYS } from './pa
 import * as axis from './axis.js';
 import * as east from './east.js';
 import * as west from './west.js';
+import * as allies from './allies.js';
 import { armored } from './plates.js';
 
-const DESIGNS = { ...axis, ...east, ...west };
+const DESIGNS = { ...axis, ...east, ...west, ...allies };
 
 /** Where a line enters a closed shape: { t, f: the face }, or null. */
 export function enter(faces, o, d) {
