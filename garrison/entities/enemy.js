@@ -10,7 +10,11 @@ const RADIO = 820;          // px a spotting report reaches other crews
 const FORGET = 3;           // s it keeps tracking after losing sight
 const ROUSED = 12;          // s after being shot at (or seeing a friend shot at) that distance is no object
 const LOOK = 0.1;           // s between looks round while it sees nobody
-const RESPAWN = 30;         // s before a destroyed enemy comes back
+// Main page only: Garrison (the 3D game) keeps a time of its own. Picked by simulated drives from the Motor
+// Pool to Россия and the lair, deaths and the way home included, so that what you clear stays clear.
+const AWAY = 300;           // s before a destroyed crew comes back...
+const BOSS_AWAY = 900;      // ...and the boss
+const UNSEEN = 1200;        // px: nobody comes back nearer to you than this
 const REPLAN = 0.7;         // s between path refreshes
 const PATCH = 4;            // s between repairs, an eighth of its health each, once things are quiet
 
@@ -50,6 +54,7 @@ export class Enemy extends Tank {
     this.applySpec(id, ENEMY_TANKS[id]);
     this.ai = { sight: SIGHT, range: 300, retreat: 0.34, spread: 0.04, strafe: false, ...(this.spec.ai || {}), ...(def.ai || {}) };
     this.east = world.isEast(this.home);               // which side of the border it keeps to
+    this.away = def.away ?? (this.spec.boss ? BOSS_AWAY : AWAY);
     this.leash = def.leash ?? (this.mode === 'guard' ? 280 : 900);
     this.shellSpeed = this.spec.shell || 540;   // slower than yours, so they can be dodged
     this.reset();
@@ -124,7 +129,7 @@ export class Enemy extends Tank {
       // only come back while you are not looking at the spot
       if (this.respawnT <= 0) {
         this.reset();
-        if (Math.hypot(player.x - this.x, player.y - this.y) < 700) { this.dead = true; }        // try again next frame, elsewhere if it can
+        if (Math.hypot(player.x - this.x, player.y - this.y) < UNSEEN) { this.dead = true; }        // try again next frame, elsewhere if it can
       }
       return null;
     }
@@ -437,7 +442,7 @@ export class Enemy extends Tank {
     this.calmT = 0;
     if (this.hp < 1) {
       this.dead = true;
-      this.respawnT = RESPAWN;
+      this.respawnT = this.away;
       return true;
     }
     return false;

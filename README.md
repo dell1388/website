@@ -157,7 +157,7 @@ sees you when any part of your tank shows, leads its shots, misses by a little (
 won't fire through a friend, hunts your last known position,
 and pulls back behind cover when badly hurt. Nobody drives past the chase
 line or fires past the safe line, or crosses the river (tanks with nation `USSR` keep east of it, the
-rest west), and destroyed tanks come back about half a minute later. Your armor
+rest west), and destroyed tanks come back five minutes later, the boss fifteen (`AWAY`, `BOSS_AWAY`), never within 150 m of you (`UNSEEN`). Your armor
 regenerates; running out tows you back to the hub.
 
 Rooms with no `href` need a `locked` label — their pad is boarded over and

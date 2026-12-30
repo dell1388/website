@@ -432,7 +432,7 @@ class Game {
     this.hud.logHit('dealt', logLine(hit, e.spec.name, dead));
     if (dead) {
       this._explode(e.x, e.y);
-      this.hud.showToast(`${e.spec.name} destroyed`, 'it will be back in a while');
+      this.hud.showToast(`${e.spec.name} destroyed`, `back in ${Math.round(e.away / 60)} minutes`);
       this.registry.emit('enemy:destroyed', e);
     }
     return hit;
@@ -613,7 +613,7 @@ class Game {
  * fonts arrive late they simply appear - nothing needs to wait for them,
  * and a font CDN that never answers can no longer hold the game hostage.
  */
-export const VERSION = '2026.12.29-7';
+export const VERSION = '2026.12.30-1';
 
 const boot = () => {
   try {
