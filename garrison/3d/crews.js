@@ -33,6 +33,7 @@ const Bodied = (Base) => class extends Base {
     this.yaw = 0; this.lift = 0;                                      // the gun, as the turret sees it
     this.kickT = 0; this.wasV = 0; this.wasA = this.angle;
     this.shellSpeed3 = (this.spec.shell / M) * SHELL;
+    const { f, b, hw } = this.model3.d.foot; this.box = { f: f * M, b: b * M, hw: hw * M };          // the hull you see is the hull that bumps into things
   }
 
   /** Put the model where the sums say. */
@@ -219,6 +220,7 @@ export class Foe extends Bodied(Enemy) {
   /** Think as on the map, then do it with a heavy tank's hands. Returns a shell when it fires. */
   live(dt, player, crews, drawn = true) {
     const a0 = this.angle, v0 = this.speed, t0 = this.turret;
+    this.time3 = (this.time3 || 0) + dt; this.others = crews;
     const shot = this.think(dt, { player, world: this.world, enemies: crews });
     this.speed = clamp(this.speed, v0 - 5 * M * dt, v0 + this.heft[2] * M * dt);
     this.turnedBy = angleDelta(a0, this.angle);
@@ -250,16 +252,35 @@ export class Foe extends Bodied(Enemy) {
    * sticks out past the corner. `open` is false when nothing it could hit is in the clear: it holds its fire
    * and comes round (blockT, as when the 2D crew can see a corner of you and the gun can't).
    */
-  markOn(player, dt) {
-    const m = player.model3; this.pickT = (this.pickT || 0) - dt;
-    if (this.pickT <= 0 || !this.pick) {
-      this.pickT = 0.15;
-      const from = this.model3.point('gun', [0, 0, 0]);
-      const at = (m.d.armor.turret.length ? MARKS : LOW).find(([part, p]) => { const d = m.point(part, p).sub(from), l = d.length(); return !ray(this.block, from, d.normalize(), l - 0.6, { ground: false }); });
-      this.open = !!at; this.pick = at || ['body', [0, 1.15, 0]];
-    }
+  markOn(player) {
     if (!this.open) { this.blockT = Math.max(this.blockT || 0, 0.9); }
-    return m.point(...this.pick);
+    return player.model3.point(...(this.pick || ['body', [0, 1.15, 0]]));
+  }
+
+  /**
+   * What it can see of you, over the walls, through the windows and past the corners as they really stand: from the
+   * hatch, and then whether the gun, which sits lower, has a way there too that no hull stands in. In place of the
+   * flat map's own look (entities/enemy.js).
+   */
+  _spot(world, player) {
+    if (this.time3 < (this.spotAt || 0)) { return this.mark3 && this.pick ? this._at(player) : null; }
+    this.spotAt = this.time3 + 0.12;
+    const m = player.model3, eye = this.model3.point('turret', [0, this.model3.d.roof - this.model3.d.ring[1] + 0.2, 0]), gun = this.model3.point('gun', [0, 0, 0]), reach = this.sight / M;
+    this.mark3 = null; this.open = false; this.pick = null;
+    for (const q of m.d.armor.turret.length ? MARKS : LOW) {
+      const p = m.point(...q), far = p.distanceTo(eye); if (far > reach || ray(this.block, eye, p.clone().sub(eye).normalize(), far - 0.6, { ground: false })) { continue; }
+      if (!this.pick) { this.pick = q; this.mark3 = {}; }
+      const d = p.clone().sub(gun), l = d.length(); d.normalize();
+      if (!ray(this.block, gun, d, l - 0.6, { ground: false }) && !this._inWay(gun, d, l)) { this.pick = q; this.open = true; break; }
+    }
+    return this.pick ? this._at(player) : null;
+  }
+
+  _at(player) { const p = player.model3.point(...this.pick); return { x: p.x * M, y: p.z * M, clear: this.open }; }
+
+  /** Is one of its own, or a wreck, standing in the line of fire? */
+  _inWay(o, d, l) {
+    return (this.others || []).some((t) => { if (t === this) { return false; } const x = t.x / M - o.x, z = t.y / M - o.z, at = x * d.x + z * d.z; if (at < 0 || at > l + 4 || Math.abs(x * d.z - z * d.x) > 5) { return false; } const h = t.model3.plateAt(o, d); return h && h.t < l; });
   }
 }
 
@@ -306,7 +327,7 @@ export function flight(block, p, v, tanks, time = 0.7, step = 0.07) {
 /** One short straight leg of it. */
 export function leg(block, a, u, tanks, dt) {
   const d = u.clone(); d.y -= 0.5 * G * dt; const l = d.length() * dt; d.normalize();
-  let best = ray(block, a, d, l), out = best && { l: best.t, wall: best };
+  let best = ray(block, a, d, l, { trees: true }), out = best && { l: best.t, wall: best };
   for (const tk of tanks) {
     const h = tk.model3.plateAt(a, d);
     if (h && h.t <= l && (!out || h.t < out.l)) { out = { l: h.t, tank: tk, plate: h }; }

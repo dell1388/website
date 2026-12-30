@@ -6,8 +6,10 @@
  * as an outline gets a height here, so a shell can go over a low wall and not a house. The country
  * round the city (world/wilds.js) isn't here yet: rubble closes the way out.
  *
- * What stops hulls and shells is worked out at once (SOLID). What you see is made square by square,
- * nearest first, a little at a time (work), so the page opens quickly and the rest fills in.
+ * What stops a shell, a look or the camera is the very triangles you see (solid.js): a shell goes
+ * through a window and over the low end of a broken wall. Squares are made nearest first, a little at
+ * a time (work), so the page opens quickly; a line that crosses one not made yet makes it at once.
+ * Hulls meet the outlines of the 2D map (world.solids), drawn to fit the same shapes (SOLID).
  *
  * x is east and z is south, as on the map; y is up.
  */
@@ -19,6 +21,8 @@ import { TONES as MAP_TONES, FONT } from '../render/palette.js';
 import { Ground } from '../render/ground.js';
 import { makeRng, TAU, clamp } from '../core/rng.js';
 import { Mesher, shade, mix } from './mesh.js';
+import { Tris } from './solid.js';
+import { hulk } from './tanks.js';
 import { Group, Mesh, InstancedMesh, MeshLambertMaterial, BufferGeometry, Float32BufferAttribute, CanvasTexture, SRGBColorSpace, RepeatWrapping, Matrix4, Quaternion, Vector3, Color } from './vendor/three.js';
 
 export const M = 8;                                     // px to the metre
@@ -44,6 +48,7 @@ export function buildBlock({ sharp = 1 } = {}) {
   world.offMap = (x, y) => x < x0 + 6 || y < y0 + 6 || x > x1 - 6 || y > y1 - 6;
   const art = world.art.filter((a) => a.box.x1 > far.x0 && a.box.x0 < far.x1 && a.box.y1 > far.y0 && a.box.y0 < far.y1);
   const banks = barricades(world, area, makeRng(1942)).map((poly) => ({ kind: 'heap', poly, tone: 4, tall: 2.5, steep: true, coarse: true }));
+  refit(world, art);
   world.nav = buildNav(world, CHASE_LINE - 1);
 
   const block = { world, area, far, prisms: [], group: new Group(), cells: [], tiles: [], jobs: [] };
@@ -57,21 +62,29 @@ export function buildBlock({ sharp = 1 } = {}) {
   for (const a of things) {
     if (!STAND[a.kind] && !FINE[a.kind]) { continue; }
     const [cx, cz] = a.x === undefined ? middle(metres(a.poly)) : [a.x / M, a.y / M], i = Math.floor(cx / CELL), j = Math.floor(cz / CELL), k = i * 1000 + j;
-    if (!squares.has(k)) { squares.set(k, { x: (i + 0.5) * CELL, z: (j + 0.5) * CELL, things: [] }); }
-    squares.get(k).things.push(a);
+    if (!squares.has(k)) { squares.set(k, { x: (i + 0.5) * CELL, z: (j + 0.5) * CELL, things: [], box: [Infinity, Infinity, -Infinity, -Infinity], tris: null }); }
+    const q = squares.get(k), b = a.box || bbox(a.poly), o = REACH[a.kind] ?? 1.5; q.things.push(a);
+    q.box = [Math.min(q.box[0], b.x0 / M - o), Math.min(q.box[1], b.y0 / M - o), Math.max(q.box[2], b.x1 / M + o), Math.max(q.box[3], b.y1 / M + o)];
   }
-  for (const q of squares.values()) {
-    block.jobs.push({ x: q.x, z: q.z, run() {
-      const b = { m: new Mesher(), f: new Mesher(), ground, rng: null };
-      for (const a of q.things) { b.rng = makeRng(seedOf(a)); STAND[a.kind]?.(a, b); FINE[a.kind]?.(a, b); }
+  block.squares = [...squares.values()];
+  for (const q of block.squares) {
+    const job = { x: q.x, z: q.z, run() {
+      const b = { m: new Mesher(), f: new Mesher(), ground, rng: null }, runs = [];
+      for (const a of q.things) { b.rng = makeRng(seedOf(a)); STAND[a.kind]?.(a, b); runs.push([b.m.tris, a.kind]); FINE[a.kind]?.(a, b); }
+      q.tris = new Tris(b.m.pos, runs);
       const add = (m, cast) => { if (!m.tris) { return null; } const o = new Mesh(m.geometry(), stone); o.castShadow = cast; o.receiveShadow = true; o.matrixAutoUpdate = false; block.group.add(o); return o; };
       block.cells.push({ x: q.x, z: q.z, main: add(b.m, true), fine: add(b.f, false) });
-    } });
+    } };
+    block.jobs.push(job);
+    /** Make it now if it isn't there yet. */
+    q.make = () => { const i = block.jobs.indexOf(job); if (i >= 0) { block.jobs.splice(i, 1); job.run(); } return q.tris; };
   }
   land(block, art, sharp);
-  block.group.add(plain(world, far), skyline(far), water(world, far), ...signs(art));
+  const distant = skyline(far); block.squares.push({ box: [-1e5, -1e5, 1e5, 1e5], tris: new Tris(distant.geometry.attributes.position.array, [[Infinity, 'house']]) });
+  const posts = signs(art);
+  block.group.add(plain(world, far), distant, water(world, far), ...posts.map((p) => p.group));
   block.group.traverse((o) => { o.matrixAutoUpdate = false; o.updateMatrix(); });
-  block.trees = new Trees(art.filter((a) => a.kind === 'tree' || a.kind === 'pine'), ground, block.group);
+  block.trees = new Trees(art.filter((a) => a.kind === 'tree' || a.kind === 'pine'), ground, block.group, posts);
   block.fires = world.fires.filter((f) => f.x > far.x0 && f.x < far.x1 && f.y > far.y0 && f.y < far.y1).map((f) => ({ x: f.x / M, z: f.y / M, y: topAt(block, f.x / M, f.y / M), k: f.k }));
 
   /** Make more of it, what is nearest to (x, z) first, for about `ms`. True while there is more to do within `reach` m. */
@@ -94,7 +107,21 @@ export function buildBlock({ sharp = 1 } = {}) {
   return block;
 }
 
+/** Outlines that are rougher on the flat map than what stands there: hulls get closer ones. The river's bridges get their parapets. */
+function refit(world, art) {
+  const gone = (p) => { for (const s of world.solids.filter((q) => q.poly === p)) { world.solids.splice(world.solids.indexOf(s), 1); for (let ty = Math.floor(s.y0 / T); ty <= Math.floor(s.y1 / T); ty++) { for (let tx = Math.floor(s.x0 / T); tx <= Math.floor(s.x1 / T); tx++) { const l = world.near(tx, ty); if (l && l.includes(s)) { l.splice(l.indexOf(s), 1); } } } } };
+  for (const a of art) {
+    if (a.kind === 'silos') { gone(a.poly); for (const [x, z, r] of DRUMS) { world.addSolid(round({ x: a.x + x * M, y: a.y + z * M, r: r * M })); } world.addSolid(rectPoly(a.x + 9.9 * M, a.y, 3.4 * M, 9.4 * M)); }
+    if (a.kind === 'bridge') { const [A, B, C, D] = a.poly; for (const [p, q] of [[A, D], [B, C]]) { world.addSolid(rectPoly((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, Math.hypot(q[0] - p[0], q[1] - p[1]), 0.6 * M, Math.atan2(q[1] - p[1], q[0] - p[0])), 'low'); } }
+  }
+}
+/** The silos' drums: [x, z, radius] in m from their middle. */
+const DRUMS = [0, 1, 2, 3].flatMap((i) => [-1, 1].map((s) => [-8.5 + i * 5, s * 3, 2.7]));
+
 /* ------------------------------------------------------------------ what stops a shell */
+
+/** How far each kind of thing sticks out past its outline on the map, m. */
+const REACH = { silos: 4, wreck: 3, tower: 4, stump: 2, post: 2, heap: 2.5, tent: 1 };
 
 const prism = (poly, h, kind, low = false) => {
   const p = poly.map(([x, y]) => [x / M, y / M]), b = bbox(p);
@@ -115,42 +142,20 @@ function topAt(block, x, z) {
   return h;
 }
 
-const NOTHING = [];
 /**
  * The first thing standing in the way of a straight line, from `o` along unit `d` for `max` m:
- * { t, x, y, z, nx, ny, nz, prism } or null. `prism` is null where it is the ground.
+ * { t, x, y, z, nx, ny, nz, kind } or null. `kind` is null where it is the ground. `trees`: trunks count too.
  */
-export function ray(block, o, d, max, { ground = true, skipLow = false } = {}) {
+export function ray(block, o, d, max, { ground = true, trees = false } = {}) {
   let best = max, hit = null, n = null;
-  const mark = ++block.stamp;
-  // from square to square along the line, until something nearer than the next square is found
-  let i = Math.floor(o.x / PIT), j = Math.floor(o.z / PIT);
-  const si = d.x > 0 ? 1 : -1, sj = d.z > 0 ? 1 : -1, di = Math.abs(PIT / (d.x || 1e-9)), dj = Math.abs(PIT / (d.z || 1e-9));
-  let ti = Math.abs(((d.x > 0 ? i + 1 : i) * PIT - o.x) / (d.x || 1e-9)), tj = Math.abs(((d.z > 0 ? j + 1 : j) * PIT - o.z) / (d.z || 1e-9));
-  for (let at = 0; at <= best;) {
-   for (const p of block.pits.get(i * 4096 + j) || NOTHING) {
-    if (p.seen === mark || (skipLow && p.low)) { continue; }
-    p.seen = mark;
-    let near = -Infinity, end = Infinity, nx = 0, nz = 0;
-    const q = p.poly;
-    for (let i = 0; i < q.length; i++) {
-      const [px, pz] = q[i], [rx, rz] = q[(i + 1) % q.length];
-      const ox = rz - pz, oz = -(rx - px);                                  // outward: outlines run clockwise on the map
-      const dist = (o.x - px) * ox + (o.z - pz) * oz, rate = d.x * ox + d.z * oz;
-      if (Math.abs(rate) < 1e-9) { if (dist > 0) { near = Infinity; break; } continue; }
-      const t = -dist / rate;
-      if (rate < 0) { if (t > near) { near = t; nx = ox; nz = oz; } } else if (t < end) { end = t; }
-    }
-    if (near > end || end < 0 || near > best) { continue; }
-    if (near >= 0 && o.y + d.y * near < p.h) {
-      best = near; hit = p; const l = Math.hypot(nx, nz) || 1; n = [nx / l, 0, nz / l];
-    } else if (d.y < 0) {
-      const t = (p.h - o.y) / d.y;
-      if (t >= Math.max(0, near) && t < end && t < best) { best = t; hit = p; n = [0, 1, 0]; }
-    }
-   }
-   if (ti < tj) { at = ti; ti += di; i += si; } else { at = tj; tj += dj; j += sj; }
+  const ix = 1 / (d.x || 1e-12), iz = 1 / (d.z || 1e-12);
+  for (const q of block.squares) {
+    const [x0, z0, x1, z1] = q.box, a = (x0 - o.x) * ix, b = (x1 - o.x) * ix, c = (z0 - o.z) * iz, e = (z1 - o.z) * iz;
+    if (Math.max(Math.min(a, b), Math.min(c, e), 0) > Math.min(Math.max(a, b), Math.max(c, e), best)) { continue; }
+    const h = (q.tris || q.make()).hit(o, d, best);
+    if (h) { best = h.t; hit = h; n = h.n; }
   }
+  if (trees) { const h = block.trees.hit(o, d, best); if (h) { best = h.t; hit = h; n = h.n; } }
   if (ground && d.y < 0.02) {
     // walk down to it in steps; it is nearly flat
     const g = block.ground;
@@ -168,7 +173,7 @@ export function ray(block, o, d, max, { ground = true, skipLow = false } = {}) {
     }
   }
   if (!hit) { return null; }
-  return { t: best, x: o.x + d.x * best, y: o.y + d.y * best, z: o.z + d.z * best, nx: n[0], ny: n[1], nz: n[2], prism: hit === 'ground' ? null : hit };
+  return { t: best, x: o.x + d.x * best, y: o.y + d.y * best, z: o.z + d.z * best, nx: n[0], ny: n[1], nz: n[2], kind: hit === 'ground' ? null : hit.kind, tree: hit.tree };
 }
 
 /** Rubble across every street that leaves the area, and along whatever else of its edge is open. */
@@ -534,13 +539,13 @@ const STAND = {
   },
   heap,
   bags(a, b) {
-    const n = Math.round(a.w / M / 0.8), rng = b.rng, y = b.ground.height(a.x / M, a.y / M) - 0.05, c = Math.cos(a.a), sn = Math.sin(a.a);
+    const n = Math.round(a.w / M / 0.8), k8 = a.w / M / n, rng = b.rng, y = b.ground.height(a.x / M, a.y / M) - 0.05, c = Math.cos(a.a), sn = Math.sin(a.a);
     for (let r = 0; r < 4; r++) {
       for (let i = r % 2 ? 0.5 : 0; i < n - (r % 2 ? 0.5 : 0); i++) {
         if (r === 3 && rng() < 0.3) { continue; }
         for (const k of r < 2 ? [-1, 1] : [0]) {
-          const s = (i + 0.5) * 0.8 - (n * 0.8) / 2, o = k * (0.5 - r * 0.1), z = r < 2 ? 0.41 : 0.37;
-          b.m.box(-0.38, 0.38, 0, 0.29, -z, z, shade('#a3946c', rng.range(0.78, 1.1)), { turn: a.a + rng.range(-0.12, 0.12), at: [a.x / M + s * c - o * sn, r * 0.28 + y, a.y / M + s * sn + o * c] });
+          const s = (i + 0.5 - n / 2) * k8, o = k * (0.5 - r * 0.1), z = r < 2 ? 0.41 : 0.37;
+          b.m.box(0.02 - k8 / 2, k8 / 2 - 0.02, 0, 0.29, -z, z, shade('#a3946c', rng.range(0.78, 1.1)), { turn: a.a + rng.range(-0.12, 0.12), at: [a.x / M + s * c - o * sn, r * 0.28 + y, a.y / M + s * sn + o * c] });
         }
       }
     }
@@ -552,8 +557,8 @@ const STAND = {
   block(a, b) { b.m.box(-a.w / M / 2, a.w / M / 2, -0.1, 1.1, -a.h / M / 2, a.h / M / 2, '#a39e92', { at: [a.x / M, 0, a.y / M] }); b.m.box(-a.w / M / 2 + 0.3, a.w / M / 2 - 0.3, 1.1, 1.16, -a.h / M / 2 + 0.3, a.h / M / 2 - 0.3, SNOW, { at: [a.x / M, 0, a.y / M] }); },
   bench(a, b) {
     const at = { at: [a.x / M, 0, a.y / M] }, w = a.w / M / 2;
-    for (const x of [-w + 0.5, 0, w - 0.5]) { b.m.box(x - 0.1, x + 0.1, 0, 0.5, -0.5, 0.5, '#5c5a52', at); }
-    b.m.box(-w, w, 0.5, 0.6, -0.55, 0.45, '#8a6f4d', at); b.m.box(-w, w, 0.7, 1.05, 0.45, 0.55, '#8a6f4d', at);
+    for (const x of [-w + 0.5, 0, w - 0.5]) { b.m.box(x - 0.1, x + 0.1, 0, 0.5, -0.8, 0.8, '#5c5a52', at); }
+    b.m.box(-w, w, 0.5, 0.6, -0.87, 0.7, '#8a6f4d', at); b.m.box(-w, w, 0.7, 1.05, 0.75, 0.87, '#8a6f4d', at);
   },
   crate(a, b) {
     const o = { turn: a.a, at: [a.x / M, 0, a.y / M] }, c = shade('#9b8257', b.rng.range(0.85, 1.1)), h = 1.45;
@@ -561,12 +566,12 @@ const STAND = {
     for (const y of [0.05, h - 0.2]) { b.m.box(-1.46, 1.46, y, y + 0.17, -1.46, 1.46, shade('#7d6642', 1), o); }
     for (const x of [-1.38, 1.22]) { b.m.box(x, x + 0.16, 0.1, h, -1.45, 1.45, '#7d6642', o); }
   },
-  trap(a, b) { for (let i = 0; i < 3; i++) { b.m.box(-1.15, 1.15, -0.09, 0.09, -0.09, 0.09, RUST, { turn: (i * TAU) / 3 + a.seed * 6, tilt: 0.62, at: [a.x / M, 0.55, a.y / M] }); } },
+  trap(a, b) { for (let i = 0; i < 3; i++) { b.m.box(-1.45, 1.45, -0.11, 0.11, -0.11, 0.11, RUST, { turn: (i * TAU) / 3 + a.seed * 6, tilt: 0.62, at: [a.x / M, 0.74, a.y / M] }); } },
+  /** A tank that burnt out here long ago. */
   wreck(a, b) {
-    const m = b.m, o = { turn: a.a, at: [a.x / M, b.ground.height(a.x / M, a.y / M), a.y / M] }, c = '#37302a';
-    m.box(-3.1, 3.1, 0.45, 1.45, -1.05, 1.05, c, o); m.box(-3.2, 3.2, 0.1, 0.95, -1.7, -1.1, '#2a2622', o); m.box(-3.3, 2.6, 0.1, 0.95, 1.1, 1.7, '#2a2622', o);
-    m.box(-3.0, 2.2, 1.0, 1.25, -1.72, 1.72, '#443a31', o);
-    m.box(-1.2, 1.1, 1.45, 2.05, -1.0, 1.0, '#3d342c', { ...o, turn: a.a + 0.5 }); m.box(1.1, 4.0, 1.62, 1.8, -0.09, 0.09, c, { ...o, turn: a.a + 0.5, tilt: -0.05 });
+    const g = b.ground, x = a.x / M, z = a.y / M, c = Math.cos(a.a), s = Math.sin(a.a), P = hulk(['panther', 'is4', 'panther', 'leopard1'][Math.floor(a.seed * 4) % 4]), y = g.height(x, z);
+    const at = (v) => [x + v[0] * c - v[2] * s, y + v[1], z + v[0] * s + v[2] * c], turn = (v) => [v[0] * c - v[2] * s, v[1], v[0] * s + v[2] * c];
+    for (const [p, q, r, n, k] of P) { b.m.tri(at(p), at(q), at(r), turn(n), k); }
   },
   tent(a, b) {
     const w = a.w / M / 2, h = a.h / M / 2, x = a.x / M, z = a.y / M, m = b.m, e = 1.7, r = 3.4, P = (u, y, v) => [x + u, y, z + v], c = '#7c8258', d = '#6b714a', n = Math.round(w / 1.6);
@@ -622,7 +627,7 @@ const STAND = {
     }
     const c = '#7f8c6d', o = { turn: 0.4, at: [x, 1.3, z] }; m.box(-1.5, 0.6, 0.25, 0.75, -0.4, 0.4, c, o); m.box(0.6, 1.9, 0.35, 0.6, -0.25, 0.25, c, { ...o, tilt: 0.12 }); m.box(-2.6, -1.5, 0.3, 0.5, -0.18, 0.18, c, o);
   },
-  pillar(a, b) { b.m.drum(a.x / M, a.y / M, a.r / M, 0, b.rng.range(3.6, 6.4), TONES[3][0], 10); b.m.drum(a.x / M, a.y / M, (a.r / M) * 1.2, 0, 0.5, TONES[3][2], 10); },
+  pillar(a, b) { b.m.drum(a.x / M, a.y / M, (a.r / M) * 0.86, 0, b.rng.range(3.6, 6.4), TONES[3][0], 10); b.m.drum(a.x / M, a.y / M, a.r / M, 0, 0.5, TONES[3][2], 10); },
   stump(a, b) { const x = a.x / M, z = a.y / M, r = a.r / M; b.m.drum(x, z, r, 0, 9.5, TONES[3][0], 12, r * 0.93); b.m.drum(x, z, r * 1.05, 4.4, 4.9, TONES[3][1], 12); for (let i = 0; i < 8; i++) { const q = (i / 8) * TAU; b.m.box(-1.2, 1.2, 9.4, b.rng.range(10, 13.5), -0.4, 0.4, TONES[3][0], { turn: q + Math.PI / 2, at: [x + Math.cos(q) * r * 0.85, 0, z + Math.sin(q) * r * 0.85] }); } },
   bridge(a, b) {
     const m = b.m, [A, B, C, D] = metres(a.poly), L = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t], Y = 0.03, n = 14, rng = b.rng;
@@ -634,7 +639,6 @@ const STAND = {
     }
     for (const t of [0.3, 0.5, 0.7]) { const p = L(A, D, t), q = L(B, C, t), len = Math.hypot(q[0] - p[0], q[1] - p[1]); m.box(-0.6, len + 0.6, -2.4, -0.4, -0.9, 0.9, '#7d776a', { turn: Math.atan2(q[1] - p[1], q[0] - p[0]), at: [p[0], 0, p[1]] }); }
   },
-  post(a, b) { const m = b.m, x = a.x / M, z = a.y / M; m.drum(x, z, 0.13, 0, 2.4 + a.arms.length * 0.72, '#5d4a33', 6); m.drum(x, z, 0.35, 0, 0.25, '#7d776a', 8); },
 };
 
 /** The small stuff, only drawn close by: bricks underfoot and at the foot of the walls. */
@@ -672,7 +676,7 @@ function roof(m, rng, a, at, y) {
 /* ------------------------------------------------------------------ trees, that fall when a tank leans on them */
 
 class Trees {
-  constructor(list, ground, group) {
+  constructor(list, ground, group, posts) {
     const bare = (seed) => {
       const m = new Mesher(), rng = makeRng(seed), H = 6;
       m.drum(0, 0, 0.2, -0.2, H, '#3d352c', 6, 0.08);
@@ -681,18 +685,39 @@ class Trees {
     };
     const pine = () => { const m = new Mesher(); m.drum(0, 0, 0.22, -0.2, 1.6, '#4a3b2c', 6); [[2.2, 1.2, 3.4], [1.75, 2.6, 4.9], [1.25, 4.1, 6.2], [0.75, 5.5, 7.4]].forEach(([r, a, b], i) => { m.drum(0, 0, r, a, b, shade('#4c5f4a', 0.9 + i * 0.06), 8, 0.12); m.drum(0, 0, r * 0.72, a + (b - a) * 0.3, b + 0.03, SNOW, 8, 0.1); }); return m.geometry(); };
     const mat = new MeshLambertMaterial({ vertexColors: true });
-    this.sets = [[bare(3), (a, i) => a.kind === 'tree' && i % 2 === 0], [bare(11), (a, i) => a.kind === 'tree' && i % 2 === 1], [pine(), (a) => a.kind === 'pine']].map(([geo, want]) => {
+    this.sets = [[bare(3), (a, i) => a.kind === 'tree' && i % 2 === 0, 6], [bare(11), (a, i) => a.kind === 'tree' && i % 2 === 1, 6], [pine(), (a) => a.kind === 'pine', 5]].map(([geo, want, tall]) => {
       const all = list.filter(want), mesh = new InstancedMesh(geo, mat, Math.max(1, all.length)); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.count = all.length; group.add(mesh);
-      return { mesh, all: all.map((a, i) => { const x = a.x / M, z = a.y / M; return { i, x, z, y: ground.height(x, z), k: (a.r / M / 3.4) * (a.kind === 'pine' ? 1.25 : 1), turn: (seedOf(a) % 628) / 100, fall: 0, v: 0, way: 0 }; }) };
+      return { mesh, tall, all: all.map((a, i) => { const x = a.x / M, z = a.y / M; return { i, x, z, y: ground.height(x, z), k: (a.r / M / 3.4) * (a.kind === 'pine' ? 1.25 : 1), turn: (seedOf(a) % 628) / 100, fall: 0, v: 0, way: 0 }; }) };
     });
     for (const s of this.sets) { for (const t of s.all) { this._put(s, t); } s.mesh.instanceMatrix.needsUpdate = true; }
+    this.sets.push({ posts: true, all: posts.map((p) => ({ ...p, y: ground.height(p.x, p.z), fall: 0, v: 0, way: 0, turn: 0 })) });
     this.falling = [];
   }
 
   _put(s, t) {
+    if (s.posts) { const g = t.group; g.quaternion.setFromAxisAngle(new Vector3(Math.sin(t.way), 0, -Math.cos(t.way)), -t.fall); g.updateMatrix(); g.updateMatrixWorld(true); return; }
     const q = new Quaternion().setFromAxisAngle(new Vector3(Math.sin(t.way), 0, -Math.cos(t.way)), -t.fall).multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), t.turn));
     s.mesh.setMatrixAt(t.i, new Matrix4().compose(new Vector3(t.x, t.y, t.z), q, new Vector3(t.k, t.k, t.k)));
   }
+
+  /** The first trunk still standing in the way of a line. */
+  hit(o, d, max) {
+    let best = null; const l2 = d.x * d.x + d.z * d.z; if (l2 < 1e-6) { return null; }
+    for (const s of this.sets) {
+      for (const t of s.all) {
+        if (t.fall) { continue; }
+        if (s.posts) { const h = Math.hypot(t.x - o.x, t.z - o.z) < max + 5 && t.tris.hit({ x: o.x - t.x, y: o.y - t.y, z: o.z - t.z }, d, best ? best.t : max); if (h) { best = { ...h, tree: [s, t] }; } continue; }
+        const dx = t.x - o.x, dz = t.z - o.z, at = (dx * d.x + dz * d.z) / l2; if (at < 0 || at > max) { continue; }
+        const off = Math.hypot(dx - d.x * at, dz - d.z * at), y = o.y + d.y * at - t.y, r = 0.2 * t.k * (1 - (0.6 * y) / (6 * t.k));
+        if (off > r || y < 0 || y > s.tall * t.k || (best && best.t < at)) { continue; }
+        const l = Math.sqrt(l2); best = { t: Math.max(0, at - r / l), n: [-d.x / l, 0, -d.z / l], kind: 'tree', tree: [s, t] };
+      }
+    }
+    return best;
+  }
+
+  /** Over it goes, along `way`. */
+  fell([s, t], way, v = 1.2) { if (!t.fall) { t.fall = 0.02; t.v = v; t.way = way; this.falling.push([s, t]); } }
 
   /** A hull at (x, z) heading `a`: what it touches goes over. True if something just did. */
   push(x, z, a, way) {
@@ -702,7 +727,7 @@ class Trees {
   }
 
   step(dt) {
-    this.falling = this.falling.filter(([s, t]) => { t.v += Math.sin(t.fall) * 5 * dt + 0.6 * dt; t.fall = Math.min(1.5, t.fall + t.v * dt); this._put(s, t); s.mesh.instanceMatrix.needsUpdate = true; return t.fall < 1.5; });
+    this.falling = this.falling.filter(([s, t]) => { t.v += Math.sin(t.fall) * 5 * dt + 0.6 * dt; t.fall = Math.min(1.5, t.fall + t.v * dt); this._put(s, t); if (s.mesh) { s.mesh.instanceMatrix.needsUpdate = true; } return t.fall < 1.5; });
   }
 }
 
@@ -710,7 +735,7 @@ class Trees {
 
 /** The arms of the fingerposts, lettering and all: one picture shared by every one of them. */
 function signs(art) {
-  const posts = art.filter((a) => a.kind === 'post'), arms = posts.flatMap((p) => p.arms.map((a, i) => ({ ...a, x: p.x / M, z: p.y / M, y: 2.3 + (p.arms.length - 1 - i) * 0.72 })));
+  const posts = art.filter((a) => a.kind === 'post'), arms = posts.flatMap((p) => p.arms.map((a, i) => ({ ...a })));
   if (!arms.length) { return []; }
   const c = document.createElement('canvas'), h = 48, w = 512; c.width = w; c.height = h * arms.length;
   const g = c.getContext('2d'), pos = [], nor = [], uv = [], draw = () => arms.forEach((a, i) => {
@@ -718,19 +743,25 @@ function signs(art) {
     g.fillStyle = '#262a1d'; g.font = `600 27px ${FONT.label}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(a.text, w / 2, i * h + h / 2 + 2, w - 50);
   });
   draw();
-  const L = 3.9, H = 0.56, n = arms.length;
-  arms.forEach((a, i) => {
-    const cs = Math.cos(a.a), sn = Math.sin(a.a);
-    for (const s of [1, -1]) {
-      // each side reads left to right; the tip is cut to a point by the mesh
-      const P = (u, y) => [a.x + cs * u - sn * 0.06 * s, a.y + y, a.z + sn * u + cs * 0.06 * s], q = [[0.1, 0], [L - 0.35, 0], [L, H / 2], [L - 0.35, H], [0.1, H]], ring = s > 0 ? q : [...q].reverse();
-      for (let k = 1; k < 4; k++) { for (const [u, y] of [ring[0], ring[k], ring[k + 1]]) { pos.push(...P(u, y)); nor.push(-sn * s, 0, cs * s); uv.push(s > 0 ? u / L : 1 - u / L, 1 - (i + 1 - y / H) / n); } }
-    }
+  const L = 3.9, H = 0.56, n = arms.length, t = new CanvasTexture(c), wood = new MeshLambertMaterial({ vertexColors: true });
+  t.colorSpace = SRGBColorSpace; t.anisotropy = 8; document.fonts?.ready?.then(() => { draw(); t.needsUpdate = true; });
+  const paint = new MeshLambertMaterial({ map: t, side: 2 }); let i = -1;
+  // a post by itself, so that it can be knocked over with its arms
+  return posts.map((p) => {
+    const pos = [], nor = [], uv = [];
+    p.arms.forEach((a, k) => {
+      const y0 = 2.3 + (p.arms.length - 1 - k) * 0.72, cs = Math.cos(a.a), sn = Math.sin(a.a); i++;
+      for (const s of [1, -1]) {
+        // each side reads left to right; the tip is cut to a point by the mesh
+        const P = (u, y) => [cs * u - sn * 0.06 * s, y0 + y, sn * u + cs * 0.06 * s], q = [[0.1, 0], [L - 0.35, 0], [L, H / 2], [L - 0.35, H], [0.1, H]], ring = s > 0 ? q : [...q].reverse();
+        for (let e = 1; e < 4; e++) { for (const [u, y] of [ring[0], ring[e], ring[e + 1]]) { pos.push(...P(u, y)); nor.push(-sn * s, 0, cs * s); uv.push(s > 0 ? u / L : 1 - u / L, 1 - (i + 1 - y / H) / n); } }
+      }
+    });
+    const b = new BufferGeometry(); b.setAttribute('position', new Float32BufferAttribute(pos, 3)); b.setAttribute('normal', new Float32BufferAttribute(nor, 3)); b.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+    const m = new Mesher(); m.drum(0, 0, 0.13, -0.3, 2.4 + p.arms.length * 0.72, '#5d4a33', 6); m.drum(0, 0, 0.35, -0.1, 0.25, '#7d776a', 8);
+    const group = new Group(), boards = new Mesh(b, paint), pole = new Mesh(m.geometry(), wood); boards.castShadow = pole.castShadow = true; group.add(boards, pole); group.position.set(p.x / M, 0, p.y / M);
+    return { x: p.x / M, z: p.y / M, group, tris: new Tris([...m.pos, ...pos], [[Infinity, 'post']]) };
   });
-  const b = new BufferGeometry(); b.setAttribute('position', new Float32BufferAttribute(pos, 3)); b.setAttribute('normal', new Float32BufferAttribute(nor, 3)); b.setAttribute('uv', new Float32BufferAttribute(uv, 2));
-  const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; t.anisotropy = 8; document.fonts?.ready?.then(() => { draw(); t.needsUpdate = true; });
-  const o = new Mesh(b, new MeshLambertMaterial({ map: t, side: 2 })); o.castShadow = true;
-  return [o];
 }
 
 /* ------------------------------------------------------------------ the plan */

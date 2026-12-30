@@ -34,6 +34,8 @@ import { Controls } from './controls.js';
 
 const $ = (id) => document.getElementById(id);
 const HAZE = '#c9c1b1', FOV = 60, ZOOMS = [3, 5, 8], BACK = [6, 15];
+/** What a thing in the city is made of, for the dust it gives. */
+const STUFF = { bags: 'bags', tent: 'bags', wreck: 'steel', trap: 'steel', press: 'steel', wagon: 'tree', crate: 'tree', bench: 'tree', shelf: 'tree', post: 'tree' };
 const NEAR = 24;                               // m: closer than this the gun does not climb to the crosshair
 const AWAY = 30;                                                         // s before a crew you knocked out has a new tank, as in 2D
 const EXPOSED = 8;                                                       // s after hitting somebody that the rear is no shelter, as in 2D
@@ -102,7 +104,7 @@ class Game {
     this.showT -= dt; if (this.showT > 0) { return; } this.showT = 0.2;
     const { x, z } = this.cam.position, zoom = this.inScope ? ZOOMS[this.zoom] : 1, fine = (this.small ? 55 : 80) * Math.min(3, zoom);
     this.block.show(x, z, this.reachM, fine);
-    for (const f of this.foes) { const d = Math.hypot(f.x / M - x, f.y / M - z); f.near = d < this.reachM; f.model3.root.visible = f.near; f.model3.fineLines(d < 75 * zoom); }
+    for (const f of this.foes) { const d = Math.hypot(f.x / M - x, f.y / M - z); f.near = d < this.reachM; f.model3.root.visible = f.near; f.model3.fineLines(d < 75 * zoom, d < 42 * zoom); }
     this.garage.show(x, z, zoom);
   }
 
@@ -243,13 +245,22 @@ class Game {
     const me = this.me;
     if (this.inScope) { return me.model3.point('turret', me.model3.d.sight); }
     const p = new Vector3(me.x / M, (me.high || 0) + Math.max(3.4, me.model3.d.roof + 1.34), me.y / M), back = d.clone().negate(), far = this.back + Math.max(0, me.model3.d.roof - 2.45) * 3 + (d.y > 0 ? d.y * 4 : 0);
-    const block = ray(this.block, p, back, far + 0.6, { ground: false });
-    let l = block ? Math.max(1.6, block.t - 0.6) : far;
+    let l = this._room(p, back, far);
     const floor = 0.9; if (p.y + back.y * l < floor) { l = Math.min(l, (floor - p.y) / back.y); }
     if (apart) { return p.addScaledVector(back, l); }
     // out at once when something is behind you, back again gently
     this.reach = this.reach === undefined || l < this.reach ? l : this.reach + (l - this.reach) * (1 - Math.exp(-5 * dt));
     return p.addScaledVector(back, Math.min(l, this.reach));
+  }
+
+  /** How far back the eye has room for: a line down the middle and four round it, too wide apart to slip through a window together. */
+  _room(p, back, far) {
+    const h = Math.hypot(back.x, back.z) || 1, r = { x: -back.z / h, z: back.x / h }; let l = far;
+    for (const [u, v] of [[0, 0], [0.75, 0], [-0.75, 0], [0, 0.55], [0, -0.55]]) {
+      const w = ray(this.block, { x: p.x + r.x * u, y: p.y + v, z: p.z + r.z * u }, back, l + 0.6, { ground: false });
+      if (w && w.kind !== 'post') { l = Math.min(l, Math.max(1.6, w.t - 0.6)); }
+    }
+    return l;
   }
 
   _camera(dt) {
@@ -269,7 +280,7 @@ class Game {
     const d = this.dirNow, eye = this._eye(0, d, !!(this.side.yaw || this.side.pitch)), skip = this.inScope ? 0.5 : Math.max(0, eye.distanceTo(new Vector3(this.me.x / M, eye.y, this.me.y / M)) - 1);
     const o = eye.addScaledVector(d, skip), h = ray(this.block, o, d, 330);
     let t = h ? h.t : 330, tank = false;
-    for (const f of this.foes) { if (f.dead || !f.near) { continue; } const p = f.model3.root.position, u = (p.x - o.x) * d.x + (p.y + 1.4 - o.y) * d.y + (p.z - o.z) * d.z; if (u < -6 || u > t + 6 || Math.hypot(o.x + d.x * u - p.x, o.y + d.y * u - p.y - 1.4, o.z + d.z * u - p.z) > 7) { continue; } const q = f.model3.plateAt(o, d); if (q && q.t < t) { t = q.t; tank = true; } }
+    for (const f of this.foes) { if (!f.near) { continue; } const p = f.model3.root.position, u = (p.x - o.x) * d.x + (p.y + 1.4 - o.y) * d.y + (p.z - o.z) * d.z; if (u < -6 || u > t + 6 || Math.hypot(o.x + d.x * u - p.x, o.y + d.y * u - p.y - 1.4, o.z + d.z * u - p.z) > 7) { continue; } const q = f.model3.plateAt(o, d); if (q && q.t < t) { t = q.t; tank = true; } }
     for (const f of this.garage.list) { if (f.near) { const q = f.model3.plateAt(o, d); if (q && q.t < t) { t = q.t; tank = true; } } }
     this.aim.copy(o).addScaledVector(d, Math.max(4, t));
     this._layTo(o, d, tank);
@@ -318,7 +329,7 @@ class Game {
     for (let i = 0; i < foes.length; i++) { const a = foes[i]; if (!me.dead) { this._shove(me, a); } if (!a.dead) { for (let k = i + 1; k < foes.length; k++) { this._shove(a, foes[k]); } } }
     this._shells(dt); this._turrets(dt);
     // where a shell fired now would end up
-    if (!me.dead) { const { o, d } = me.bore(); this.lands = flight(this.block, o, d.multiplyScalar(me.shellSpeed3), [...foes.filter((f) => !f.dead && f.near), ...this.garage.list.filter((f) => f.near)], 2, 0.08); this.lands.odds = this.lands.tank && !this.lands.tank.parked ? odds(this.lands.tank.spec, this.lands.plate, me.spec) : null; }
+    if (!me.dead) { const { o, d } = me.bore(); this.lands = flight(this.block, o, d.multiplyScalar(me.shellSpeed3), [...foes.filter((f) => f.near), ...this.garage.list.filter((f) => f.near)], 2, 0.08); this.lands.odds = this.lands.tank && !this.lands.tank.parked && !this.lands.tank.dead ? odds(this.lands.tank.spec, this.lands.plate, me.spec) : null; }
   }
 
   /** A crew's turn. */
@@ -362,12 +373,20 @@ class Game {
     });
   }
 
+  /** Two hulls, each the box it looks like: where they overlap they are pushed apart the shortest way. */
   _shove(a, b) {
-    const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy), min = a.r + b.r + 10;
-    if (d >= min || d < 0.01) { return; }
-    const p = min - d, nx = dx / d, ny = dy / d;
-    const k = b.dead ? 1 : a === this.me ? 0.8 : 0.5; a._move(-nx * p * k, -ny * p * k); if (!b.dead) { b._move(nx * p * (1 - k), ny * p * (1 - k)); }
-    if (a === this.me) { if (Math.abs(a.speed) > 40) { this.audio.thud(0.7); this.shake += 1.5; } a.speed *= 0.7; }
+    const dx = b.x - a.x, dy = b.y - a.y; if (Math.hypot(dx, dy) > 90) { return; }
+    let least = Infinity, nx = 0, ny = 0;
+    const P = a.corners(), Q = b.corners();
+    for (const w of [a.angle, a.angle + Math.PI / 2, b.angle, b.angle + Math.PI / 2]) {
+      const ux = Math.cos(w), uy = Math.sin(w); let p0 = Infinity, p1 = -Infinity, q0 = Infinity, q1 = -Infinity;
+      for (const [x, y] of P) { const v = x * ux + y * uy; p0 = Math.min(p0, v); p1 = Math.max(p1, v); }
+      for (const [x, y] of Q) { const v = x * ux + y * uy; q0 = Math.min(q0, v); q1 = Math.max(q1, v); }
+      const fore = p1 - q0, back = q1 - p0; if (fore <= 0 || back <= 0) { return; }
+      const o = Math.min(fore, back); if (o < least) { least = o; const s = fore < back ? 1 : -1; nx = ux * s; ny = uy * s; }
+    }
+    const p = Math.min(least, 6), k = b.dead ? 1 : a === this.me ? 0.8 : 0.5; a._move(-nx * p * k, -ny * p * k); if (!b.dead) { b._move(nx * p * (1 - k), ny * p * (1 - k)); }
+    if (a === this.me && a.vx * nx + a.vy * ny > 0) { if (Math.abs(a.speed) > 40) { this.audio.thud(0.7); this.shake += 1.5; } a.speed *= 0.7; }
   }
 
   _dust(tk, dt) {
@@ -396,12 +415,14 @@ class Game {
   _shells(dt) {
     const { me, foes, fx } = this;
     this.shells = this.shells.filter((b) => {
-      const against = b.team === 'player' ? [...foes.filter((f) => !f.dead), ...this.garage.list] : (me.dead ? [] : [me]);
+      // everything with a hull is in its way; what it can't hurt (wrecks, its own side, your parked tanks for them) just stops it
+      const against = [...foes.filter((f) => f !== b.by), ...this.garage.list, ...(b.by === me ? [] : [me])], fair = (t) => !t.dead && (b.team === 'player' ? true : t === me);
       const hit = leg(this.block, b.p, b.v, b.spent ? [] : against, dt);
       b.life -= dt;
       if (!b.spent && b.inside <= 0) { fx.shed(b, dt); }                                              // nothing to see until it is out of the barrel
       b.inside -= b.v.length() * dt;
       if (!hit) { b.p.addScaledVector(b.v, dt); b.p.y -= 0.5 * G * dt * dt; b.v.y -= G * dt; return b.life > 0; }
+      if (hit.tank && !fair(hit.tank)) { hit.wall = { x: hit.p.x, y: hit.p.y, z: hit.p.z, nx: hit.plate.n.x, ny: hit.plate.n.y, nz: hit.plate.n.z, kind: 'wreck' }; hit.tank = null; }
       if (hit.tank && hit.tank.parked) { this._take(hit.tank.bay, hit); return false; }
       if (hit.tank) {
         const r = this._strike(hit.tank, hit, b);
@@ -410,10 +431,11 @@ class Game {
         const n = hit.plate.n; b.p.copy(hit.p).addScaledVector(n, 0.1); b.v.addScaledVector(n, -2 * b.v.dot(n)).multiplyScalar(0.42); b.v.x += (Math.random() - 0.5) * 18; b.v.y += Math.random() * 14; b.v.z += (Math.random() - 0.5) * 18; b.spent = true; b.life = 2.2;
         return true;
       }
-      const w = hit.wall, col = w.prism ? (w.prism.kind === 'bags' ? [0.55, 0.47, 0.32] : [0.52, 0.44, 0.38]) : [0.5, 0.46, 0.39];
+      const w = hit.wall, col = { bags: [0.55, 0.47, 0.32], steel: [0.36, 0.34, 0.32], tree: [0.36, 0.3, 0.24] }[STUFF[w.kind] || w.kind] || (w.kind ? [0.52, 0.44, 0.38] : [0.5, 0.46, 0.39]);
+      if (w.tree) { this.block.trees.fell(w.tree, Math.atan2(b.v.z, b.v.x)); }
       if (b.spent) { fx.puff(hit.p, 3, { spread: 1, size: 0.4, grow: 1.4, life: 0.8, c: [0.6, 0.55, 0.47], a: 0.35 }); this.audio.thud(Math.max(0.08, 0.4 - this._px(hit.p) / 1400)); return false; }
       if (!b.spent) {
-        this.marks.scorch(hit.p, [w.nx, w.ny, w.nz], 0.5 + b.gun / 130);
+        if (!hit.plate) { this.marks.scorch(hit.p, [w.nx, w.ny, w.nz], 0.5 + b.gun / 130); }
         fx.wall(w, hit.d, b.gun, col);
         const d = this._px(hit.p); this.audio.thud(clamp(1 - d / 1100, 0.15, 1) * 1.4); this.shake += clamp(1.6 - d / 200, 0, 1.6);
         if (b.team === 'player') { for (const f of foes) { if (!f.dead && Math.hypot(f.x / M - hit.p.x, f.y / M - hit.p.z) < 14) { f.rouse(me); } } }
