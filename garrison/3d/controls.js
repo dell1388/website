@@ -1,4 +1,4 @@
-/** Keys, mouse and touch, boiled down to: drive, turn, look, fire, scope. */
+/** Keys, mouse and touch, boiled down to: drive, turn, look, fire, scope, map. */
 import { clamp } from '../core/rng.js';
 
 export class Controls {
@@ -7,13 +7,14 @@ export class Controls {
     this.keys = new Set(); this.look = [0, 0]; this.wheel = 0;
     this.firing = false; this.hold = false; this.toggled = false;
     this.stick = [0, 0]; this.touch = false; this.locked = false; this.drag = null; this.noLock = false;
-    const keys = { KeyW: 1, KeyA: 1, KeyS: 1, KeyD: 1, ArrowUp: 1, ArrowDown: 1, ArrowLeft: 1, ArrowRight: 1, Space: 1, ShiftLeft: 1, ShiftRight: 1 };
+    const keys = { KeyW: 1, KeyA: 1, KeyS: 1, KeyD: 1, ArrowUp: 1, ArrowDown: 1, ArrowLeft: 1, ArrowRight: 1, Space: 1, ShiftLeft: 1, ShiftRight: 1, Tab: 1 };
     addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) { return; }
       if (keys[e.code] && on.playing()) { e.preventDefault(); }
       if (e.repeat) { return; }
       this.keys.add(e.code); if (e.code === 'Space') { this.tap = true; }
       if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight') && on.playing()) { this.toggled = !this.toggled; }
+      if (e.code === 'Tab' && on.playing()) { on.chart(); }
       if (e.code === 'KeyM') { on.mute(); }
       if (e.code === 'KeyR' && on.playing()) { on.reset(); }
       if ((e.code === 'Escape' || e.code === 'KeyP') && !this.locked) { on.pause(); }
@@ -84,6 +85,7 @@ export class Controls {
     fire.addEventListener('touchstart', (e) => { e.preventDefault(); this.touch = true; this.firing = this.tap = true; const t = e.changedTouches[0]; slide = { x: t.clientX, y: t.clientY }; }, { passive: false });
     fire.addEventListener('touchmove', (e) => { e.preventDefault(); const t = e.changedTouches[0]; if (slide) { this.look[0] += (t.clientX - slide.x) * 1.7; this.look[1] += (t.clientY - slide.y) * 1.7; slide = { x: t.clientX, y: t.clientY }; } }, { passive: false });
     for (const k of ['touchend', 'touchcancel']) { fire.addEventListener(k, () => { this.firing = false; slide = null; }); }
+    for (const id of ['map', 'chart']) { document.getElementById(id).addEventListener('touchstart', (e) => { e.preventDefault(); this.touch = true; this.on.chart(); }, { passive: false }); }
     scope.addEventListener('touchstart', (e) => { e.preventDefault(); this.toggled = !this.toggled; }, { passive: false });
   }
 

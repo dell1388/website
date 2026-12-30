@@ -19,6 +19,9 @@ const SHELL = 2;
 /** mm for the top of a tank. The 2D game has no roofs, so this one is made up; nearly everything skips off it anyway. */
 const ROOF = 30;
 
+/** How far a gun with no turret swings in its mount; the rest is up to the driver. */
+const TRAIN = 0.16;
+
 const near = (v, to, rate, dt) => v + (to - v) * (1 - Math.exp(-rate * dt));
 
 /** What the two sides share: a model, a place on the ground and springs under the hull. */
@@ -48,7 +51,7 @@ const Bodied = (Base) => class extends Base {
     m.root.rotation.set(this.lean, -this.angle, this.tip, 'YZX');
     m.body.rotation.set(this.rock[1], 0, this.rock[0], 'YZX');
     if (!this.blown) {
-      m.turret.rotation.y = -this.yaw; m.gun.rotation.z = this.lift;
+      if (m.d.fixed) { m.gun.rotation.set(0, -this.yaw, this.lift, 'YZX'); } else { m.turret.rotation.y = -this.yaw; m.gun.rotation.z = this.lift; }
       this.kickT = Math.max(0, this.kickT - dt * 2.4);
       m.gun.position.x = m.d.trunnion[0] - Math.sin(Math.min(1, this.kickT * 1.05) ** 2 * Math.PI) * 0.42;
     }
@@ -73,13 +76,13 @@ const Bodied = (Base) => class extends Base {
 
   /** Swing the turret and lift the gun toward a direction (world), at `rate` rad/s. The turret holds its aim as the hull turns under it. */
   swing(d, rate, dt) {
-    const v = d.clone().transformDirection(this.model3.inv.hull), want = Math.atan2(v.z, v.x), up = clamp(Math.asin(clamp(v.y, -1, 1)), DOWN, UP);
+    const v = d.clone().transformDirection(this.model3.inv.hull), ask = Math.atan2(v.z, v.x), want = this.spec.fixedTurret ? clamp(ask, -TRAIN, TRAIN) : ask, up = clamp(Math.asin(clamp(v.y, -1, 1)), DOWN, UP);
     this.yaw = angleDelta(0, this.yaw - (this.turnedBy || 0));
     const e = angleDelta(this.yaw, want), step = Math.min(rate, Math.abs(e) * 9 + 0.05) * dt;
     this.yaw += clamp(e, -step, step);
     const s = 0.7 * dt; this.lift += clamp(up - this.lift, -s, s);
     this.turret = (this.angle + this.yaw + TAU * 2) % TAU;
-    return Math.abs(angleDelta(this.yaw, want));
+    return Math.abs(angleDelta(this.yaw, ask));
   }
 
   shoot() {
@@ -155,29 +158,38 @@ export class Player extends Bodied(Tank) {
 
 /* ------------------------------------------------------------------ them */
 
+/** What each weighs, felt: [hull turn, turret rad/s, how much it gathers way, share of its 2D pace]. The Leopard's 97 km/h is for a flat map. */
+const HEFT = {
+  pz4: [0.46, 0.8, 3.6, 1], leopard1: [0.52, 0.95, 4.6, 0.68], panther: [0.42, 0.75, 3.4, 1], tiger1: [0.36, 0.6, 2.8, 1], tiger2: [0.34, 0.62, 2.6, 1],
+  jagdpanther: [0.42, 0.5, 3, 1], is4: [0.34, 0.6, 2.6, 1], isu152: [0.36, 0.4, 2.8, 1], obj268: [0.42, 0.5, 3, 1],
+};
+
 export class Foe extends Bodied(Enemy) {
   constructor(block, def) {
     super(block.world, def);
-    this.turnMul = 0.34;                                                          // it weighs seventy tons
+    this.heft = HEFT[def.model]; this.turnMul = this.heft[0]; this.maxSpeed *= this.heft[3];
     this.dress(block, def.model);
     this.pose(0);
   }
 
-  /** Come back somewhere on its beat, out of sight and as far from `p` as may be. */
+  /** Come back somewhere on its beat, out of your sight and well away. False if there is no such place just now. */
   comeBack(p, hidden) {
-    const far = this.route.map((q, i) => ({ q, i, d: Math.hypot(q.x - p.x, q.y - p.y) - (hidden(q) ? 0 : 5000) })).sort((a, b) => b.d - a.d)[0];
+    const at = this.posts.length ? this.posts : this.route, ok = at.map((q, i) => ({ q, i, d: Math.hypot(q.x - p.x, q.y - p.y) })).filter((o) => o.d > 700 && hidden(o.q));
+    if (!ok.length) { return false; }
+    const { q, i } = ok[Math.floor(Math.random() * ok.length)], next = this.route[(i + 1) % this.route.length];
     this.reset();
-    const next = this.route[(far.i + 1) % this.route.length];
-    this.x = far.q.x; this.y = far.q.y; this.wp = (far.i + 1) % this.route.length;
-    this.angle = this.turret = this.wasA = Math.atan2(next.y - this.y, next.x - this.x); this.yaw = 0;
+    this.x = q.x; this.y = q.y;
+    if (this.posts.length) { this.home = q; this.angle = q.angle; } else if (this.route.length > 1) { this.wp = (i + 1) % this.route.length; this.angle = Math.atan2(next.y - this.y, next.x - this.x); }
+    this.turret = this.wasA = this.angle; this.yaw = 0;
     this.high = undefined; this.renew(); this.pose(0);
+    return true;
   }
 
   /** Think as on the map, then do it with a heavy tank's hands. Returns a shell when it fires. */
-  live(dt, player) {
+  live(dt, player, crews, drawn = true) {
     const a0 = this.angle, v0 = this.speed, t0 = this.turret;
-    const shot = this.think(dt, { player, world: this.world, enemies: [this] });
-    this.speed = clamp(this.speed, v0 - 5 * M * dt, v0 + 2.6 * M * dt);
+    const shot = this.think(dt, { player, world: this.world, enemies: crews });
+    this.speed = clamp(this.speed, v0 - 5 * M * dt, v0 + this.heft[2] * M * dt);
     this.turnedBy = angleDelta(a0, this.angle);
     const wants = angleDelta(t0, this.turret);
     this.turret = t0;
@@ -185,30 +197,42 @@ export class Foe extends Bodied(Enemy) {
     let d;
     const sees = this.seen && !player.dead;
     if (sees) {
-      const mark = this.markOn(player), lead = Math.hypot(mark.x - this.x / M, mark.z - this.y / M) / this.shellSpeed3;
+      const mark = this.markOn(player, dt), lead = Math.hypot(mark.x - this.x / M, mark.z - this.y / M) / this.shellSpeed3;
       mark.x += (player.vx / M) * lead * 0.85; mark.z += (player.vy / M) * lead * 0.85;
       d = this.layOn(mark);
     } else {
       const a = t0 + clamp(wants * 40, -1.2, 1.2);
       d = new Vector3(Math.cos(a), 0.01, Math.sin(a));
     }
-    const off = this.swing(d, this.alert > 0 ? 0.62 : 0.35, dt);
-    this.pose(dt);
+    const off = this.swing(d, this.heft[1] * (this.alert > 0 ? 1 : 0.55), dt);
+    if (drawn || shot || this.alert > 0) { this.pose(dt); }                       // nobody is looking: the sums are enough
     if (!shot) { return null; }
-    if (off > 0.02 || !sees) { this.reload = 0; return null; }                    // not laid yet: hold it
+    if (off > 0.02 || !sees || !this.open) { this.reload = 0; return null; }                    // not laid yet: hold it
     const s = this.shoot(), wild = () => clamp(Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(TAU * Math.random()), -2.4, 2.4) * this.ai.spread;
     const flat = Math.atan2(s.v.z, s.v.x) + wild(), up = Math.asin(s.v.y / s.v.length()) + wild() * 0.5;
     s.v.set(Math.cos(flat) * Math.cos(up), Math.sin(up), Math.sin(flat) * Math.cos(up)).multiplyScalar(this.shellSpeed3);
     return s;
   }
 
-  /** The part of you it goes for: the hull, or the turret if there is cover in front of the hull. */
-  markOn(player) {
-    const m = player.model3, hull = m.point('body', [0.4, 1.15, 0]), turret = m.point('turret', [0.2, 0.42, 0]), from = this.model3.point('gun', [0, 0, 0]);
-    const clear = (p) => { const d = p.clone().sub(from), l = d.length(); return !ray(this.block, from, d.normalize(), l - 1.6, { ground: false }); };
-    return clear(hull) || !clear(turret) ? hull : turret;
+  /**
+   * The part of you it goes for: the hull, the turret if there is cover in front of the hull, or whatever
+   * sticks out past the corner. `open` is false when nothing it could hit is in the clear: it holds its fire
+   * and comes round (blockT, as when the 2D crew can see a corner of you and the gun can't).
+   */
+  markOn(player, dt) {
+    const m = player.model3; this.pickT = (this.pickT || 0) - dt;
+    if (this.pickT <= 0 || !this.pick) {
+      this.pickT = 0.15;
+      const from = this.model3.point('gun', [0, 0, 0]);
+      const at = MARKS.find(([part, p]) => { const d = m.point(part, p).sub(from), l = d.length(); return !ray(this.block, from, d.normalize(), l - 0.6, { ground: false }); });
+      this.open = !!at; this.pick = at || MARKS[0];
+    }
+    if (!this.open) { this.blockT = Math.max(this.blockT || 0, 0.9); }
+    return m.point(...this.pick);
   }
 }
+
+const MARKS = [['body', [0.4, 1.15, 0]], ['turret', [0.2, 0.42, 0]], ['body', [2.4, 1.2, 0.9]], ['body', [2.4, 1.2, -0.9]], ['body', [-2.4, 1.2, 0.9]], ['body', [-2.4, 1.2, -0.9]]];
 
 /* ------------------------------------------------------------------ shell on plate */
 
