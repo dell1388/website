@@ -7,6 +7,7 @@
  * shoot between the trunks.
  */
 import { rectPoly, bbox } from '../world/geom.js';
+import { TILE } from '../world/world.js';
 import { makeRng, TAU } from '../core/rng.js';
 import { Mesher, shade, mix } from './mesh.js';
 import { M, metres, prism } from './block.js';
@@ -376,5 +377,23 @@ export class Grass {
     const R = this.reach, A = this.mesh.instanceMatrix.array; let n = 0;
     for (let i = Math.floor((x - R) / 4); i <= (x + R) / 4; i++) { for (let j = Math.floor((z - R) / 4); j <= (z + R) / 4; j++) { if (Math.hypot((i + 0.5) * 4 - x, (j + 0.5) * 4 - z) > R) { continue; } for (const m of this._square(i, j)) { if (n < this.most) { A.set(m, n++ * 16); } } } }
     this.mesh.count = n; this.mesh.visible = n > 0; this.mesh.instanceMatrix.needsUpdate = true;
+  }
+}
+
+/* ------------------------------------------------------------------ the shooting range (range.js), which wants open ground */
+
+/** Where it is, in tiles. */
+export const RANGE_BOX = { x0: 129, y0: 96, x1: 177, y1: 117 };
+export const inRange = (x, y) => x > RANGE_BOX.x0 * TILE && x < RANGE_BOX.x1 * TILE && y > RANGE_BOX.y0 * TILE && y < RANGE_BOX.y1 * TILE;
+const KEEP = new Set(['paint', 'crater', 'rails', 'frontline', 'border', 'label', 'puddle']);
+/** Take away what stands on it. `gone(poly)` takes an outline off the map's walls. */
+export function clearRange(world, lists, gone) {
+  for (const s of world.solids.filter((q) => !q.water && inRange((q.x0 + q.x1) / 2, (q.y0 + q.y1) / 2))) { gone(s.poly); }
+  for (const list of lists) {
+    for (let i = list.length - 1; i >= 0; i--) {
+      const a = list[i], n = a.poly ? a.poly.length : 1, x = a.x ?? a.poly.reduce((s, p) => s + p[0], 0) / n, y = a.y ?? a.poly.reduce((s, p) => s + p[1], 0) / n;
+      if (KEEP.has(a.kind) || !inRange(x, y)) { continue; }
+      list.splice(i, 1);
+    }
   }
 }

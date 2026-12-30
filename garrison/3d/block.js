@@ -23,7 +23,7 @@ import { makeRng, TAU, clamp } from '../core/rng.js';
 import { Mesher, shade, mix } from './mesh.js';
 import { Tris } from './solid.js';
 import { hulk } from './tanks.js';
-import { SOLID_OUT, STAND_OUT, REACH_OUT, izba, edging, woods, Trees, Grass } from './country.js';
+import { clearRange, SOLID_OUT, STAND_OUT, REACH_OUT, izba, edging, woods, Trees, Grass } from './country.js';
 import { Group, Mesh, InstancedMesh, MeshLambertMaterial, BufferGeometry, Float32BufferAttribute, CanvasTexture, SRGBColorSpace, RepeatWrapping, Matrix4, Quaternion, Vector3, Color } from './vendor/three.js';
 
 export const M = 8;                                     // px to the metre
@@ -126,6 +126,7 @@ export function buildBlock({ sharp = 1 } = {}) {
 /** Outlines that are rougher on the flat map than what stands there: hulls get closer ones. The river's bridges get their parapets. */
 function refit(world, art) {
   const gone = (p) => { for (const s of world.solids.filter((q) => q.poly === p)) { world.solids.splice(world.solids.indexOf(s), 1); for (let ty = Math.floor(s.y0 / T); ty <= Math.floor(s.y1 / T); ty++) { for (let tx = Math.floor(s.x0 / T); tx <= Math.floor(s.x1 / T); tx++) { const l = world.near(tx, ty); if (l && l.includes(s)) { l.splice(l.indexOf(s), 1); } } } } };
+  clearRange(world, [art, world.art], gone);
   for (const a of art) {
     if (a.kind === 'silos') { gone(a.poly); for (const [x, z, r] of DRUMS) { world.addSolid(round({ x: a.x + x * M, y: a.y + z * M, r: r * M })); } world.addSolid(rectPoly(a.x + 9.9 * M, a.y, 3.4 * M, 9.4 * M)); }
     if (a.kind === 'bridge') { const [A, B, C, D] = a.poly; for (const [p, q] of [[A, D], [B, C]]) { world.addSolid(rectPoly((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, Math.hypot(q[0] - p[0], q[1] - p[1]), 0.6 * M, Math.atan2(q[1] - p[1], q[0] - p[0])), 'low'); } }

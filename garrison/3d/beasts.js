@@ -6,7 +6,7 @@ import { Scene, PerspectiveCamera, HemisphereLight, DirectionalLight, Color } fr
 export class Beasts extends Bestiary {
   constructor(game) {
     const g = game;
-    super({ overlays: { leaving: false, setPaused: () => { g.wasPlaying = g.state === 'play'; g.pause(); } }, get tank() { return g.me; }, get enemies() { return g.foes; }, world: g.block.world, set paused(v) { g.beastsOpen(v); }, get paused() { return g.state !== 'play'; } });
+    super({ overlays: { leaving: false, setPaused: () => { g.wasPlaying = g.state === 'play'; g.pause(); } }, get tank() { return g.me; }, get enemies() { return g.foes.filter((f) => !f.dummy); }, world: g.block.world, set paused(v) { g.beastsOpen(v); }, get paused() { return g.state !== 'play'; } });
     this.g3 = game; this.turn = 0.7; this.kept = {};
     this.scene = new Scene(); this.scene.background = new Color('#d8cfb4');
     const sun = new DirectionalLight('#ffdcae', 3.2); sun.position.set(6, 9, 7); this.scene.add(new HemisphereLight('#c3cfd6', '#94876f', 1.9), sun);

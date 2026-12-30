@@ -35,8 +35,8 @@ function paint(t) {
 }
 
 export class Pads {
-  constructor(block, scene, labels) {
-    this.block = block; this.list = buildTargets(block.world); this.dim = { value: 1 };
+  constructor(block, scene, labels, rides = []) {
+    this.block = block; this.list = [...buildTargets(block.world), ...rides]; this.dim = { value: 1 };
     const flat = new CircleGeometry(R, 40); flat.rotateX(-Math.PI / 2);
     const tall = new CylinderGeometry(R * 0.93, R * 0.93, 26, 32, 1, true); tall.translate(0, 13, 0);
     this.all = new Group(); scene.add(this.all);
@@ -68,7 +68,7 @@ export class Pads {
       if (t.shut) { t.spent = true; on.shut(t); continue; }
       const left = Math.ceil(PAD_WAIT - t.wait), first = !t.wait;
       t.wait += dt;
-      if (t.wait >= PAD_WAIT) { t.state = 'done'; t.spent = true; markVisited(t); on.open(t); } else if (first || Math.ceil(PAD_WAIT - t.wait) < left) { on.tick(PAD_WAIT - left); }
+      if (t.wait >= PAD_WAIT) { t.spent = true; if (t.go) { on.go(t); } else { t.state = 'done'; markVisited(t); on.open(t); } } else if (first || Math.ceil(PAD_WAIT - t.wait) < left) { on.tick(PAD_WAIT - left); }
     }
     this.here = here;
     return here;
@@ -84,7 +84,7 @@ export class Pads {
       const x = t.x / M - me.x / M, z = t.y / M - me.y / M, d = Math.hypot(x, z), ahead = (x * dir.x + z * dir.z) / (d || 1);
       const p = playing && t !== this.here && (d < 75 || (d < 230 && ahead > 0.985)) && screen(t.at);
       t.el.style.opacity = p ? (d < 75 ? 1 : 0.75) : 0;
-      if (p) { t.el.style.transform = `translate(${p[0].toFixed(1)}px, ${p[1].toFixed(1)}px) translate(-50%, -100%)`; const near = d < 32, n = near ? (t.shut ? t.locked || 'sealed' : `${t.blurb || t.label} · stand here 3 s to ${t.external ? 'visit' : 'enter'}`) : `${Math.round(d)} m`; if (t.far !== n) { t.far = n; t.el.lastChild.textContent = n; t.el.classList.toggle('near', near); } }
+      if (p) { t.el.style.transform = `translate(${p[0].toFixed(1)}px, ${p[1].toFixed(1)}px) translate(-50%, -100%)`; const near = d < 32, n = near ? (t.shut ? t.locked || 'sealed' : `${t.blurb || t.label} · stand here 3 s${t.go ? '' : ` to ${t.external ? 'visit' : 'enter'}`}`) : `${Math.round(d)} m`; if (t.far !== n) { t.far = n; t.el.lastChild.textContent = n; t.el.classList.toggle('near', near); } }
     }
   }
 }
