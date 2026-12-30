@@ -24,6 +24,7 @@ import { buildBlock, planOf, ray, M } from './block.js';
 import { Player, Foe, flight, leg, odds, strike3, G } from './crews.js';
 import { BREAK } from './modules.js';
 import { press } from './hulls.js';
+import { Rams, touch } from '/garrison/entities/ram.js';
 import { breech, dry, notch, crunch, debris, bite } from './feel.js';
 import { RANGE, RIDES, BACK as BACK_IN, inRange, buildTargetsOn, paintRange } from './range.js';
 import { Pads, PAD_WAIT } from './pads.js';
@@ -47,6 +48,7 @@ const AWAY = 30;                                                         // s be
 const EXPOSED = 8;                                                       // s after hitting somebody that the rear is no shelter, as in 2D
 const TICK = 1 / 60;                                                     // s: the sums are done at this pace and no other, whatever the screen does
 /** The aiming circle is drawn larger than the true spread, so it can be seen: `tall` of the screen's height from the middle for a gun that spreads `of` rad, and at least `least` times. The factor is the same for every tank and all the time, and only changes with the zoom. */
+const RAM = 1.5;                        // what a crash costs against the main page's rule, whose tanks go nearly twice as fast: the same share of health at full speed
 const CIRCLE = { of: 0.0015, tall: 0.036, least: 1.25 };
 /** How the eye behind the tank rides: m/s² it follows at once, how stiffly it catches up with the rest, how slowly bumps reach it, m it may trail. */
 const RIDE = { hold: 26, stiff: 13, bumps: 5, far: 1.1 };
@@ -82,7 +84,7 @@ class Game {
     this.pads = new Pads(this.block, this.scene, $('signs'), RIDES.map((r) => ({ ...r, go: r.go || [this.start.x / TILE, this.start.y / TILE, this.start.angle] })));
 
     this.shells = []; this.flying = []; this.look = { yaw: this.start.angle, pitch: -0.06 }; this.side = { yaw: 0, pitch: 0 }; this.back = clamp(+load('garrison3d.back') || (small ? 9.5 : 10.5), ...BACK); this.zoom = small ? 1 : 0; this.inScope = false; this.shake = 0; this.sway = { x: [0, 0, 0], v: [0, 0, 0], ride: 0 };
-    this.aim = new Vector3(); this.layTo = new Vector3(); this.time = 0; this.score = [0, 0]; this.state = 'ready'; this.reachM = small ? 250 : SEE; this.scene.fog.far = this.reachM + 10; this.showT = 0; this.stats = { fired: 0, hit: 0, px: 0, opened: 0, ...loadJSON('garrison3d.stats') }; this.logs = { dealt: [], taken: [] }; this.swapT = 0;
+    this.rams = new Rams(RAM); this.aim = new Vector3(); this.layTo = new Vector3(); this.time = 0; this.score = [0, 0]; this.state = 'ready'; this.reachM = small ? 250 : SEE; this.scene.fog.far = this.reachM + 10; this.showT = 0; this.stats = { fired: 0, hit: 0, px: 0, opened: 0, ...loadJSON('garrison3d.stats') }; this.logs = { dealt: [], taken: [] }; this.swapT = 0;
     this.plan = planOf(this.block, small ? 1.5 : 2); this.map = $('map'); this.map.width = this.map.height = 400; this.chart = $('chart');
     this.controls = new Controls(this.view, {
       playing: () => this.state === 'play', pause: () => this.pause(), mute: () => this.mute(), reset: () => { this.me.home(); this.look.yaw = this.start.angle; }, chart: () => this.unfold(), loose: (on) => document.body.classList.toggle('loose', on), beasts: () => this.beasts.toggle(!this.beasts.open), log: () => $('log').classList.toggle('shut'), mend: () => this._mend(),
@@ -482,9 +484,20 @@ class Game {
 
   /** Two hulls that touch (hulls.js). The first touch in a while is a crash; what follows is pushing. */
   _shove(a, b) {
-    const hit = press(a, b); if (!hit) { return; }
+    const hit = press(a, b); if (a === this.me) { this._ram(b, hit); } if (!hit) { return; }
     const met = a.met ||= new Map(), last = met.get(b) ?? -9; met.set(b, this.time);
     if (this.time - last > 0.5 && hit.closing > 0.8) { this._crash(a, b, hit); }
+  }
+
+  /** You and an enemy, touching (`hit`, from press) or not: what a crash costs either, by the main page's rule. Wrecks and enemies among themselves don't count. */
+  _ram(foe, hit) {
+    const { me } = this; if (me.dead || foe.dead || me.shield > 0) { return; }
+    const far = Math.hypot(foe.x - me.x, foe.y - me.y) > 300, r = this.rams.meet(me, foe, hit ? 0 : far ? 99 : Math.max(0.01, touch(me, foe).gap / M), hit ? hit.closing : 0, this.time); if (!r) { return; }
+    const [mine, its] = r.tons, down = me.hp - r.a < 1, gone = foe.hp - r.b < 1, row = (damage, dead, t) => ({ ram: true, damage, dead, speed: r.speed, tons: t, thin: [] });
+    if (!foe.dummy) { me.exposedT = EXPOSED; this._alarm(foe); } me.calm = 0;
+    this._log('dealt', foe, foe.spec.name, row(r.b, gone, [mine, its])); this._log('taken', foe, foe.spec.name, row(r.a, down, [its, mine]));
+    this._note('note', `${r.b} · RAMMED`, gone ? 'dealt kill' : 'dealt'); this._note('ouch', `${r.a}`, 'taken');
+    foe.hitFlash3 = me.hitFlash3 = 1; const d = new Vector3(hit.nx, 0, hit.ny); this._harm(foe, r.b, d); this._harm(me, r.a, d.clone().negate());
   }
 
   /** Two tanks ran into each other at `closing` m/s. */
@@ -681,10 +694,11 @@ class Game {
       for (const t of ['damage', 'hit', 'armor', 'angle', 'worth', 'shell']) { more.append(el('span', t)); }
       for (const h of hits.slice(0, 12)) {
         const skip = h.result === 'ricochet', c = h.damage ? 'in' : 'out', broke = (h.broke || []).map((q) => `, ${CRIT[q].toLowerCase()}`).join('');
+        if (h.ram) { const wide = el('i', `rammed at ${n(h.speed)} km/h, ${n(h.tons[0])} t into ${n(h.tons[1])} t`, 'in wide'); more.append(el('i', `${num(h.damage)}${h.dead ? ', destroyed' : ''}`, 'in'), wide, ...[1, 2, 3, 4].map(() => el('i', '', 'gone'))); continue; }
         if (h.fire) { for (const t of [`${num(h.damage)}${h.dead ? ', destroyed' : ''}`, 'fire', '', '', '', '']) { more.append(el('i', t, 'in')); } continue; }
         for (const t of [h.damage ? `${num(h.damage)}${h.dead ? ', destroyed' : ''}` : skip ? 'ricochet' : 'blocked', (h.thin.length && h.mm ? `${h.name}, ${h.thin[0].name}` : h.name) + broke, h.spaced && h.mm ? `${n(h.mm)} + ${n(h.thin.reduce((q, t) => q + t.mm, 0))} mm` : `${n(h.mm || h.thin[0].mm)} mm`, `${n((h.slant * 180) / Math.PI)}°`, skip ? 'too steep' : `${num(h.worth)} mm`, `${n(h.roll || h.pen)} mm`]) { more.append(el('i', t, c)); }
       }
-      more.append(el('em', `${hits[0].gun}, from ${n(hits[0].far)} m`));
+      const shell = hits.find((h) => h.gun); if (shell) { more.append(el('em', `${shell.gun}, from ${n(shell.far)} m`)); }
       if (hits[0].dead) { b.prepend(el('u', '✕')); }
       li.append(b, el('i', num(sum)), more); return li;
     }));
