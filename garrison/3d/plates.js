@@ -15,7 +15,7 @@
  *         - IS-7: measured at Kubinka by N. Moran, by way of Wikipedia and tankhistoria.com
  *         - ISU-152: Wikipedia's table. Object 268: Wikipedia, after tankarchives.ca and the Kubinka museum
  *         - AMX 50: tankarchives.com (hull sides). Strv 103: H. Hogman, hhogman.se (front)
- *   WT    War Thunder's armour tables (old-wiki.warthunder.com)
+ *   WT    War Thunder's armour tables (old-wiki.warthunder.com; Conway's turret and the Sheridan: wiki.warthunder.com)
  *   WOT   World of Tanks
  *   GUESS nobody says, or they say something no single plate can stand for: ours, by its neighbours and by what plays well
  */
@@ -133,9 +133,9 @@ export const PLATES = {
     tracks: [15, WT],
   },
   sheridan: {
-    hull: [{ up: P('bow', 25, GUESS), low: P('lower front', 25, GUESS), side: P('lower side', 19, GUESS), rear: P('rear', 13, GUESS), roof: P('hull roof', 13, GUESS), belly: P('floor', 13, GUESS) },
-      { up: P('bow', 25, GUESS), mid: P('bow', 25, GUESS), side: P('upper side', 25, GUESS), rear: P('rear', 13, GUESS), roof: P('hull roof', 13, GUESS), belly: P('sponson floor', 13, GUESS) }],
-    turret: [{ up: P('turret front', 40, GUESS), low: P('turret front', 40, GUESS), side: P('turret side', 25, GUESS), rear: P('turret rear', 25, GUESS), roof: P('turret roof', 13, GUESS) }, { mid: P('mantlet', 50, GUESS) }],                 // aluminum hull, by what it is worth in steel
+    hull: [{ up: P('bow', 31, WT), low: P('lower front', 31, WT), side: P('lower side', 25, WT), rear: P('rear', 19, WT), roof: P('hull roof', 13, GUESS), belly: P('floor', 13, GUESS) },
+      { up: P('bow', 31, WT), mid: P('bow', 31, WT), side: P('upper side', 25, WT), rear: P('rear', 19, WT), roof: P('hull roof', 13, GUESS), belly: P('sponson floor', 13, GUESS) }],
+    turret: [{ up: P('turret front', 25, WT), low: P('turret front', 25, WT), side: P('turret side', 25, WT), rear: P('turret rear', 25, WT), roof: P('turret roof', 13, GUESS) }, { mid: P('mantlet', 50, GUESS) }],                 // aluminum hull
     cupolas: [[-0.3, 0.42, 0.48, 2.18, 2.42, 25, GUESS]], tracks: [20, WT],
   },
   amx13: {
@@ -158,7 +158,7 @@ export const PLATES = {
   conway: {
     hull: [{ up: P('glacis', 76, WT), low: P('lower front', 76, WT), side: P('hull side', 51, WT), rear: P('rear', 38, WT), roof: P('engine deck', 29, WT), belly: P('floor', 17, GUESS) },
       { thin: true, mid: P('skirt', 6, WT) }, { thin: true, mid: P('stowage bin', 3, GUESS) }],
-    turret: [{ mid: P('turret front', 127, GUESS), up: P('turret front', 127, GUESS), side: P('turret side', 51, GUESS), rear: P('turret rear', 51, GUESS), roof: P('turret roof', 25, GUESS) }, { mid: P('turret front', 127, GUESS), up: P('turret front', 127, GUESS), side: P('turret side', 51, GUESS), rear: P('turret rear', 51, GUESS), roof: P('turret roof', 25, GUESS) }, { mid: P('bustle', 25, GUESS), side: P('bustle', 25, GUESS), rear: P('bustle', 25, GUESS), roof: P('turret roof', 25, GUESS) }, { mid: P('mantlet', 152, GUESS) }],
+    turret: [{ mid: P('turret front', 132, WT), up: P('turret front', 132, WT), side: P('turret side', 47, WT), rear: P('turret rear', 30, WT), roof: P('turret roof', 25, GUESS) }, { mid: P('turret front', 132, WT), up: P('turret front', 132, WT), side: P('turret side', 47, WT), rear: P('turret rear', 30, WT), roof: P('turret roof', 25, GUESS) }, { mid: P('bustle', 30, WT), side: P('bustle', 30, WT), rear: P('bustle', 30, WT), roof: P('turret roof', 25, GUESS) }, { mid: P('mantlet', 152, GUESS) }],
     tracks: [20, WT],
   },
   sarc: {
