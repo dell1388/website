@@ -1,6 +1,6 @@
 import { Region } from './core.js?v=1';
 import { Finder } from './match.js?v=1';
-import { WorldMap, px, py } from './map.js?v=1';
+import { WorldMap, px, py } from './map.js?v=2';
 
 const $ = (id) => document.getElementById(id);
 const box = $('box'), say = $('say'), size = $('size'), own = $('own'), list = $('list');

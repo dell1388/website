@@ -78,6 +78,7 @@ button, input, select { font: inherit; color: inherit; }
 
 /* the top of every page: where you are, and the way back to the map */
 .top { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: start; margin-bottom: 20px; }
+.ways { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .room-panel { justify-self: start; min-width: min(300px, 100%); max-width: 560px; }
 .room-panel h1 {
   margin: 0;
@@ -155,6 +156,8 @@ button, input, select { font: inherit; color: inherit; }
   .page { padding: 10px 10px 40px; }
   .top { margin-bottom: 14px; gap: 8px; }
   .top .long { display: none; }
+  .ways { flex-direction: column; }
+  .ways .chip { padding: 7px 11px 8px; }
   .room-panel h1 { font-size: 23px; padding: 9px 11px 2px; }
   .room-panel p { font-size: 13px; padding: 2px 11px 9px; }
   .rooms { grid-template-columns: 1fr; gap: 12px; }

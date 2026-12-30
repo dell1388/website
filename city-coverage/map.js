@@ -12,8 +12,9 @@ const lonOf = (x) => x * 360 - 180;
 const latOf = (y) => Math.atan(Math.sinh((0.5 - y) * TAU)) / RAD;
 
 const INK = {
-  sea: '#0a1220', land: '#1a2740', border: '#31435f', dark: '#5f7694', lit: '#ffd479', big: '#fff1cf',
-  fill: '#6fb7ff', ring: '#8cc4ff', last: '#ffffff', missed: '#ff7a6b', text: '#f3f6fb', halo: '#0a1220',
+  // the field map of the tank game: paper land, slate water, olive for the cities you hold, red for the ones you missed
+  sea: '#a9b8ba', land: '#e6dec5', border: '#b3a98a', dark: '#8f8b76', lit: '#4d6a24',
+  fill: '#d9a441', ring: '#5a5e4b', last: '#262a1d', missed: '#c23c14', text: '#262a1d', halo: '#efe9d6',
 };
 
 /** The edge of a circle of `km` round a point, ready to draw: { fill, line, box }, all in 0..1 map units. */
@@ -281,7 +282,7 @@ export class WorldMap {
       for (let n = this.home.wrap ? Math.floor(L) - 1 : 0; n <= (this.home.wrap ? Math.ceil(R) : 0); n++) {
         if (r.box[0] + n > R || r.box[2] + n < L) { continue; }
         g.setTransform(v.s * d, 0, 0, v.s * d, (W / 2 - (v.x - n) * v.s) * d, (H / 2 - v.y * v.s) * d);
-        g.fillStyle = INK.fill; g.globalAlpha = 0.17; g.fill(r.fill, 'evenodd');
+        g.fillStyle = INK.fill; g.globalAlpha = 0.34; g.fill(r.fill, 'evenodd');
         g.strokeStyle = INK.last; g.globalAlpha = 0.95; g.lineWidth = 1.8 / v.s; g.stroke(r.line); g.globalAlpha = 1;
       }
     }
@@ -318,7 +319,7 @@ export class WorldMap {
       m.setTransform(1, 0, 0, 1, 0, 0); m.clearRect(0, 0, this.mask.width, this.mask.height);
       m.fillStyle = INK.fill;
       for (const k of copies) { place(m, k); for (const r of all) { if (r && seen(r.box, k)) { m.fill(r.fill, 'evenodd'); } } }
-      g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 0.17; g.drawImage(this.mask, 0, 0); g.globalAlpha = 1;
+      g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 0.34; g.drawImage(this.mask, 0, 0); g.globalAlpha = 1;
       const last = all.length - 1;
       all.forEach((r, i) => {
         if (!r) { return; }
@@ -373,7 +374,7 @@ export class WorldMap {
     if (want.length > 1500) { want.length = 1500; }        // ids run from big to small, so these are the biggest
     want.sort((a, b) => b[0] - a[0]);
     const p = this.pad;
-    g.font = '600 12px "Barlow Semi Condensed", "Arial Narrow", sans-serif'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 3; g.strokeStyle = INK.halo;
+    g.font = '600 12.5px "Oswald", "Arial Narrow", sans-serif'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 3; g.strokeStyle = INK.halo;
     let n = 0;
     for (const [, i, x, y] of want.slice(0, 400)) {
       if (n >= max) { break; }

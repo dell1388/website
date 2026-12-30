@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="description" content="Help pick a baby name: two names, tap the one you like more." />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-LUjVmK5ADNEat0EYdpTrOpdZ2gwKFpbF8xH4yI6mDGE='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'" />
-  <meta name="theme-color" content="#8a5a2e" />
+  <meta name="theme-color" content="#d2ccbc" />
   <script>
     if (location.hostname === 'igry.mooo.com') {
       location.replace('https://benpewitt.com' + location.pathname + location.search + location.hash);
@@ -14,21 +14,24 @@
   <title>Name Nursery · Garrison</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&family=Pixelify+Sans&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=6" />
+  <link href="https://fonts.googleapis.com/css2?family=Saira+Stencil+One&family=Oswald:wght@400;600&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/garrison/pages.css?v=2" />
+  <link rel="stylesheet" href="style.css?v=7" />
   <link rel="icon" href="/favicon.ico" sizes="48x48" />
   <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 </head>
 <body>
-  <div class="wrap">
-    <header class="sign">
-      <div class="title-row">
-        <h1><a href="#vote">NAME NURSERY</a></h1>
-        <a class="back" href="/">↰ BACK TO THE TANK</a>
+  <div class="page wide">
+    <header class="top">
+      <div class="panel room-panel">
+        <span class="eyebrow">now entering</span>
+        <h1><a href="#vote">Name Nursery</a></h1>
+        <p>Two baby names. Tap the one you like more.</p>
       </div>
-      <nav id="nav" aria-label="Sections"></nav>
+      <a class="chip" href="/" aria-label="Back to the tank"><span class="ico">↰</span><span><span class="long">Back to the </span>tank</span></a>
     </header>
+    <nav id="nav" aria-label="Sections"></nav>
     <main id="view" aria-live="polite">
       <section class="panel"><p class="muted">Loading names…</p></section>
     </main>

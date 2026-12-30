@@ -529,21 +529,43 @@ def iso(t):
     return dt.datetime.fromtimestamp(t, dt.timezone.utc).isoformat(' ', 'milliseconds' if isinstance(t, float) else 'seconds')[:23]
 
 
-STYLE = """
-:root{--bg:#ece7d7;--ink:#262a1d;--mute:#6d6f5c;--line:#d3ccb6;--card:#f6f2e6;--red:#c8532d}
-@media (prefers-color-scheme:dark){:root{--bg:#1e2018;--ink:#e8e3d1;--mute:#9a9a86;--line:#3a3d30;--card:#272a20;--red:#e07a52}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,Segoe UI,sans-serif}
-main{max-width:1280px;margin:0 auto;padding:24px 16px 48px}h1{margin:0 0 4px;font-size:22px}h2{font-size:15px;margin:18px 0 8px}
-.sub,.more{color:var(--mute)}.sub{margin:0 0 14px}.more{font-size:12px}a{color:inherit}
-nav{display:flex;gap:14px;margin:0 0 14px;flex-wrap:wrap}nav [aria-current]{font-weight:700;text-decoration:none}
-.bar{display:flex;gap:16px;align-items:center;margin:0 0 8px;flex-wrap:wrap}
-input[type=search]{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 10px;width:min(340px,100%)}
-.wrap{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:var(--card);margin-bottom:14px}
-table{border-collapse:collapse;width:100%;min-width:760px}th,td{text-align:left;padding:6px 10px;border-bottom:1px solid var(--line);vertical-align:top}
-th{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--mute)}td.t{white-space:nowrap}td.w{overflow-wrap:anywhere}
-button.ip{font:13px ui-monospace,Menlo,Consolas,monospace;color:inherit;background:none;border:0;padding:0;text-decoration:underline;cursor:pointer;text-align:left}
-.tag{background:var(--line);border-radius:4px;padding:0 5px;font-size:11px}.bad{color:var(--red)}.days{line-height:2}body:not(.noise) tr.n{display:none}tr.hide{display:none}
-"""
+# The look of the tank game (garrison/pages.css), as on every other page; what only these pages have is below.
+HEAD = """<link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32"><meta name="theme-color" content="#d2ccbc">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Saira+Stencil+One&family=Oswald:wght@400;600&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/garrison/pages.css?v=2">
+<style>
+.page{max-width:1280px;font-size:14px}h2{font:600 13px/1.4 var(--font-label);letter-spacing:.18em;text-transform:uppercase;margin:22px 0 8px}
+.sub{margin:0 0 12px}.more,.map{color:var(--ink-soft);font-size:12px}
+nav{display:flex;gap:8px;margin:0 0 16px;flex-wrap:wrap}nav .chip{min-height:36px}nav [aria-current]{background:var(--olive);color:var(--paper)}
+.bar{display:flex;gap:10px 18px;align-items:center;margin:0 0 10px;flex-wrap:wrap}.bar input[type=checkbox]{width:17px;height:17px;accent-color:var(--olive);vertical-align:-3px}
+.bar .input{width:min(360px,100%)}
+.wrap{overflow-x:auto;background:var(--paper);border:2px solid var(--ink);border-radius:2px;box-shadow:var(--shadow);margin-bottom:16px}
+table{border-collapse:collapse;width:100%;min-width:760px;font-size:13px}th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
+tr:last-child td{border-bottom:0}tbody tr:hover td{background:var(--paper-2)}
+th{font:600 12px/1.4 var(--font-label);letter-spacing:.14em;text-transform:uppercase;color:var(--paper);background:var(--ink);padding:4px 10px 5px}
+td.t{white-space:nowrap}td.w{overflow-wrap:anywhere}
+button.ip{font:13px var(--font-body);color:inherit;background:none;border:0;padding:0;text-decoration:underline;cursor:pointer;text-align:left}
+.tag{background:var(--khaki);border-radius:2px;padding:0 5px;font-size:11px}.bad{color:var(--signal-dk);font-weight:600}.days{line-height:2}
+body:not(.noise) tr.n{display:none}tr.hide{display:none}body:not(.showbots) tr.bot{display:none}
+tr.day td,tbody tr.day:hover td{background:var(--khaki);font:600 13px/1.4 var(--font-label);letter-spacing:.06em;padding:4px 10px 5px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:18px}
+.card{background:var(--paper);border:2px solid var(--ink);border-radius:2px;box-shadow:var(--shadow);padding:8px 14px 10px}
+.card b{display:block;font:600 30px/1.2 var(--font-label)}.card span{color:var(--ink-soft)}.card em{display:block;font-style:normal;color:var(--ink-soft);font-size:12px}
+.lands{list-style:none;padding:0;margin:0 0 18px;display:flex;flex-wrap:wrap;gap:8px}.lands li{background:var(--paper);border:1.5px solid var(--ink);border-radius:2px;padding:3px 10px;font-size:13px}
+</style>"""
+
+
+def top(here, title, sub):
+    """The head of each page: what it is, the way back to the tank, and the other pages of the log."""
+    tabs = [('index.html', './', 'Visits'), ('requests.html', 'requests.html', 'Requests'), ('nursery.html', 'nursery.html', 'Name Nursery'),
+            ('', '/baby-names/#admin', 'Admin (nicknames, mutes)')]
+    nav = ''.join(f'<a class="chip" href="{href}"{" aria-current=page" if f == here else ""}>{t}</a>' for f, href, t in tabs)
+    return (f'<header class="top"><div class="panel room-panel"><span class="eyebrow">now entering</span><h1>{title}</h1><p>{sub}</p></div>'
+            '<a class="chip" href="/" aria-label="Back to the tank"><span class="ico">↰</span><span><span class="long">Back to the </span>tank</span></a></header>'
+            f'<nav aria-label="Pages of the log">{nav}</nav>')
+
+
 SCRIPT = """
 const f=new Intl.DateTimeFormat(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit',second:'2-digit'});
 for(const c of document.querySelectorAll('[data-t]'))c.textContent=f.format(new Date(c.dataset.t*1000));
@@ -560,18 +582,16 @@ if(location.hash.length>1)q.value=decodeURIComponent(location.hash.slice(1));go(
 
 def action_page(name, title, sub, people, header, trs, noise_label, downloads):
     now = int(dt.datetime.now().timestamp())
-    tabs = [('index.html', './', 'Visits'), ('requests.html', 'requests.html', 'Requests'), ('nursery.html', 'nursery.html', 'Name Nursery'),
-            ('', '/baby-names/#admin', 'Admin (nicknames, mutes)')]
-    nav = ''.join(f'<a href="{href}"{" aria-current=page" if f == name else ""}>{t}</a>' for f, href, t in tabs)
+    head = top(name, title, f'{sub} Updated <span data-t="{now}"></span>.')
     ths = lambda hs: ''.join(f'<th>{x}</th>' for x in hs)
     write_atomic(os.path.join(WWW, name), f'''<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex,nofollow"><title>{title}</title><style>{STYLE}</style></head><body><main>
-<nav>{nav}</nav><h1>{title}</h1><p class="sub">{sub} Updated <span data-t="{now}"></span>.</p>
+<meta name="robots" content="noindex,nofollow"><title>{title}</title>{HEAD}</head><body><main class="page">
+{head}
 <h2>Busiest IPs, last 7 days</h2>
 <div class="wrap"><table><thead><tr>{ths(people[0])}</tr></thead><tbody>{"".join(people[1]) or "<tr><td>nothing yet</td></tr>"}</tbody></table></div>
 <h2>Every action, newest first</h2>
-<div class="bar"><input type="search" id="q" placeholder="Filter: an IP, a name, a page…" aria-label="Filter">
+<div class="bar"><input class="input" type="search" id="q" placeholder="Filter: an IP, a name, a page…" aria-label="Filter">
 <label><input type="checkbox" id="noise"> {noise_label}</label><span id="n" class="more"></span></div>
 <div class="wrap"><table id="log"><thead><tr>{ths(header)}</tr></thead><tbody>{"".join(trs)}</tbody></table></div>
 <p class="sub days">{downloads}</p>
@@ -768,38 +788,21 @@ def render(con):
             f'<td>{e(refhost)}</td><td title="{e(ua)}">{e(device(ua))}{" <span class=tag>bot</span>" if bot else ""}</td></tr>')
 
     cards = ''.join(f'<div class="card"><b>{n}</b><span>{e(k)}</span><em>{v} visits</em></div>' for k, (n, v) in stats)
-    top = ''.join(f'<li>{flag(cc)} {e(c)} <b>{n}</b></li>' for c, cc, n in countries) or '<li>nothing yet</li>'
+    lands = ''.join(f'<li>{flag(cc)} {e(c)} <b>{n}</b></li>' for c, cc, n in countries) or '<li>nothing yet</li>'
+    head = top('index.html', 'Visitors', "One row per visit (an IP's page views until it's been quiet 30 minutes). "
+               f'Updated <span data-t="{now}"></span>.')
     page = f'''<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow"><title>Visitors</title>
-<style>
-:root{{--bg:#ece7d7;--ink:#262a1d;--mute:#6d6f5c;--line:#d3ccb6;--card:#f6f2e6;--red:#c8532d}}
-@media (prefers-color-scheme:dark){{:root{{--bg:#1e2018;--ink:#e8e3d1;--mute:#9a9a86;--line:#3a3d30;--card:#272a20;--red:#e07a52}}}}
-*{{box-sizing:border-box}}body{{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,Segoe UI,sans-serif}}
-main{{max-width:1180px;margin:0 auto;padding:24px 16px 48px}}h1{{margin:0 0 4px;font-size:22px}}.sub{{color:var(--mute);margin:0 0 18px}}
-.cards{{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:16px}}
-.card{{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 12px}}.card b{{display:block;font-size:24px}}
-.card span{{color:var(--mute)}}.card em{{display:block;font-style:normal;color:var(--mute);font-size:12px}}
-.top{{list-style:none;padding:0;margin:0 0 18px;display:flex;flex-wrap:wrap;gap:6px}}.top li{{background:var(--card);border:1px solid var(--line);border-radius:99px;padding:3px 10px}}
-.bar{{display:flex;gap:16px;align-items:center;margin:0 0 8px;color:var(--mute);flex-wrap:wrap}}
-.wrap{{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:var(--card)}}
-table{{border-collapse:collapse;width:100%;min-width:760px}}th,td{{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}}
-th{{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--mute);position:sticky;top:0;background:var(--card)}}
-td.t{{white-space:nowrap}}td.ip{{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}}a{{color:inherit}}
-.more,.map{{color:var(--mute);font-size:12px}}.tag{{background:var(--line);border-radius:4px;padding:0 5px;font-size:11px}}
-body:not(.showbots) tr.bot{{display:none}}tr.day td{{background:var(--bg);font-weight:600;color:var(--mute);font-size:12px}}
-footer{{margin-top:14px;color:var(--mute);font-size:12px}}
-</style></head><body><main>
-<h1>Visitors</h1>
-<p class="sub">One row per visit (an IP's page views until it's been quiet 30 minutes). Updated <span data-t="{now}" class="t"></span>.</p>
-<p><a href="requests.html">Every request, by IP</a> · <a href="nursery.html">Name Nursery actions, by IP</a> · <a href="/baby-names/#admin">Nicknames and mutes</a></p>
+{HEAD}</head><body><main class="page">
+{head}
 <div class="cards">{cards}</div>
-<p class="sub" style="margin-bottom:6px">Top countries, last 30 days (people, not visits)</p><ul class="top">{top}</ul>
+<p class="sub" style="margin-bottom:6px">Top countries, last 30 days (people, not visits)</p><ul class="lands">{lands}</ul>
 <div class="bar"><label><input type="checkbox" id="bots"> show bots and scripts ({bots})</label>
 <a href="visits.csv" download>download everything (CSV)</a></div>
 <div class="wrap"><table><thead><tr><th>When</th><th>IP</th><th>Where</th><th>Pages</th><th>From</th><th>Device</th></tr></thead>
 <tbody>{"".join(trs)}</tbody></table></div>
-<footer>Times in your time zone. Locations are approximate (city level, sometimes only the ISP's city).
+<footer class="more">Times in your time zone. Locations are approximate (city level, sometimes only the ISP's city).
 IP geolocation by <a href="https://db-ip.com">DB-IP</a>.</footer>
 </main><script>
 const f=new Intl.DateTimeFormat(undefined,{{dateStyle:'medium',timeStyle:'short'}}),d=new Intl.DateTimeFormat(undefined,{{weekday:'long',month:'long',day:'numeric'}});
