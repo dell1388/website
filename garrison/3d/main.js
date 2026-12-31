@@ -573,22 +573,23 @@ class Game {
 
   _shells(dt) {
     const { me, crews: foes, fx, battle } = this;
+    const ends = (b, p) => { b.at = null; b.p.copy(p); if (!b.spent) { this.trails.end(b); } };       // it may have crossed the whole street in this one step
     this.shells = this.shells.filter((b) => {
       // everything with a hull is in its way; what it can't hurt (wrecks, its own side, your parked tanks for them) just stops it
       const against = [...foes.filter((f) => f !== b.by || b.glanced), ...(battle ? [] : this.garage.list), ...(b.by === me && !b.glanced ? [] : [me])], fair = (t) => !t.dead && t !== b.by && !(b.glanced && t.parked) && (battle ? battle.hostile(b.by, t) : b.team === 'player' ? true : t === me);
       const hit = leg(this.block, b.p, b.v, b.spent ? [] : against, dt, true);
       b.life -= dt;
-      if (!b.spent && b.inside <= 0) { fx.shed(b, dt); }                                              // nothing to see until it is out of the barrel
+      if (!b.spent && b.inside <= 0) { fx.shed(b, hit ? hit.l / b.v.length() : dt); }                                              // nothing to see until it is out of the barrel
       b.inside -= b.v.length() * dt;
       if (!hit) { b.p.addScaledVector(b.v, dt); b.p.y -= 0.5 * G * dt * dt; b.v.y -= G * dt; return b.life > 0; }
       if (hit.tank && !fair(hit.tank)) { hit.wall = { x: hit.p.x, y: hit.p.y, z: hit.p.z, nx: hit.plate.n.x, ny: hit.plate.n.y, nz: hit.plate.n.z, kind: 'wreck' }; hit.tank = null; }
-      if (hit.tank && hit.tank.parked) { this._take(hit.tank.bay, hit); return false; }
+      if (hit.tank && hit.tank.parked) { ends(b, hit.p); this._take(hit.tank.bay, hit); return false; }
       if (hit.tank) {
         const r = this._strike(hit.tank, hit, b);
-        if (r.result !== 'ricochet') { return false; }
+        ends(b, hit.p); if (r.result !== 'ricochet') { return false; }
         const n = hit.plate.back || hit.plate.n; b.p.copy(hit.p).addScaledVector(hit.d, hit.plate.deep).addScaledVector(n, 0.02); b.v.addScaledVector(n, -2 * b.v.dot(n));
         // off it goes the way a ball would, and can hit once more
-        if (!b.glanced) { b.glanced = hit.tank; if (KINDS[b.ammo].solid) { b.pen *= GLANCE.pen; } b.v.multiplyScalar(GLANCE.pace); return true; }
+        if (!b.glanced) { b.glanced = hit.tank; if (KINDS[b.ammo].solid) { b.pen *= GLANCE.pen; } b.v.multiplyScalar(GLANCE.pace); b.tip = b.p.clone(); b.trail = null; return true; }
         // the second time tumbling, with nothing left to hurt anybody
         b.v.multiplyScalar(0.42); b.v.x += (Math.random() - 0.5) * 18; b.v.y += Math.random() * 14; b.v.z += (Math.random() - 0.5) * 18; b.spent = true; b.life = 2.2;
         return true;
@@ -602,7 +603,7 @@ class Game {
       }
       if (b.spent) { fx.puff(hit.p, 3, { spread: 1, size: 0.4, grow: 1.4, life: 0.8, c: [0.6, 0.55, 0.47], a: 0.35 }); this.audio.thud(Math.max(0.08, 0.4 - this._px(hit.p) / 1400)); return false; }
       if (!b.spent) {
-        if (!hit.plate) { this.marks.scorch(hit.p, [w.nx, w.ny, w.nz], 0.5 + b.gun / 130); }
+        ends(b, hit.p); if (!hit.plate) { this.marks.scorch(hit.p, [w.nx, w.ny, w.nz], 0.5 + b.gun / 130); }
         fx.wall(w, hit.d, b.gun, col); if (b.ammo === 'he') { this._burst(hit.p, b); }
         const d = this._px(hit.p); this.audio.thud(clamp(1 - d / 1100, 0.15, 1) * 1.4); this.shake += clamp(1.6 - d / 200, 0, 1.6);
       }

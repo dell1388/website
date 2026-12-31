@@ -6,7 +6,7 @@
  *   hp       health                  speed   top speed, px/s
  *   turn     hull turn multiplier    reload  seconds between shots
  *   damage   per hit on a tank       r       collision radius, px
- *   shell    the real shell's muzzle velocity, m/s (PACE says what the game makes of it)   muzzle  barrel-tip distance from the hull centre, px
+ *   shell    the real shell's muzzle velocity, m/s, and that is how fast it flies   muzzle  barrel-tip distance from the hull centre, px
  *   clip     { size, gap }: autoloader, `gap` between rounds, `reload` refills the clip
  *   fixedTurret  no turret: the gun points where the hull does
  *   traverse turret turn rate, rad/s (default 6.2)
@@ -23,7 +23,7 @@
  *
  * Your six tanks' damage and health are the site owner's own figures (December 2026), and so are the
  * AMX 50's penetration and the IS-7's turret front; the enemies' are fitted to them: an IS-7
- * shell (490) usually kills a Panzer IV, two a Panther, five an IS-4. The two Soviet 152s do
+ * shell did 490 then (800 since the owner asked for it, December 2026). The two Soviet 152s do
  * more damage than any tank has health, whatever they roll.
  */
 
@@ -31,15 +31,13 @@
 export const ROLL = 0.1;
 
 /**
- * Every shell flies at this share of its real muzzle velocity (`shell`), the same for all of them, so that who is faster than whom is as it was.
- * At full speed there would be nothing to lead on a map this size. Where the velocities come from (looked up December 2026):
+ * Every shell leaves the gun at its real muzzle velocity (`shell`), as the owner asked. Where the velocities come from (looked up December 2026):
  *   Wikipedia's tables of the guns and their rounds: ZiS-2/4, 37 mm M6, 2-pounder, 5 cm KwK 39, 7.5 cm KwK 40 L/48 and KwK 42, 8.8 cm KwK 36 and
  *   KwK 43, 12.8 cm Pak 44 (Jagdtiger, Maus), SA 50, all 105 mm NATO rounds (OF-40, Leopard 1, Strv 103), DM53 from the long 120
  *   War Thunder's wiki, gun pages: 122 mm D-25T, BR-482B, XM885, AMX 50's AP, Ikv 103, 90/53, 120 mm L1A2 (Conway), 183 mm L4, 152 mm M-64
  *   as an earlier look at War Thunder had them: Sheridan, Char 25t, Pvkv II, 47/40, and the HE of the Tiger II
  *   guesses, nobody says: HE of the IS-7, AMX 50 and HSTV-L; the ISU-152's HEAT (680)
  */
-export const PACE = 0.5;
 
 /** px/s to km/h: 8 px to the metre. */
 export const KMH = 3.6 / 8;
@@ -91,9 +89,9 @@ export const PLAYER_TANKS = {
   is7: {
     name: 'IS-7', nation: 'USSR', kind: 'Heavy', role: 'Heavy tank · 130 mm',
     tip: 'A wall from the front, thick even at the side. Nothing about it is quick.',
-    hp: 2500, speed: 130, turn: 0.6, ford: 1.5, reload: 4.5, damage: 490, r: 18, muzzle: 62, shell: 900, traverse: 2.6,
+    hp: 2500, speed: 130, turn: 0.6, ford: 1.5, reload: 4.5, damage: 800, r: 18, muzzle: 62, shell: 900, traverse: 2.6,
     hull: [150, 150, 60], turret: [320, 203, 99], slope: { hull: 65 }, gun: 130, pen: 309, round: 'BR-482B',
-    also: [{ ammo: 'he', round: 'OF-482M', pen: 46, damage: 620, shell: 900 }],
+    also: [{ ammo: 'he', round: 'OF-482M', pen: 46, damage: 1010, shell: 900 }],
     engine: { cyl: 12, idle: 560, max: 1850, rough: 1.15 },
   },
   locust: {

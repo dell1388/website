@@ -6,7 +6,7 @@
 import { Tank } from './base/entities/tank.js';
 import { Enemy } from './base/entities/enemy.js';
 import { rounds, SWAP } from './shells.js';
-import { KMH, PACE } from './base/content/tanks.js';
+import { KMH } from './base/content/tanks.js';
 import { clamp, angleDelta, TAU } from './base/core/rng.js';
 import { Model } from './tanks.js';
 import { M, DEEP, ray } from './block.js';
@@ -81,7 +81,7 @@ const Bodied = (Base) => class extends Base {
   }
 
   /** The shell it fires from now on, one of rounds(). */
-  load3(round) { this.round = round; this.pen = round.pen; this.damage = round.damage; this.shellSpeed3 = round.shell * PACE; }
+  load3(round) { this.round = round; this.pen = round.pen; this.damage = round.damage; this.shellSpeed3 = round.shell; }
 
   /** Put the model where the sums say: the hull first, then the gun in it. */
   pose(dt) { this.lie(dt); this.train(dt); }
@@ -188,18 +188,25 @@ const Bodied = (Base) => class extends Base {
     return d.normalize();
   }
 
-  /** Swing the turret and lift the gun toward a direction (world), at `rate` rad/s. First the gun is kept on what it was on, whatever the hull under it did: turned, tipped, was rammed or kicked. */
+  /**
+   * Swing the turret and lift the gun toward a direction (world). The turret sits on the hull and its motor turns it at most `rate` rad/s there: while that is enough
+   * the gun stays on what it was on, whatever the hull under it did (turned, tipped, was rammed or kicked). A hull that turns toward the aim
+   * helps, one that turns away costs, and one that turns faster than the motor drags the gun along.
+   */
   swing(d, rate, dt) {
     const tips = this.model3.d.tips, v = d.clone().transformDirection(this.model3.inv.hull), ask = Math.atan2(v.z, v.x), far = train(this.model, this.spec), want = tips ? 0 : far ? clamp(ask, -far[0], far[1]) : ask, rise = Math.asin(clamp(v.y, -1, 1)) + (tips ? this.lift : 0), up = clamp(rise, tips ? TIPS[0] : DOWN, tips ? TIPS[1] : UP);
     this.short = Math.abs(rise - up);                                               // by how much the gun can't dip or lift to it
+    const was = this.yaw; let on;                                                   // where it stands on the hull; where on it, it would still point the way it did
     if (this.held) {
       const h = this.held.clone().transformDirection(this.model3.inv.hull), y = Math.atan2(h.z, h.x);
-      this.yaw = tips ? 0 : far ? clamp(y, -far[0], far[1]) : y; this.lift = clamp(Math.asin(clamp(h.y, -1, 1)) + (tips ? this.lift : 0), tips ? TIPS[0] : DOWN, tips ? TIPS[1] : UP);
-    } else { this.yaw = angleDelta(0, this.yaw - (this.turnedBy || 0)); }
-    const e = far ? want - this.yaw : angleDelta(this.yaw, want), step = Math.min(rate, Math.abs(e) * 9 + 0.05) * dt;
-    this.yaw += clamp(e, -step, step);
+      on = tips ? 0 : far ? clamp(y, -far[0], far[1]) : y; this.lift = clamp(Math.asin(clamp(h.y, -1, 1)) + (tips ? this.lift : 0), tips ? TIPS[0] : DOWN, tips ? TIPS[1] : UP);
+    } else { on = angleDelta(0, was - (this.turnedBy || 0)); if (far) { on = clamp(on, -far[0], far[1]); } }
+    const gap = (a, b) => (far ? b - a : angleDelta(a, b)), e = gap(on, want), ease = (Math.abs(e) * 9 + 0.05) * dt, most = rate * dt;
+    const to = on + clamp(e, -ease, ease);
+    this.yaw = angleDelta(0, was + clamp(gap(was, to), -most, most));
+    const swung = clamp(gap(on, this.yaw), -most, most);
     const s = 0.7 * dt, l = clamp(up - this.lift, -s, s); this.lift += l;
-    this.steady(dt, Math.hypot(clamp(e, -step, step), l));
+    this.steady(dt, Math.hypot(swung, l));
     this.turret = (this.angle + this.yaw + TAU * 2) % TAU;
     return Math.abs(angleDelta(this.yaw, ask));
   }
