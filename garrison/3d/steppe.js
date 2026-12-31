@@ -294,9 +294,12 @@ function chart(block, canvas, art, trees, k) {
 
 /* ------------------------------------------------------------------ there and back */
 
+/** The map a battle is fought on. */
+export const groundOf = (g) => (g.field ||= raise(g.scene, g.small));
+
 /** Out of the city and onto the steppe. `g` is the game. Returns the block it is on from now on. */
 export function enter(g) {
-  const b = g.field ||= raise(g.scene, g.small);
+  const b = groundOf(g);
   g.away = { block: g.block, plan: g.plan, fires: g.fx.fires, hid: g.scene.children.filter((o) => o.visible && (o === g.block.group || o.userData.town)) };
   for (const o of g.away.hid) { o.visible = false; } b.group.visible = true; g.garage.hide();
   g.block = g.fx.block = b; g.fx.fires = b.fires.map((f) => ({ ...f, t: 0, forever: true })); g.plan = b.plan; g.marks.on(b.ground);

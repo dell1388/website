@@ -46,7 +46,7 @@ export class Live {
   toggle() { if (this.old) { location.reload(); return; } if (this.waiting) { this.quit(); this.g.say('Out of the queue', ''); } else { this.join(); } }
 
   /** Into the queue. You can drive round meanwhile. */
-  join() { if (this.state !== 'off' || this.g.battle || this.old) { return; } this.state = 'queue'; this.since = performance.now(); this.tries = 0; this._dial({ t: 'hello', v: VERSION, tank: this.g.me.model }); this._paint(); }
+  join() { if (this.state !== 'off' || this.g.battle || this.old) { return; } if (!this.g.fielded) { this.g.field5(() => { this.join(); }); return; } this.state = 'queue'; this.since = performance.now(); this.tries = 0; this._dial({ t: 'hello', v: VERSION, tank: this.g.me.model }); this._paint(); }
 
   /** Out of it, or done with the fight. */
   quit() { const ws = this.ws; this.ws = null; this.state = 'off'; clearTimeout(this.redial); if (ws) { try { if (ws.readyState === 1) { ws.send('{"t":"leave"}'); } ws.close(); } catch { /* closed already */ } } this._paint(); }
@@ -102,7 +102,7 @@ export class Live {
 
   /** The line under the clock, and the button on the card. */
   _paint() {
-    const el = $('queue'), go = $('duelGo'), b = this.g.battle, held = b?.net && b.wait, text = this.waiting ? `LOOKING FOR A PLAYER · ${minutes((performance.now() - this.since) / 1000)}` : held || '', small = this.waiting ? (!this.up ? 'no line to the queue just now' : this.busy ? `${this.busy} are in a battle now` : 'drive round meanwhile · Esc to leave the queue') : '';
+    if (!this.g.built) { return; } const el = $('queue'), go = $('duelGo'), b = this.g.battle, held = b?.net && b.wait, text = this.waiting ? `LOOKING FOR A PLAYER · ${minutes((performance.now() - this.since) / 1000)}` : held || '', small = this.waiting ? (!this.up ? 'no line to the queue just now' : this.busy ? `${this.busy} are in a battle now` : 'drive round meanwhile · Esc to leave the queue') : '';
     el.classList.toggle('on', !!text); if (el.children[0].textContent !== text) { el.children[0].textContent = text; } if (el.children[1].textContent !== small) { el.children[1].textContent = small; }
     const say = this.old ? 'RELOAD FOR 5v5' : this.waiting ? 'LEAVE THE QUEUE' : '5v5 AGAINST A PLAYER'; if (go.textContent !== say) { go.textContent = say; } go.hidden = !!b;
   }
