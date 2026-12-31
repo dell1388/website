@@ -249,7 +249,9 @@ export class Model {
     const before = thin.filter((q) => !best || q.t < best.t).sort((a, b) => a.t - b.t), first = before[0] || best;
     if (!first) { return null; }
     const main = best || { ...first, mm: 0 };
-    return { ...main, t: first.t, thin: before, track: first.track, n: new Vector3(...first.at).transformDirection(first.part === 'hull' ? this.body.matrixWorld : this.turret.matrixWorld), skin: first.part };
+    const out = (q) => new Vector3(...q.at).transformDirection(q.part === 'hull' ? this.body.matrixWorld : this.turret.matrixWorld);
+    // where it first touches, and the armor behind that: how much further in it is and which way that faces
+    return { ...main, t: first.t, thin: before, track: first.track, n: out(first), skin: first.part, deep: main.t - first.t, back: first === main ? null : out(main) };
   }
 
   /** A scar where a shell struck. */

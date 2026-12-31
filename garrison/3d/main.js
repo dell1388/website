@@ -24,7 +24,7 @@ import { Audio } from './base/core/audio.js';
 import { clamp, angleDelta } from './base/core/rng.js';
 import { buildBlock, planOf, ray, M } from './block.js';
 import { Player, Foe, flight, leg, G } from './crews.js';
-import { KINDS, rounds, odds, strike3, blast, reach } from './shells.js';
+import { KINDS, GLANCE, rounds, odds, strike3, blast, reach } from './shells.js';
 import { BREAK } from './modules.js';
 import { press } from './hulls.js';
 import { Rams, touch } from './base/entities/ram.js';
@@ -575,7 +575,7 @@ class Game {
     const { me, crews: foes, fx, battle } = this;
     this.shells = this.shells.filter((b) => {
       // everything with a hull is in its way; what it can't hurt (wrecks, its own side, your parked tanks for them) just stops it
-      const against = [...foes.filter((f) => f !== b.by), ...(battle ? [] : this.garage.list), ...(b.by === me ? [] : [me])], fair = (t) => !t.dead && (battle ? battle.hostile(b.by, t) : b.team === 'player' ? true : t === me);
+      const against = [...foes.filter((f) => f !== b.by || b.glanced), ...(battle ? [] : this.garage.list), ...(b.by === me && !b.glanced ? [] : [me])], fair = (t) => !t.dead && t !== b.by && !(b.glanced && t.parked) && (battle ? battle.hostile(b.by, t) : b.team === 'player' ? true : t === me);
       const hit = leg(this.block, b.p, b.v, b.spent ? [] : against, dt, true);
       b.life -= dt;
       if (!b.spent && b.inside <= 0) { fx.shed(b, dt); }                                              // nothing to see until it is out of the barrel
@@ -586,8 +586,11 @@ class Game {
       if (hit.tank) {
         const r = this._strike(hit.tank, hit, b);
         if (r.result !== 'ricochet') { return false; }
-        // off it goes, tumbling, with nothing left to hurt anybody
-        const n = hit.plate.n; b.p.copy(hit.p).addScaledVector(n, 0.1); b.v.addScaledVector(n, -2 * b.v.dot(n)).multiplyScalar(0.42); b.v.x += (Math.random() - 0.5) * 18; b.v.y += Math.random() * 14; b.v.z += (Math.random() - 0.5) * 18; b.spent = true; b.life = 2.2;
+        const n = hit.plate.back || hit.plate.n; b.p.copy(hit.p).addScaledVector(hit.d, hit.plate.deep).addScaledVector(n, 0.02); b.v.addScaledVector(n, -2 * b.v.dot(n));
+        // off it goes the way a ball would, and can hit once more
+        if (!b.glanced) { b.glanced = hit.tank; if (KINDS[b.ammo].solid) { b.pen *= GLANCE.pen; } b.v.multiplyScalar(GLANCE.pace); return true; }
+        // the second time tumbling, with nothing left to hurt anybody
+        b.v.multiplyScalar(0.42); b.v.x += (Math.random() - 0.5) * 18; b.v.y += Math.random() * 14; b.v.z += (Math.random() - 0.5) * 18; b.spent = true; b.life = 2.2;
         return true;
       }
       const w = hit.wall, col = { bags: [0.55, 0.47, 0.32], steel: [0.36, 0.34, 0.32], tree: [0.36, 0.3, 0.24] }[STUFF[w.kind] || w.kind] || (w.kind ? [0.52, 0.44, 0.38] : [0.5, 0.46, 0.39]);
@@ -621,7 +624,7 @@ class Game {
     const crit = me.shield > 0 && !mine ? { broke: [], more: 0 } : tk.inside.take(hit.plate, r, hit.p, hit.d, b);
     if (crit.more) { r = { ...r, damage: r.damage + crit.more }; }
     const dead = tk.hp - r.damage < 1; if (dealt || !mine) { this._tells(tk, hit, b, r); }
-    if (dealt || !mine) { this._log(mine ? 'dealt' : 'taken', mine ? tk : b.by, mine ? tk.spec.name : b.spec.name, { ...r, broke: crit.broke, dead, pen: b.pen, gun: `${b.spec.gun} mm ${KINDS[b.ammo].name} ${b.round}`, far: Math.hypot(hit.p.x - b.from.x, hit.p.z - b.from.z) }); }
+    if (dealt || !mine) { this._log(mine ? 'dealt' : 'taken', mine ? tk : b.by, mine ? tk.spec.name : b.spec.name, { ...r, broke: crit.broke, dead, glanced: !!b.glanced, pen: b.pen, gun: `${b.spec.gun} mm ${KINDS[b.ammo].name} ${b.round}`, far: Math.hypot(hit.p.x - b.from.x, hit.p.z - b.from.z) }); }
     if (!dead) { this._broke(tk, crit.broke, hit); }
     const tail = dead ? '' : crit.broke.map((q) => ` · ${CRIT[q]}`).join('');
     if (dealt) {
@@ -640,7 +643,7 @@ class Game {
   /** What a hit is worth to a quest. */
   _tells(tk, hit, b, r) {
     const q = this.quests;
-    if (tk === this.me) { if (this.me.shield > 0 || r.damage) { return; } q.tell('blocked', b.damage); if (r.result === 'ricochet') { q.tell('ricochet'); } return; }
+    if (tk === this.me) { if (this.me.shield > 0 || r.damage) { return; } q.tell('blocked', b.damage); if (r.result === 'ricochet' && b.glanced !== tk) { q.tell('ricochet'); } return; }
     if (tk.dummy || tk.dead) { return; }
     q.tell('hit'); if (hit.plate.face === 'side' || hit.plate.face === 'rear') { q.tell('flank'); } this.cause = { b, whole: tk.hp >= tk.maxHp, far: Math.hypot(hit.p.x - b.from.x, hit.p.z - b.from.z) };
   }
@@ -772,7 +775,7 @@ class Game {
         const skip = h.result === 'ricochet', c = h.damage ? 'in' : 'out', broke = (h.broke || []).map((q) => `, ${CRIT[q].toLowerCase()}`).join('');
         if (h.ram) { const wide = el('i', `rammed at ${n(h.speed)} km/h, ${n(h.tons[0])} t into ${n(h.tons[1])} t`, 'in wide'); more.append(el('i', `${num(h.damage)}${h.dead ? ', destroyed' : ''}`, 'in'), wide, ...[1, 2, 3, 4].map(() => el('i', '', 'gone'))); continue; }
         if (h.fire || h.blast) { for (const t of [`${num(h.damage)}${h.dead ? ', destroyed' : ''}`, h.fire ? 'fire' : 'blast beside it', '', '', '', '']) { more.append(el('i', t, 'in')); } continue; }
-        for (const t of [h.damage ? `${num(h.damage)}${h.dead ? ', destroyed' : ''}` : skip ? 'ricochet' : 'blocked', (h.thin.length && h.mm ? `${h.name}, ${h.thin[0].name}` : h.name) + broke, h.spaced && h.mm ? `${n(h.mm)} + ${n(h.thin.reduce((q, t) => q + t.mm, 0))} mm` : `${n(h.mm || h.thin[0].mm)} mm`, `${n((h.slant * 180) / Math.PI)}°`, skip ? 'too steep' : `${num(h.worth)} mm`, `${n(h.roll || h.pen)} mm`]) { more.append(el('i', t, c)); }
+        for (const t of [h.damage ? `${num(h.damage)}${h.dead ? ', destroyed' : ''}` : skip ? 'ricochet' : 'blocked', (h.thin.length && h.mm ? `${h.name}, ${h.thin[0].name}` : h.name) + (h.glanced ? ', after a bounce' : '') + broke, h.spaced && h.mm ? `${n(h.mm)} + ${n(h.thin.reduce((q, t) => q + t.mm, 0))} mm` : `${n(h.mm || h.thin[0].mm)} mm`, `${n((h.slant * 180) / Math.PI)}°`, skip ? 'too steep' : `${num(h.worth)} mm`, `${n(h.roll || h.pen)} mm`]) { more.append(el('i', t, c)); }
       }
       const shell = hits.find((h) => h.gun); if (shell) { more.append(el('em', `${[...new Set(hits.map((h) => h.gun).filter(Boolean))].join(' and ')}, from ${n(shell.far)} m`)); }
       if (hits[0].dead) { b.prepend(el('u', '✕')); }

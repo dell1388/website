@@ -234,7 +234,7 @@ export const PLAYER_TANKS = {
   maus: {
     name: 'Maus', nation: 'Germany', kind: 'Heavy', role: 'Superheavy tank · 128 mm',
     tip: 'A hundred and eighty-eight tons. Hardly a gun here gets through its front. It walks, so pick your road.',
-    hp: 3000, speed: 37, turn: 0.45, ford: 2, reload: 7, damage: 1000, r: 22, muzzle: 45, shell: 950, traverse: 1.6,
+    hp: 4000, speed: 37, turn: 0.45, ford: 2, reload: 7, damage: 1000, r: 22, muzzle: 45, shell: 950, traverse: 1.6,
     hull: [200, 185, 150], turret: [220, 210, 210], slope: { hull: 55, turret: 10 }, gun: 128, pen: 272, round: 'PzGr 43',
     also: [{ ammo: 'he', round: 'SprGr', pen: 37, damage: 1250, shell: 880 }],
     engine: { cyl: 12, idle: 520, max: 1900, rough: 1.1 },
@@ -286,7 +286,7 @@ export const ENEMY_TANKS = {
     name: 'Tiger II', nation: 'Germany', kind: 'Heavy',
     tip: 'The wall on the square. Go round it: the sides are half as thick.',
     hp: 2000, speed: 58, reload: 3.0, damage: 400, r: 18, muzzle: 52, shell: 1000,
-    hull: [150, 80, 80], turret: [185, 80, 80], slope: { hull: 50 }, gun: 105, pen: 234, round: 'PzGr 39/43',
+    hull: [150, 80, 80], turret: [185, 80, 80], slope: { hull: 50 }, gun: 88, pen: 234, round: 'PzGr 39/43',
     ai: { range: 320, retreat: 0.12, spread: 0.017 },
   },
   // tank destroyers and big guns: thin sides, and destroyers see and shoot twice as far as the rest, and never leave their post
@@ -294,7 +294,7 @@ export const ENEMY_TANKS = {
     name: 'Jagdpanther', nation: 'Germany', kind: 'Tank destroyer',
     tip: 'Dug in, and it stays there. No turret, so it has to swing its whole hull at you: come from the side.',
     hp: 950, speed: 100, reload: 3.6, damage: 600, r: 17, muzzle: 51, shell: 1000, fixedTurret: true,
-    hull: [80, 40, 40], turret: [80, 50, 40], slope: { hull: 55, turret: 55 }, gun: 105, pen: 234, round: 'PzGr 39/43',
+    hull: [80, 40, 40], turret: [80, 50, 40], slope: { hull: 55, turret: 55 }, gun: 88, pen: 234, round: 'PzGr 39/43',
     ai: { sight: 1800, spread: 0.008 },
   },
   jagdtiger: {

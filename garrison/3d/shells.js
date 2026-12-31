@@ -9,6 +9,7 @@
  *
  *   sheet    what a skirt, a track or a stowage bin in front of the armor does: `adds` its own thickness, or leaves only a share of the shell
  *   square   the slope of the plate makes it no thicker
+ *   solid    the three-caliber rule holds for it (OVER)
  *   inside   how likely it is, against AP, to set off shells or a fire once it is through
  *   burst    it does harm without going through: that share of its damage on bare skin, less the thicker the plate
  */
@@ -22,17 +23,24 @@ export const SKIP = {
 /** The chance, 0 to 1, that a shell with these three angles skips off a plate it meets `off` rad from square on. */
 export const skips = (kind, off) => { const [a, b, c] = SKIP[kind], d = off / deg; return d <= a ? 0 : d >= c ? 1 : d < b ? (0.5 * (d - a)) / (b - a) : 0.5 + (0.5 * (d - b)) / (c - b); };
 
+/** World of Tanks' three-caliber rule, as the owner asked (December 2026): solid shot (AP, sabot, darts) of a gun more than this many times as wide as the plate is thick, slope not counted, never skips off it. It still has to go through. */
+export const OVER = 3;
+/** What is left of a shell that has skipped off a plate: of what solid shot can go through (World of Tanks' figure; the others keep theirs), and of its pace (ours). It hits once more; skipping off again, it is spent. */
+export const GLANCE = { pen: 0.75, pace: 0.75 };
+
 export const KINDS = {
-  ap: { name: 'AP', long: 'armor-piercing shell', skip: 'capped', sheet: 'adds', inside: 1, say: 'does what it says' },
-  apds: { name: 'APDS', long: 'sabot shot', skip: 'sabot', sheet: 'adds', inside: 0.8, say: 'fast, and bites into slopes that turn AP away' },
-  apfsds: { name: 'DART', long: 'fin-stabilized dart, APFSDS', skip: 'dart', sheet: 'adds', inside: 0.5, say: 'goes through the most and hardly ever skips, but does little beyond the hole' },
+  ap: { name: 'AP', long: 'armor-piercing shell', solid: true, skip: 'capped', sheet: 'adds', inside: 1, say: 'does what it says' },
+  apds: { name: 'APDS', long: 'sabot shot', solid: true, skip: 'sabot', sheet: 'adds', inside: 0.8, say: 'fast, and bites into slopes that turn AP away' },
+  apfsds: { name: 'DART', long: 'fin-stabilized dart, APFSDS', solid: true, skip: 'dart', sheet: 'adds', inside: 0.5, say: 'goes through the most and hardly ever skips, but does little beyond the hole' },
   heat: { name: 'HEAT', long: 'shaped charge', skip: 'heat', sheet: 0.7, inside: 1, say: 'goes through as much at any range, but slow, and a skirt or a track spoils it' },
   hesh: { name: 'HESH', long: 'squash head', skip: 'hesh', square: true, sheet: 0.8, inside: 1, say: 'slope makes no difference to it; skirts and tracks do' },
   he: { name: 'HE', long: 'high explosive', skip: 'he', sheet: 'adds', inside: 1.3, burst: 0.4, say: 'a disaster for thin armor, and it hurts a little whatever it hits' },
 };
 
+const skid = (hit, kind, ammo, gun) => ((KINDS[ammo] || KINDS.ap).solid && gun > OVER * hit.mm ? 0 : skips(kind, hit.off));
+
 /** Everything a tank carries, its main shell first: { ammo, skip, round, pen, damage, shell }. */
-export const rounds = (spec) => (spec.rounds ||= [{ ammo: spec.ammo || 'ap', skip: spec.skip, round: spec.round, pen: spec.pen, damage: spec.damage, shell: spec.shell }, ...(spec.also || [])].map((r) => ({ ...r, skip: r.skip || KINDS[r.ammo].skip })));
+export const rounds = (spec) => (spec.rounds ||= [{ ammo: spec.ammo || 'ap', skip: spec.skip, round: spec.round, pen: spec.pen, damage: spec.damage, shell: spec.shell }, ...(spec.also || [])].map((r) => ({ ...r, gun: spec.gun, skip: r.skip || KINDS[r.ammo].skip })));
 
 /** Seconds to change what is loaded, as a share of loading: the shell in the gun has to come out first. */
 export const SWAP = 0.5;
@@ -53,14 +61,14 @@ const singe = (pen, damage, w) => Math.round(damage * KINDS.he.burst * Math.max(
 export function odds(hit, round) {
   const K = KINDS[round.ammo], w = worth(hit, round.ammo), harm = K.burst ? singe(round.pen, round.damage, w.worth) : 0;
   if (!hit.mm) { return { ...w, harm, say: K.burst ? 'burst' : 'track' }; }
-  const off = skips(round.skip, w.slant); if (off >= 1) { return { ...w, off, say: 'skip' }; }
+  const off = skid(hit, round.skip, round.ammo, round.gun); if (off >= 1) { return { ...w, off, say: 'skip' }; }
   return { ...w, harm, off, say: round.pen * (1 - ROLL) >= w.worth ? 'through' : round.pen * (1 + ROLL) > w.worth ? 'maybe' : K.burst ? 'burst' : 'no' };
 }
 
 /** What becomes of a shell on a tank. result: 'through', 'stopped', 'ricochet', or 'burst' (it went off outside and still did harm). */
 export function strike3(hit, b, rnd = Math.random) {
   const K = KINDS[b.ammo] || KINDS.ap, w = worth(hit, b.ammo), base = { ...hit, ...w }, some = (n) => Math.max(1, Math.round(n * (1 - ROLL + rnd() * ROLL * 2)));
-  if (hit.mm && rnd() < skips(b.skip || K.skip, w.slant)) { return { ...base, result: 'ricochet', over: hit.n.y > 0.5, damage: 0 }; }
+  if (hit.mm && rnd() < skid(hit, b.skip || K.skip, b.ammo, b.gun)) { return { ...base, result: 'ricochet', over: hit.n.y > 0.5, damage: 0 }; }
   const roll = b.pen * (1 - ROLL + rnd() * ROLL * 2);
   if (hit.mm && roll >= w.worth) { return { ...base, roll, result: 'through', damage: some(b.damage) }; }
   if (K.burst) { return { ...base, roll, result: 'burst', damage: some(singe(b.pen, b.damage, w.worth)) }; }
