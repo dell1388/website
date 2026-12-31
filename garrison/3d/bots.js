@@ -9,15 +9,16 @@
  *   where to     it looks over some sixty places round about, a few at a time, and takes the best: one it can hit its target from, that
  *                shows its turret and not its hull, that nobody else covers, at the distance its gun likes, on the side of a tank it can't
  *                go through from the front, not on top of a friend and not in his line of fire. And a hiding place close by
- *   what it does there    it turns its thick plate to the danger, a little aslant where that helps, fires, and backs into the hiding
- *                place while it loads if that takes long enough. Badly hurt, or with too many against it, it is more careful
+ *   what it does there    it turns its thick plate to the danger, a little aslant where that helps, and fires. The thin-skinned and
+ *                the badly hurt back into the hiding place while they load, if that takes long enough; the rest stay on
  *   whom         whoever it can hurt most, for how much is left of them; so two who see the same tank often go for the same one
  *   what at      it goes over the target as it sees it and picks the spot where its shell does the most: a lower plate, a cupola, a
  *                flank. If nothing gives, it doesn't waste shells there but breaks a track, loads something else or goes round
  *   nobody about it goes by a plan for its kind: heavies up the middle and through the village, light ones round the outside,
  *                destroyers from ridge to ridge, stopping to look
  *
- * It aims no better than anybody: its shells land somewhere in the same circle as yours, roll the same dice, and it takes its time (PACE).
+ * It aims no better than anybody: its shells land somewhere in the same circle as yours, roll the same dice, and it loads as long as you do. Loaded and with somebody
+ * in sight it fires: it doesn't wait for a better shot than it has (PACE, DOUBT).
  */
 import { Foe, handling } from './crews.js';
 import { M, ray } from './block.js';
@@ -25,30 +26,34 @@ import { PLAYER_TANKS, ROLL } from './base/content/tanks.js';
 import { TILE } from './base/world/world.js';
 import { clamp, angleDelta, TAU } from './base/core/rng.js';
 import { clearLine } from './base/entities/enemy.js';
-import { rounds, odds } from './shells.js';
+import { rounds, odds, SWAP } from './shells.js';
 import { ROUTES } from './field.js';
 import { Vector3 } from './vendor/three.js';
 
 /** m a crew sees. A phone's haze closes just past that. */
 export const SIGHT = 250;
 /**
- * How long a crew takes from one shell to the next: `calm` times what the gun needs, up to `far` more of that at the end of its
- * sight, never under `least` s; `clip` times what a clip needs. A player who aims does better.
+ * How long a crew takes from one shell to the next, times what the gun needs (`clip`: to fill a clip): no longer than you, as the owner
+ * asked (December 2026: "if they have acquired a target when they load, they should fire as quickly as possible"). `least`: s, for the quickest.
  */
-export const PACE = { calm: 2.8, far: 0.8, least: 1.9, clip: 1.5 };
+export const PACE = { calm: 1, clip: 1, least: 0.2 };
+/** s from first seeing a tank to the first shell at it: so much, more by the distance (s at the end of its sight), and for one it had in sight a moment ago. */
+const NOTICE = { fresh: 0.5, far: 0.8, known: 0.15 };
+/** It fires unless the circle is wider than this, m, or no plate gives; and then it waits no longer than so many s. */
+const DOUBT = { wide: 2.2, close: 0.8, plate: 1.6 };
 
 /**
  * How each kind goes about it. `range`: m it likes to fight at. `hold`: s it waits at a lookout before it moves up. `round`: how much it makes of a target's side.
  * `shy`: how much it minds being seen. `slides`: it never stands still while somebody has it in his sights. `plan`: which of ROUTES.
  */
 const KINDS = {
-  Light: { range: 95, hold: 4, round: 1.5, shy: 1.0, slides: true, plan: 'round' },
-  Medium: { range: 110, hold: 5, round: 1.0, shy: 1.0, plan: 'middle' },
-  Autoloader: { range: 115, hold: 5, round: 0.9, shy: 1.15, plan: 'middle' },
-  Heavy: { range: 80, hold: 4, round: 0.5, shy: 0.7, plan: 'push' },
-  'Tank destroyer': { range: 165, hold: 12, round: 0.3, shy: 1.4, plan: 'ridge' },
-  Sniper: { range: 180, hold: 12, round: 0.3, shy: 1.4, plan: 'ridge' },
-  'Heavy hitter': { range: 90, hold: 8, round: 0.5, shy: 1.4, plan: 'middle' },
+  Light: { range: 80, hold: 3, round: 1.5, shy: 0.85, slides: true, plan: 'round' },
+  Medium: { range: 90, hold: 3, round: 1.0, shy: 0.8, plan: 'middle' },
+  Autoloader: { range: 95, hold: 3, round: 0.9, shy: 0.95, plan: 'middle' },
+  Heavy: { range: 65, hold: 2, round: 0.5, shy: 0.5, plan: 'push' },
+  'Tank destroyer': { range: 150, hold: 8, round: 0.3, shy: 1.2, plan: 'ridge' },
+  Sniper: { range: 165, hold: 9, round: 0.3, shy: 1.25, plan: 'ridge' },
+  'Heavy hitter': { range: 75, hold: 5, round: 0.5, shy: 1.1, plan: 'middle' },
 };
 /** Noses like a pike's: turned aslant they only show a flat side. */
 const PIKE = new Set(['is3', 'is7']);
@@ -70,7 +75,7 @@ export class Bot extends Foe {
     });
     this.team = side; this.ally = side === 'ally'; this.reload = 0; this.way = way; this.stat = { damage: 0, kills: 0 }; this.left = spec.clip ? spec.clip.size : 0;
     this.quarry = null; this.known = new Map(); this.clock = 0; this.turnOf = n; this.glanceT = Math.random() * 0.15; this.weighT = 0; this.gridT = 0; this.good = 0; this.dull = 0; this.next = null;
-    this.spot = null; this.hide = null; this.ducked = false; this.planT = Math.random() * 0.5; this.over = null; this.stayT = 0; this.sure = 0; this.calms = 1.2;                     // s it waits at most for the circle to close
+    this.spot = null; this.hide = null; this.ducked = false; this.planT = Math.random() * 0.5; this.over = null; this.stayT = 0; this.sure = 0; this.notice = 1;
     // its plan, from its own end of the field: three to choose from by where it stands, and there it goes on to when it is through
     const west = this.x < ground.world.pxW / 2, k = west ? 1 : -1, own = ROUTES[way.plan], side3 = clamp(Math.round(((this.y / M - ground.world.pxH / M / 2) * k) / 70), -1, 1) + 1;
     this.legs = own[side3].map(([x, z]) => ({ x: x * k * M + ground.world.pxW / 2, y: z * k * M + ground.world.pxH / 2 })); this.leg = 0;
@@ -104,14 +109,14 @@ export class Bot extends Foe {
   _choose(dt) {
     const up = this.rivals.filter((t) => !t.dead); if (!up.length) { return; }
     this.glanceT -= dt; if (this.glanceT <= 0) { this.glanceT = 0.1; this.turnOf = (this.turnOf + 1) % up.length; const t = up[this.turnOf]; if (t !== this.quarry && this._glimpse(t)) { const fresh = !this.known.has(t); this._note(t, true); if (fresh) { this.planT = Math.min(this.planT, 0.15); } } }
-    this.weighT -= dt; if (this.weighT > 0 && !this.quarry.dead) { return; } this.weighT = 0.7;
+    this.weighT -= dt; if (this.weighT > 0 && !this.quarry.dead) { return; } this.weighT = this.due < 0.4 && !(this.seen && this.open) ? 0.15 : 0.6;                          // loaded and nothing to shoot at: is there somebody else?
     let best = null, top = -1;
     for (const t of up) {
       const k = this.known.get(t); if (!k) { continue; } const age = this.clock - (k.seen ?? -99), d = Math.hypot(k.x - this.x, k.y - this.y) / M, hurt = this.damage * (t === this.quarry && this.seen ? Math.max(0.12, this.good) : this._guess(t, k));
       let v = Math.min(1.3, hurt / Math.max(1, t.hp)) + 0.12; if (hurt >= t.hp) { v += 0.5; }                                    // one more shell and it's out
       v *= 1.25 - Math.min(1, d / SIGHT) * 0.6; if (age > 1) { v *= 0.35; } if (t.inside && t.inside.lame) { v *= 1.2; }
       if (Math.abs(angleDelta(t.turret, Math.atan2(this.y - t.y, this.x - t.x))) < 0.12 && age < 1) { v *= 1.25; }                 // its gun is on this very tank
-      if (t === this.quarry) { v *= 1.3; } if (v > top) { top = v; best = t; }
+      if (t === this.quarry) { v *= this.seen && !this.open ? 0.5 : 1.3; } if (v > top) { top = v; best = t; }
     }
     if (best && best !== this.quarry) { this.quarry = best; this.spotAt = 0; this.gridT = 0; this.good = 0; this.dull = 0; this.pick = null; this.spotT = Math.min(this.spotT, 0.2); this.planT = Math.min(this.planT, 0.3); }
     else if (!best && !this.seen) { this.quarry = up[this.turnOf % up.length]; }
@@ -236,7 +241,9 @@ export class Bot extends Foe {
     if (this.over) { this._weigh(3); } else { this.planT -= dt; if (this.planT <= 0 && (threats.length || this._near(this.legs[this.leg], 42))) { this._survey(); } }
     // a track is off: it can't go anywhere, so it keeps its front to them till that is mended
     const lame = this.inside.lame && threats.length ? { mode: 'hold', face: this._face(Math.atan2(threats[0][1].y - this.y, threats[0][1].x - this.x)) } : null;
-    this._applyDrive(dt, lame || (threats.length ? this._fight(dt, threats) : this._march(dt)));
+    // about to be loaded with somebody in its sights: without a turret it has to turn to them, and a long shot is better from a halt
+    const halt = sees && this.open && this.due < 0.9 && (this.spec.fixedTurret || (!this.way.slides && this.reloadTime * this.loads > 3 && far(this, player) > 80)) ? { mode: 'hold', face: Math.atan2(player.y - this.y, player.x - this.x) } : null;
+    this._applyDrive(dt, lame || halt || (threats.length ? this._fight(dt, threats) : this._march(dt)));
     return this._lay(dt, player, mark, threats);
   }
 
@@ -263,9 +270,9 @@ export class Bot extends Foe {
   _fight(dt, threats) {
     const [t, k] = threats.find(([q]) => q === this.quarry) || threats[0], face = this._face(Math.atan2(k.y - this.y, k.x - this.x)), spot = this.spot; this.stayT = 0;
     if (!spot) { return { mode: 'hold', face }; }
-    // loading takes a while and there is somewhere to do it: out of sight, and back just in time
+    // the careful ones and the badly hurt: loading takes a while and there is somewhere to do it: out of sight, and back just in time
     const pace = Math.max(2.5, (this.maxSpeed / M) * 0.35), hide = this.hide, away = hide && hide.d > 2 ? hide.d / pace + 0.8 : 0, watched = threats.some(([, q]) => this.clock - (q.seen ?? -99) < 1.5) || this.clock - (this.hitT ?? -99) < 5;
-    if (away && watched && !this.ducked && this.due > away * 2 + 0.7 && (this.there || this._near(spot, 12))) { this.ducked = true; } else if (this.ducked && (!away || this.due < away + 0.2)) { this.ducked = false; }
+    if (away && watched && !this.ducked && (this.way.shy > 1 || this.hp < this.maxHp * 0.45) && this.due > away * 2 + 1.5 && (this.there || this._near(spot, 12))) { this.ducked = true; } else if (this.ducked && (!away || this.due < away + 0.2)) { this.ducked = false; }
     // hurt, and seen by more than it can take on: stay down until they come
     const low = this.hp < this.maxHp * 0.25 && away && threats.length > 1 && this.clock - (this.hitT ?? -99) < 9; if (low) { this.ducked = true; }
     const to = this.ducked ? hide : spot, d = Math.hypot(to.x - this.x, to.y - this.y); if (to === spot && d < 2.6 * M) { this.there = true; }
@@ -295,29 +302,38 @@ export class Bot extends Foe {
     if (sees) { aim = Math.atan2(mark.y - this.y, mark.x - this.x); } else if (k) { this.sweep += dt * 1.1; aim = Math.atan2(k.y - this.y, k.x - this.x) + Math.sin(this.sweep) * Math.min(0.5, (this.clock - k.at) * 0.05); } else { this.sweep += dt * 0.55; aim = this.angle + Math.sin(this.sweep) * 0.75; }
     if (this.spec.fixedTurret) { this.fixedTurn = clamp(angleDelta(this.angle, aim) * 4, -1, 1); if (!sees && !k) { this.fixedTurn *= 0.3; } this.turret = this.angle; } else { const step = (this.alert > 0 ? 2.8 : 1.2) * dt; this.turret = (this.turret + clamp(angleDelta(this.turret, aim), -step, step) + TAU * 2) % TAU; }
     if (this.reload > 0) { this.reload -= dt; }
-    if (!sees || this.spotT < 0.6 || this.reload > 0 || this.layT > 0) { this.sure = 0; return null; }
-    // laid well enough to hit what it goes for? It waits a moment for the circle to close, not for ever
-    this.sure += dt; const d = far(this, t), round = Math.tan(this.spread) * d; if (round > 0.75 && d > 25 && this.sure < this.calms) { return null; }
-    if (this.good < 0.06 && this.dull < 12) { return null; }                                                                      // nothing gives there: it is on its way round
+    if (!sees || this.spotT < this.notice || this.reload > 0 || this.layT > 0) { this.sure = 0; return null; }
+    // loaded, and it has somebody: out with it. Only where that would be a shell wasted does it give the circle, or a better shell, a moment
+    this.sure += dt; const wide = Math.tan(this.spread) * far(this, t); if (wide > DOUBT.wide && this.sure < DOUBT.close) { return null; }
+    if (this.good < 0.06 && this.sure < DOUBT.plate) { return null; }
     return { fire: true };
   }
 
   /** Its turn. Returns a shell when it fires. */
   live(dt) {
     this._choose(dt);
-    const k = this.known.get(this.quarry); if (k && this.clock - (k.seen ?? -99) < 14) { this.sawAt = Math.max(this.sawAt ?? -99, this.time3 - 5); }          // back from behind a hill it knows where to lay the gun
+    // how soon it can be on this one: at once if it knew where to lay the gun, back from behind a hill
+    const k = this.known.get(this.quarry); if (!this.seen) { this.notice = k && this.clock - (k.seen ?? -99) < 14 ? NOTICE.known : NOTICE.fresh + NOTICE.far * Math.min(1, far(this, this.quarry) / SIGHT); } this.sawAt = this.time3;
     const shot = super.live(dt, this.quarry, this.friends, true); this.calmT = 0;                                                  // no mending
     this.vx = Math.cos(this.angle) * this.speed; this.vy = Math.sin(this.angle) * this.speed;
-    if (shot) { this.sure = this.dull = 0; if (this.spec.clip && --this.left > 0) { this.layT = Math.max(PACE.least, this.spec.clip.gap * 1.5); } else { this._refill(1 + (PACE.far / PACE.calm) * Math.min(1, far(this, this.quarry) / SIGHT) + Math.random() * 0.1); } this.reload = this.layT; this.calms = clamp(this.layT * 0.3, 0.3, 2.4); }
+    this._free(dt);
+    if (shot) { this.sure = this.dull = 0; if (this.spec.clip && --this.left > 0) { this.layT = Math.max(PACE.least, this.spec.clip.gap); } else { this._refill(1); } this.reload = this.layT; }
     // what it has in the gun does nothing to this one, and another shell would: out with it
-    else if (this.next && this.dull > 2.5 && this.reload <= 0 && !(this.layT > 0)) { this._refill(0.5); this.reload = this.layT; }
+    else if (this.next && this.dull > 0.5 && this.reload <= 0 && !(this.layT > 0)) { this._refill(SWAP); this.reload = this.layT; }
     return shot;
   }
 
-  /** Loads, with whatever suits what it is after. `k`: times what that takes this crew. */
+  /** Wedged between a rock and a fence: wants to go and doesn't. It backs out, turning one way and next time the other. */
+  _free(dt) {
+    const s = this.stand ||= { x: this.x, y: this.y, t: 0, n: 0 }; if (Math.hypot(this.x - s.x, this.y - s.y) > 2.5 * M) { s.x = this.x; s.y = this.y; s.t = 0; s.n = 0; return; }
+    if (Math.abs(this.throttle) < 0.3 || this.inside.lame) { return; } s.t += dt; if (s.t < 2.5) { return; }
+    s.t = 0; this.reverseT = 1 + 0.5 * Math.min(3, ++s.n); this.reverseTurn = s.n % 2 ? 1 : -1; this.path = null;
+  }
+
+  /** Loads, with whatever suits what it is after. `k`: the share of the time that takes. */
   _refill(k) {
     const { clip } = this.spec; if (clip) { this.left = clip.size; }
-    this.layT = Math.max(clip ? 0 : PACE.least * this.slower, this.reloadTime * this.loads * (clip ? PACE.clip : PACE.calm * k)); if (this.next) { this.load3(this.next); this.next = null; this.gridT = 0; this.dull = 0; }
+    this.layT = Math.max(PACE.least, this.reloadTime * this.loads * (clip ? PACE.clip : PACE.calm) * k); if (this.next) { this.load3(this.next); this.next = null; this.gridT = 0; this.dull = 0; }
   }
 
   comeBack() { return false; }
