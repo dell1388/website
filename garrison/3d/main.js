@@ -579,7 +579,7 @@ class Game {
     this.shells = this.shells.filter((b) => {
       // everything with a hull is in its way; what it can't hurt (wrecks, its own side, your parked tanks for them) just stops it
       const against = [...foes.filter((f) => f !== b.by || b.glanced), ...(battle ? [] : this.garage.list), ...(b.by === me && !b.glanced ? [] : [me])], fair = (t) => !t.dead && t !== b.by && !(b.glanced && t.parked) && (battle ? battle.hostile(b.by, t) : b.team === 'player' ? true : t === me);
-      const hit = leg(this.block, b.p, b.v, b.spent ? [] : against, dt, true);
+      const hit = leg(this.block, b.p, b.v, b.spent ? [] : against, dt, true, b.glanced);
       b.life -= dt;
       if (!b.spent && b.inside <= 0) { fx.shed(b, hit ? hit.l / b.v.length() : dt); }                                              // nothing to see until it is out of the barrel
       b.inside -= b.v.length() * dt;

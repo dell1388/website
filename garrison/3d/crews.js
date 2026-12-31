@@ -478,12 +478,13 @@ export function flight(block, p, v, tanks, time = 0.7, step = 0.07) {
   return { p: a, t: time, tank: null, wall: null, sky: true };
 }
 
-/** One short straight leg of it. */
-export function leg(block, a, u, tanks, dt, trees = false) {
+/** One short straight leg of it. `off`: a tank it has just skipped off: on its way out from behind a track or a skirt of that one, those don't stop it. */
+export function leg(block, a, u, tanks, dt, trees = false, off = null) {
   const d = u.clone(); d.y -= 0.5 * G * dt; const l = d.length() * dt; d.normalize();
   let best = ray(block, a, d, l, { trees }), out = best && { l: best.t, wall: best };
   for (const tk of tanks) {
     const h = tk.model3.plateAt(a, d);
+    if (h && !h.mm && tk === off) { continue; }
     if (h && h.t <= l && (!out || h.t < out.l)) { out = { l: h.t, tank: tk, plate: h }; }
   }
   return out ? { ...out, d, p: a.clone().addScaledVector(d, out.l) } : null;
