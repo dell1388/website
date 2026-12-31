@@ -7,6 +7,7 @@
 import { PLAYER_TANKS, REPLACED } from './base/content/tanks.js';
 import { MOTOR_POOL } from './base/content/site.js';
 import { TILE } from './base/world/world.js';
+import { PLAIN } from './far.js';
 import { rectPoly, bbox } from './base/world/geom.js';
 import { load, save, loadJSON, saveJSON } from './base/core/storage.js';
 import { TREE, nationOf } from './quests.js';
@@ -67,7 +68,7 @@ export class Garage {
 
   keep(id) { save(KEY, id); saveJSON(LAST, this.last); }
 
-  show(x, z, zoom) { for (const p of this.list) { const d = Math.hypot(p.bay.x / M - x, p.bay.y / M - z); p.near = p.model3.root.visible = d < 260; p.model3.fineLines(d < 75 * zoom, d < 42 * zoom); } }
+  show(x, z, zoom, far) { for (const p of this.list) { const d = Math.hypot(p.bay.x / M - x, p.bay.y / M - z); p.near = p.model3.root.visible = d < far; p.model3.fineLines(d < 75 * zoom, d < 42 * zoom); p.model3.plain(d > PLAIN * zoom, true); } }
 
   /** You are elsewhere (steppe.js). */
   hide() { for (const p of this.list) { p.near = p.model3.root.visible = false; } }

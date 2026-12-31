@@ -13,13 +13,12 @@ import { makeRng, TAU } from './base/core/rng.js';
 import { STAND, FINE, REACH, masonry, worn, metres, M } from './block.js';
 import { Trees, Grass, woods } from './country.js';
 import { Mesher, shade, mix } from './mesh.js';
+import { ROUND } from './far.js';
 import { Tris } from './solid.js';
 import { Group, Mesh, MeshLambertMaterial, MeshBasicMaterial, BufferGeometry, Float32BufferAttribute, CanvasTexture, SRGBColorSpace, Matrix4, Quaternion, Vector3 } from './vendor/three.js';
 
 const CELL = 40, BUMP = 0.75, SNOW = '#e6e5e0', DARK = '#332e27', STRAW = '#b39a5c', PLAIN = '#a39a82';
 const HX = SIZE.w / 2, HZ = SIZE.h / 2;
-/** m the eye reaches here, on a computer, and where the haze begins: further than in the city, there is more to see. A phone keeps what it has. */
-const AIR = { reach: 420, near: 110 };
 
 /* ------------------------------------------------------------------ the ground under it all */
 
@@ -193,7 +192,7 @@ function land(block, mat) {
 
 /** Level ground from there to where the haze closes, and woods on the skyline. */
 function beyond(group) {
-  const m = new Mesher(), rng = makeRng(8), F = { x0: -PAST, z0: -PAST, x1: SIZE.w + PAST, z1: SIZE.h + PAST }, R = 520, y = -1.12, q = (a, b, c, d) => m.quad([a, y, b], [c, y, b], [c, y, d], [a, y, d], [0, 1, 0], PLAIN);
+  const m = new Mesher(), rng = makeRng(8), F = { x0: -PAST, z0: -PAST, x1: SIZE.w + PAST, z1: SIZE.h + PAST }, R = ROUND, y = -1.12, q = (a, b, c, d) => m.quad([a, y, b], [c, y, b], [c, y, d], [a, y, d], [0, 1, 0], PLAIN);
   q(F.x0 - R, F.z0 - R, F.x1 + R, F.z0 + 2); q(F.x0 - R, F.z1 - 2, F.x1 + R, F.z1 + R); q(F.x0 - R, F.z0, F.x0 + 2, F.z1); q(F.x1 - 2, F.z0, F.x1 + R, F.z1);
   const cx = SIZE.w / 2, cz = SIZE.h / 2, rx = (F.x1 - F.x0) / 2, rz = (F.z1 - F.z0) / 2;
   for (let i = 0; i < 260; i++) { const a = (i / 260) * TAU, c = Math.cos(a), s = Math.sin(a), e = Math.min(rx / Math.abs(c || 1e-6), rz / Math.abs(s || 1e-6)) + rng.range(-20, 70); if (Math.sin(a * 5 + 1) + Math.sin(a * 11) < -0.5) { continue; } woods(m, rng, cx + c * e, cz + s * e, 1.7); }
@@ -298,18 +297,17 @@ function chart(block, canvas, art, trees, k) {
 /** Out of the city and onto the steppe. `g` is the game. Returns the block it is on from now on. */
 export function enter(g) {
   const b = g.field ||= raise(g.scene, g.small);
-  g.away = { block: g.block, plan: g.plan, fires: g.fx.fires, reach: g.reachM, near: g.scene.fog.near, hid: g.scene.children.filter((o) => o.visible && (o === g.block.group || o.userData.town)) };
+  g.away = { block: g.block, plan: g.plan, fires: g.fx.fires, hid: g.scene.children.filter((o) => o.visible && (o === g.block.group || o.userData.town)) };
   for (const o of g.away.hid) { o.visible = false; } b.group.visible = true; g.garage.hide();
   g.block = g.fx.block = b; g.fx.fires = b.fires.map((f) => ({ ...f, t: 0, forever: true })); g.plan = b.plan; g.marks.on(b.ground);
-  if (!g.small && g.reachM >= 330) { g.reachM = AIR.reach; g.scene.fog.near = AIR.near; g.scene.fog.far = AIR.reach + 10; } g.showT = 0;
+  g.showT = 0;
   return b;
 }
 
 export function leave(g) {
   const w = g.away; if (!w) { return; } g.away = null; g.field.group.visible = false; for (const o of w.hid) { o.visible = true; }
   g.block = g.fx.block = w.block; g.fx.fires = w.fires; g.plan = w.plan; g.marks.on(w.block.ground);
-  // if this machine had to see less far out there, it does here too
-  g.reachM = Math.min(w.reach, g.reachM); g.scene.fog.near = w.near; g.scene.fog.far = g.reachM + 10; g.showT = 0;
+  g.showT = 0;
 }
 
 /** Names on the big map. X, Y: from px to its own. */

@@ -85,6 +85,8 @@ every browser: no `Math.random`, no difference for phones. Test: `node garrison-
 
 In Garrison no shell skips off a plate it meets at less than 65° from square on (`FLAT`). Solid shot from a gun over three times as wide as a plate is thick never skips off it, and a shell that has skipped off one tank can hit once more
 (`OVER`, `GLANCE`, `3d/shells.js`). A turret's turn rate counts from the hull it sits on (`swing`, `3d/crews.js`).
+How far everything is drawn, the haze that goes with it and how much open ground lies round a map are in `3d/far.js`, for all maps: 900 m on a computer, 600 on a phone, and
+never under 500 unless a phone can't keep up.
 In a 5v5 loading takes `SLOW` (1.5, `3d/battle.js`) times as long, for you and the bots, on top of a hit ammo rack; the gap between two shells of a clip stays. Outside it is as ever.
 
 A crew, in the 5v5 or not, is aware of a tank that is inside its radius (`sight`, `3d/base/entities/enemy.js`; `SIGHT` in the 5v5) with no wall, hill or

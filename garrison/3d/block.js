@@ -21,6 +21,7 @@ import { TONES as MAP_TONES, FONT } from './base/render/palette.js';
 import { Ground } from './base/render/ground.js';
 import { makeRng, TAU, clamp } from './base/core/rng.js';
 import { Mesher, shade, mix } from './mesh.js';
+import { ROUND } from './far.js';
 import { Tris } from './solid.js';
 import { hulk } from './tanks.js';
 import { clearRange, SOLID_OUT, STAND_OUT, REACH_OUT, izba, edging, woods, Trees, Grass } from './country.js';
@@ -369,7 +370,7 @@ function settPicture() {
 
 /** Bare ground out to where the haze takes over: ash to the west, snow over the river. */
 function plain(world, far) {
-  const m = new Mesher(), R = 420, F = { x0: far.x0 / M, z0: far.y0 / M, x1: far.x1 / M, z1: far.y1 / M }, y = -2.3, ash = '#b9b2a2', snow = '#dcdad2';
+  const m = new Mesher(), R = ROUND, F = { x0: far.x0 / M, z0: far.y0 / M, x1: far.x1 / M, z1: far.y1 / M }, y = -2.3, ash = '#b9b2a2', snow = '#dcdad2';
   const top = world.riverX(far.y0) / M, end = world.riverX(far.y1) / M, q = (a, b, c, d, k) => m.quad([a, y, b], [c, y, b], [c, y, d], [a, y, d], [0, 1, 0], k);
   q(F.x0 - R, F.z0 - R, top, F.z0 + 1, ash); q(top, F.z0 - R, F.x1 + R, F.z0 + 1, snow); q(F.x0 - R, F.z1 - 1, Math.min(end, F.x1 + R), F.z1 + R, ash);
   q(F.x0 - R, F.z0, F.x0 + 1, F.z1, ash); q(F.x1 - 1, F.z0, F.x1 + R, F.z1, snow); q(F.x0, F.z0, F.x1, F.z1, ash);

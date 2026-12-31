@@ -37,6 +37,7 @@ import { Beasts } from './beasts.js';
 import { Quests, QUESTS } from './quests.js';
 import { TreeScreen, tally } from './tree.js';
 import { Marks, Trails, Snow } from './trace.js';
+import { SEE, haze, PLAIN } from './far.js';
 import { Battle } from './battle.js';
 import { names } from './steppe.js';
 import { Live } from './live.js';
@@ -62,7 +63,6 @@ const CIRCLE = 4;
 const RAM = 1.5;                        // what a crash costs against the main page's rule, whose tanks go nearly twice as fast: the same share of health at full speed
 /** How the eye behind the tank rides: m/s² it follows at once, how stiffly it catches up with the rest, how slowly bumps reach it, m it may trail. */
 const RIDE = { hold: 26, stiff: 13, bumps: 5, far: 1.1 };
-const SEE = 330;                                                         // m: the haze closes at 340
 
 /** A picture, smaller. */
 const shrunk = (from, w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(from, 0, 0, w, h); return c; };
@@ -80,8 +80,8 @@ class Game {
     this.gl.shadowMap.enabled = true; this.gl.shadowMap.type = PCFShadowMap;
     this.sharp = Math.min(devicePixelRatio || 1, small ? 1.5 : 2); this.sharpest = this.sharp;
 
-    this.scene = new Scene(); this.scene.fog = new Fog(HAZE, 70, 340); this.scene.background = new Color(HAZE);
-    this.cam = new PerspectiveCamera(FOV, 1, 0.25, 700);
+    this.scene = new Scene(); this.scene.fog = new Fog(HAZE, 1, 2); this.scene.background = new Color(HAZE);
+    this.cam = new PerspectiveCamera(FOV, 1, 0.4, 2200);
     this._light(small);
 
     this.block = buildBlock({ sharp: small ? 0.6 : 1 }); this.start = this.block.world.spawn;
@@ -100,7 +100,7 @@ class Game {
     this.pads = new Pads(this.block, this.scene, $('signs'), RIDES.map((r) => ({ ...r, go: r.go || [this.start.x / TILE, this.start.y / TILE, this.start.angle] })));
 
     this.shells = []; this.flying = []; this.look = { yaw: this.start.angle, pitch: -0.06 }; this.side = { yaw: 0, pitch: 0 }; this.back = clamp(+load('garrison3d.back') || (small ? 9.5 : 10.5), ...BACK); this.zoom = this.opens = ZOOMS.indexOf(matchMedia('(pointer: coarse)').matches ? 4 : 2); this.inScope = false; this.shake = 0; this.sway = { x: [0, 0, 0], v: [0, 0, 0], ride: 0 };
-    this.rams = new Rams(RAM); this.aim = new Vector3(); this.layTo = new Vector3(); this.time = 0; const was = loadJSON('garrison3d.score'); this.score = [0, 1].map((i) => (was && was[i] > 0 ? Math.floor(was[i]) : 0)); this.state = 'ready'; this.reachM = small ? 250 : SEE; this.scene.fog.far = this.reachM + 10; this.showT = 0; this.stats = { fired: 0, hit: 0, px: 0, opened: 0, ...loadJSON('garrison3d.stats') }; this.logs = { dealt: [], taken: [] }; this.swapT = 0;
+    this.rams = new Rams(RAM); this.aim = new Vector3(); this.layTo = new Vector3(); this.time = 0; const was = loadJSON('garrison3d.score'); this.score = [0, 1].map((i) => (was && was[i] > 0 ? Math.floor(was[i]) : 0)); this.state = 'ready'; this.reachM = small ? SEE.small : SEE.reach; haze(this.scene, this.reachM); this.showT = 0; this.stats = { fired: 0, hit: 0, px: 0, opened: 0, ...loadJSON('garrison3d.stats') }; this.logs = { dealt: [], taken: [] }; this.swapT = 0;
     this.plan = planOf(this.block, small ? 1.5 : 2); this.map = $('map'); this.chart = $('chart');
     this.controls = new Controls(this.view, {
       playing: () => this.state === 'play', pause: () => this.pause(), mute: () => this.mute(), reset: () => { if (this.battle) { this.say('No way back', 'in a 5v5 you fight on from where you are'); return; } this.me.home(); this.look.yaw = this.start.angle; }, chart: () => this.unfold(), loose: (on) => document.body.classList.toggle('loose', on), beasts: () => { if (!this.tree.open) { this.beasts.toggle(!this.beasts.open); } }, tree: () => { if (!this.beasts.open) { this.tree.toggle(); } }, log: () => $('log').classList.toggle('shut'), mend: () => this._mend(), take: () => this.battle?.ask(), shell: (i) => this._arm(i),
@@ -155,8 +155,8 @@ class Game {
     const { x, z } = this.cam.position, zoom = this.inScope ? ZOOMS[this.zoom] : 1, fine = Math.min(this.reachM, (this.small ? 55 : 80) * (this.lean ? 0.6 : 1) * zoom);
     // the more it magnifies the less it takes in: whole trees far off, but only where it points
     this.block.show(x, z, this.reachM, fine, zoom > 2 ? { x: this.dir.x, z: this.dir.z, near: 50, wide: Math.cos(0.12 + Math.atan(Math.tan((this.cam.fov * Math.PI) / 360) * Math.max(1, this.cam.aspect))) } : null);
-    for (const f of this.crews) { const d = Math.hypot(f.x / M - x, f.y / M - z); f.near = d < this.reachM; f.model3.root.visible = f.near; const k = f.fine ? 1.1 : 1, j = f.links ? 1.1 : 1; f.fine = d < 75 * zoom * k; f.links = d < 42 * zoom * j; f.model3.fineLines(f.fine, f.links); }
-    if (!this.battle) { this.garage.show(x, z, zoom); }
+    for (const f of this.crews) { const d = Math.hypot(f.x / M - x, f.y / M - z); f.near = d < this.reachM; f.model3.root.visible = f.near; const k = f.fine ? 1.1 : 1, j = f.links ? 1.1 : 1; f.fine = d < 75 * zoom * k; f.links = d < 42 * zoom * j; f.model3.fineLines(f.fine, f.links); f.model3.plain(d > PLAIN * zoom, !f.visible); }
+    if (!this.battle) { this.garage.show(x, z, zoom, this.reachM); }
   }
 
   /* ------------------------------------------------------------------ the scene */
@@ -191,7 +191,7 @@ class Game {
     for (const m of [this.me.model3, ...this.crews.map((f) => f.model3), ...Object.values(this.garage.models)]) { m.rim.uniforms.size.value.set(w, h); }
   }
 
-  /** Too slow? Draw fewer pixels, then plainer trees and no grass, then less of the distance, then no shadows. Never the other way within a visit, so it doesn't see-saw. */
+  /** Too slow? Draw fewer pixels, then plainer trees and no grass, then less of the distance (far.js), then no shadows. Never the other way within a visit, so it doesn't see-saw. */
   _pace(ms) {
     this.frames.push(ms); if (this.frames.length < 90) { return; }
     const f = this.frames.sort((a, b) => a - b), typical = f[45]; this.frames = [];
@@ -199,9 +199,13 @@ class Game {
     if (typical < 21 || this.state !== 'play') { return; }
     if (this.sharp > this.sharpest * 0.56) { this.sharp = Math.max(this.sharpest * 0.55, this.sharp * (typical > 32 ? 0.7 : 0.85)); this.fit(); }
     else if (!this.lean) { this.lean = true; this.block.grass.off(); }
-    else if (this.reachM > 200) { this.reachM -= 60; this.scene.fog.far = this.reachM + 10; }
+    else if (this.reachM > SEE.least) { this._reach(SEE.least); }
     else if (this.sun.castShadow && typical > 28) { this.sun.castShadow = false; }
+    else if (this.small && typical > 34 && this.reachM > SEE.last) { this._reach(SEE.last); }
   }
+
+  /** See less far, a step at a time. */
+  _reach(to) { this.reachM = Math.max(to, this.reachM - 200); haze(this.scene, this.reachM); this.showT = 0; }
 
   /* ------------------------------------------------------------------ start, stop */
 
@@ -265,8 +269,8 @@ class Game {
     for (const k of this.tanks) { k.model3.wind(); }
     this._camera(dt); this._show(dt);
     this.block.trees.draw(this.cam.position, this.seat.model3.root.position);
-    this.block.work(this.seat.x / M, this.seat.y / M, this.state === 'play' && !(this.battle && this.battle.held) ? 3 : 14, this.state === 'play' ? 220 : Infinity);
-    this.fx.lens(innerHeight * this.sharp, this.cam.fov, this.inScope ? Math.min(16, ZOOMS[this.zoom] * 2) : 0); this.fx.step(rest ? 0 : dt, this.cam.position);
+    this.block.work(this.seat.x / M, this.seat.y / M, this.state === 'play' && !(this.battle && this.battle.held) ? 3 : 14);
+    this.fx.lens(innerHeight * this.sharp, this.cam.fov, this.inScope ? Math.min(16, ZOOMS[this.zoom] * 2) : 0, this.scene.fog); this.fx.step(rest ? 0 : dt, this.cam.position);
     this._shadow(); this.snow.step(rest ? 0 : dt, this.cam, innerHeight * this.sharp); this.trails.step(on ? dt : 0, this.shells);
     for (let i = 0; i < this.fx.streaks.length; i++) { const b = this.shells[i], out = b && b.inside <= 0; this.fx.tracer(i, out && (b.at || b.p), out && b.v); }
     this._hud(dt);
@@ -391,7 +395,7 @@ class Game {
     const s = Math.min(9, this.shake), w = performance.now() * 0.047, side = this.inScope ? 0 : Math.sin(w * 1.3) * s * 0.016, up = this.inScope ? 0 : Math.sin(w) * s * 0.016, roll = Math.sin(w * 0.8) * s * (this.inScope ? 0.0018 : 0.0012), h = Math.hypot(d.x, d.z) || 1;
     this.cam.position.set(eye.x - (d.z / h) * side, eye.y + up, eye.z + (d.x / h) * side); this.cam.up.set(-(d.z / h) * roll, 1, (d.x / h) * roll);
     this.cam.lookAt(this.cam.position.x + d.x, this.cam.position.y + d.y, this.cam.position.z + d.z);
-    const fov = this.inScope ? (Math.atan(Math.tan((FOV * Math.PI) / 360) / ZOOMS[this.zoom]) * 360) / Math.PI : FOV, close = this.inScope ? 1 : 0.25;
+    const fov = this.inScope ? (Math.atan(Math.tan((FOV * Math.PI) / 360) / ZOOMS[this.zoom]) * 360) / Math.PI : FOV, close = this.inScope ? 1 : 0.4;
     if (this.cam.fov !== fov) { this.cam.fov = fov; this.cam.near = close; this.cam.updateProjectionMatrix(); this.showT = 0; }
     this.cam.updateMatrixWorld();
     this.me.model3.root.visible = !this.inScope;
@@ -410,7 +414,7 @@ class Game {
 
   /** The spot under the crosshair. */
   _findAim(dt = TICK) {
-    const d = this.dirNow, o = this._from().addScaledVector(d, this.inScope ? 0.5 : -1), far = Math.max(SEE, this.reachM), h = ray(this.block, o, d, far);
+    const d = this.dirNow, o = this._from().addScaledVector(d, this.inScope ? 0.5 : -1), far = Math.max(SEE.reach, this.reachM), h = ray(this.block, o, d, far);
     let t = h ? h.t : far, tank = false;
     for (const f of this.crews) { if (!f.near || f === this.seat) { continue; } const p = f.model3.root.position, u = (p.x - o.x) * d.x + (p.y + 1.4 - o.y) * d.y + (p.z - o.z) * d.z; if (u < -6 || u > t + 6 || Math.hypot(o.x + d.x * u - p.x, o.y + d.y * u - p.y - 1.4, o.z + d.z * u - p.z) > 7) { continue; } const q = f.model3.plateAt(o, d); if (q && q.t < t) { t = q.t; tank = true; } }
     for (const f of this.garage.list) { if (f.near) { const q = f.model3.plateAt(o, d); if (q && q.t < t) { t = q.t; tank = true; } } }
@@ -483,10 +487,10 @@ class Game {
       this._within(foe, dt); if (foe.dead) { return; }
       const held = this.battle && this.battle.held && !foe.remote; if (held) { foe.reload = Math.max(0, foe.reload - dt); foe.pose(dt); } const shot = this.battle ? (held ? null : foe.live(dt)) : foe.live(dt, me, this.foes, foe.near);
       if (shot) { this.shells.push(shot); if (this.battle && this.battle.net) { this.battle.fired(shot); } fx.muzzle(shot.tip, shot.v.clone().normalize(), shot.gun); this.audio.enemyFire(foe.spec, this._px(shot.p)); this.shake += clamp(0.8 - this._px(shot.p) / 1200, 0, 0.5); }
-      if (foe.near) { this._dust(foe, dt); this._fell(foe); }
+      if (foe.near) { if (this._px(foe.model3.root.position) < 350 * M) { this._dust(foe, dt); } this._fell(foe); }
     }
     foe.eyeT -= dt;
-    if (foe.eyeT <= 0) { foe.eyeT = 0.12; const sees = !foe.dead && foe.near && (foe.ally || this._sees(foe)); foe.sawT = sees ? 0.4 : (foe.sawT || 0) - 0.12; foe.visible = !foe.dead && foe.near && foe.sawT > 0; if (sees) { foe.seenT = this.time; foe.seenAt = { x: foe.x, y: foe.y }; } foe.model3.outline(foe.visible ? (foe.ally ? '#2f93a3' : '#e2521f') : '#262a1d', foe.visible ? 2.4 : 1.3); }
+    if (foe.eyeT <= 0) { foe.eyeT = this._px(foe.model3.root.position) < 300 * M ? 0.12 : 0.24; const sees = !foe.dead && foe.near && (foe.ally || this._sees(foe)); foe.sawT = sees ? 0.4 : (foe.sawT || 0) - foe.eyeT; foe.visible = !foe.dead && foe.near && foe.sawT > 0; if (sees) { foe.seenT = this.time; foe.seenAt = { x: foe.x, y: foe.y }; } foe.model3.outline(foe.visible ? (foe.ally ? '#2f93a3' : '#e2521f') : '#262a1d', foe.visible ? 2.4 : 1.3); }
   }
 
   /** Trees in the way go over. */
@@ -515,7 +519,7 @@ class Game {
   /** What the marks on the screen go by. They follow what is there, but don't flicker with it: see _glide(), and a color or a word has to hold for a moment. */
   _reads(dt) {
     const l = this.lands, me = this.me, g = me.model3.point('gun', [0, 0, 0]); if (me.dead || !l) { this.reach3 = null; this.word = null; return; }
-    this.reach3 = this._glide(this.reach3, clamp(l.p.distanceTo(g), 1, Math.max(SEE, this.reachM)), !!l.tank, dt);
+    this.reach3 = this._glide(this.reach3, clamp(l.p.distanceTo(g), 1, Math.max(SEE.reach, this.reachM)), !!l.tank, dt);
     const o = l.odds, parked = l.tank && l.tank.parked, friend = l.tank && l.tank.ally && !l.tank.dead, short = !l.tank && !l.sky && this.aim.distanceTo(g) - l.p.distanceTo(g) > 6 && me.off < 0.03;
     const now = { say: o ? o.say : parked ? 'mine' : friend ? 'friend' : short ? 'short' : '', plate: o ? l.plate.name : parked || friend ? l.tank.spec.name : '', mm: o ? Math.round(o.say === 'burst' ? taken(l.tank, o.harm) : o.worth) : 0, off: o && o.off < 1 && o.say !== 'no' ? Math.round((o.off || 0) * 20) * 5 : 0 }, w = this.word ||= { ...now, t: 0, u: 0 };
     w.u -= dt;
