@@ -27,6 +27,8 @@ async function fight(ta = 't3457', tb = 't3457', time = 300) {
   w.at = [1000, 1000]; e.at = [1200, 1000]; for (const p of [w, e]) { p.c = 0; p.beat = setInterval(() => { if (p.w.readyState === 1) { p.say({ t: 's', c: p.c += 50, k: five(...p.at) }); } }, 50); p.say({ t: 'ready', time }); }
   assert.equal((await w.hear('go')).in, 5); await e.hear('go'); return [w, e];
 }
+/** What finished somebody. */
+const q0 = (got) => got.filter((m) => m.t === 'x' && m.out);
 const over = (...l) => l.forEach((p) => { clearInterval(p.beat); p.w.close(); });
 const Q = { k: 'hull', p: [0, 1, 0], n: [1, 0, 0], d: [-1, 0, 0], a: 'through', m: 'Upper front', f: 'front', mm: 50, sl: 0.5, sp: 0, w: 60, ro: 150, th: [], g: 0, o: 0, br: [] };
 const fired = (s, n = 0, r = 0, x = 125) => ({ t: 'f', c: 1, s, n, r, p: [x, 1.5, 125], v: [900, 0, 0] }), hit = (s, n, d, q = {}) => ({ t: 'h', c: 1, i: s, s, n, d, q: { ...Q, ...q } });
@@ -68,6 +70,7 @@ const all = [
     await wait(5200); const d = 220; let left = 1050 + 0; w.say(fired(1)).say(hit(1, 5, d)); const [x, y] = [await w.hear('h'), await e.hear('h')]; assert.deepEqual(x, y); assert.equal(x.hp, left -= d); assert.equal((await e.hear('f')).s, 1);
     w.say(hit(1, 5, d)).say(hit(99, 5, d)).say(hit(1, 1, d)); w.say(fired(2, 1)).say(hit(2, 6, 0, { a: 'ricochet' })).say(hit(2, 7, 60)).say(hit(2, 8, 60)); await wait(300); assert.equal(e.got.filter((m) => m.t === 'h').length, 2);          // twice, unknown shell, own side: nothing; a ricochet once more
     for (let n = 0; n < 5; n++) { for (let i = 0; i < 9; i++) { w.say({ t: 'x', c: 1, n: 0, d: 0, by: null }); } e.say({ t: 'x', c: 1, n, d: 5000, by: n % 2 ? 2 : null }); } const [p, q] = [await w.hear('end'), await e.hear('end')]; assert.deepEqual(p, q); assert.equal(p.won, 0); assert.equal(p.why, 'out'); assert.equal(p.all.filter((t) => t[1]).length, 5); assert.equal(p.all[2][3], 2);
+    const last = q0(e.got); assert.equal(last.length, 5); assert.ok(last.every((m) => m.d > 0 && m.d < 5000)); assert.equal(p.all[2][2], last.filter((m) => m.by === 2).reduce((s, m) => s + m.d, 0));          // a blow counts for no more than what was left
   }); over(w, e); },
   async () => { const [w, e] = await fight(); await run('no gun fires quicker or hits harder than it can', async () => {
     await wait(5200); for (let s = 1; s < 20; s++) { w.say(fired(s)); } await wait(300); const n = e.got.filter((m) => m.t === 'f').length; assert.ok(n >= 1 && n <= 3, `${n} shells`); w.say(hit(1, 5, 5000)); assert.equal(await w.gone(), 1008); await e.hear('hold');

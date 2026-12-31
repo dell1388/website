@@ -67,6 +67,9 @@ const SEE = 330;                                                         // m: t
 /** A picture, smaller. */
 const shrunk = (from, w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(from, 0, 0, w, h); return c; };
 
+/** What a blow of `n` really takes off a tank: no more than it has left. Whatever is shown or counted goes by this (the owner, December 2026). */
+const taken = (tk, n) => { const left = Math.max(0, Math.ceil(tk.hp)); return n && tk.hp - n < 1 ? left : n; };
+
 class Game {
   constructor() {
     const small = matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 500;
@@ -513,7 +516,7 @@ class Game {
     const l = this.lands, me = this.me, g = me.model3.point('gun', [0, 0, 0]); if (me.dead || !l) { this.reach3 = null; this.word = null; return; }
     this.reach3 = this._glide(this.reach3, clamp(l.p.distanceTo(g), 1, Math.max(SEE, this.reachM)), !!l.tank, dt);
     const o = l.odds, parked = l.tank && l.tank.parked, friend = l.tank && l.tank.ally && !l.tank.dead, short = !l.tank && !l.sky && this.aim.distanceTo(g) - l.p.distanceTo(g) > 6 && me.off < 0.03;
-    const now = { say: o ? o.say : parked ? 'mine' : friend ? 'friend' : short ? 'short' : '', plate: o ? l.plate.name : parked || friend ? l.tank.spec.name : '', mm: o ? Math.round(o.say === 'burst' ? o.harm : o.worth) : 0, off: o && o.off < 1 && o.say !== 'no' ? Math.round((o.off || 0) * 20) * 5 : 0 }, w = this.word ||= { ...now, t: 0, u: 0 };
+    const now = { say: o ? o.say : parked ? 'mine' : friend ? 'friend' : short ? 'short' : '', plate: o ? l.plate.name : parked || friend ? l.tank.spec.name : '', mm: o ? Math.round(o.say === 'burst' ? taken(l.tank, o.harm) : o.worth) : 0, off: o && o.off < 1 && o.say !== 'no' ? Math.round((o.off || 0) * 20) * 5 : 0 }, w = this.word ||= { ...now, t: 0, u: 0 };
     w.u -= dt;
     if (now.say === w.say && now.plate === w.plate) { w.t = 0; if ((now.mm !== w.mm || now.off !== w.off) && w.u <= 0) { w.mm = now.mm; w.off = now.off; w.u = 0.15; } }
     else { w.t += dt; if (w.t > (w.say && !now.say ? 0.12 : 0.06)) { Object.assign(w, now, { t: 0, u: 0.15 }); } }
@@ -538,6 +541,7 @@ class Game {
     const { me, battle } = this; if (me.dead || foe.dead || me.shield > 0) { return; }
     const far = Math.hypot(foe.x - me.x, foe.y - me.y) > 300, r = this.rams.meet(me, foe, hit ? 0 : far ? 99 : Math.max(0.01, touch(me, foe).gap / M), hit ? hit.closing : 0, this.time); if (!r) { return; }
     if (battle && battle.net) { battle.rammed(foe, r, hit); return; }
+    r.a = taken(me, r.a); r.b = taken(foe, r.b);
     const [mine, its] = r.tons, down = me.hp - r.a < 1, gone = foe.hp - r.b < 1, row = (damage, dead, t) => ({ ram: true, damage, dead, speed: r.speed, tons: t, thin: [] });
     if (!foe.dummy) { me.exposedT = EXPOSED; foe.rouse(me); } me.calm = 0;
     this._log('dealt', foe, foe.spec.name, row(r.b, gone, [mine, its])); this._log('taken', foe, foe.spec.name, row(r.a, down, [its, mine]));
@@ -656,7 +660,7 @@ class Game {
     if (r.damage) { tk.hitFlash3 = 1; }
     // and what it broke in there
     const crit = told ? told.crit : me.shield > 0 && !mine ? { broke: [], more: 0 } : tk.inside.take(hit.plate, r, hit.p, hit.d, b);
-    if (crit.more) { r = { ...r, damage: r.damage + crit.more }; }
+    r = { ...r, damage: taken(tk, r.damage + (crit.more || 0)) };
     const dead = tk.hp - r.damage < 1; if (dealt || !mine) { this._tells(tk, hit, b, r); }
     if (dealt || !mine) { this._log(mine ? 'dealt' : 'taken', mine ? tk : b.by, mine ? tk.spec.name : b.spec.name, { ...r, broke: crit.broke, dead, glanced: !!b.glanced, pen: b.pen, gun: `${b.spec.gun} mm ${KINDS[b.ammo].name} ${b.round}`, far: Math.hypot(hit.p.x - b.from.x, hit.p.z - b.from.z) }); }
     if (!dead) { this._broke(tk, crit.broke, hit); }
@@ -691,7 +695,7 @@ class Game {
     const far = reach(b.gun);
     for (const t of this.battle ? this.battle.against(b.by) : b.team === 'player' ? this.foes : [this.me]) {
       if (t === but || t.dead || Math.hypot(t.x / M - p.x, t.y / M - p.z) > far + 6 || (t === this.me && t.shield > 0)) { continue; }
-      const q = p.clone().applyMatrix4(t.model3.inv.hull), { f, b: r, hw } = t.model3.d.foot, d = Math.hypot(Math.max(0, q.x - f, -r - q.x), Math.max(0, Math.abs(q.z) - hw), Math.max(0, q.y - 2)), n = blast(b, t, d); if (n < 1) { continue; }
+      const q = p.clone().applyMatrix4(t.model3.inv.hull), { f, b: r, hw } = t.model3.d.foot, d = Math.hypot(Math.max(0, q.x - f, -r - q.x), Math.max(0, Math.abs(q.z) - hw), Math.max(0, q.y - 2)), n = taken(t, blast(b, t, d)); if (n < 1) { continue; }
       const mine = t !== this.me, dealt = mine && b.by === this.me, dead = t.hp - n < 1, row = { blast: true, damage: n, dead, thin: [], gun: `${b.spec.gun} mm ${KINDS[b.ammo].name} ${b.round}`, far: Math.hypot(p.x - b.from.x, p.z - b.from.z) };
       if (dealt || !mine) { this._log(mine ? 'dealt' : 'taken', mine ? t : b.by, mine ? t.spec.name : b.spec.name, row); this._note(mine ? 'note' : 'ouch', `${n} · BLAST`, mine ? (dead ? 'dealt kill' : 'dealt') : 'taken'); }
       if (dealt && !t.dummy) { this.me.exposedT = EXPOSED; t.rouse(this.me); this.cause = { b, whole: false, far: row.far }; } if (!(this.battle && this.battle.net && this.battle.blew(t, n, b))) { this._harm(t, n, new Vector3(0, 1, 0), b.by); }
@@ -703,9 +707,9 @@ class Game {
 
   /** Take `n` off a tank, `by`'s doing; if that is the end of it, it goes up. */
   _harm(tk, n, d, by = this.me) {
-    const { me, battle } = this, dead = tk.hp - n < 1; if (battle && !tk.dead) { battle.tell(by, tk, n, dead); }
+    n = taken(tk, n); const { me, battle } = this, dead = tk.hp - n < 1; if (battle && !tk.dead) { battle.tell(by, tk, n, dead); }
     if (tk !== me) {
-      const why = this.cause; this.cause = null; if (by === me && !tk.dummy) { this.quests.tell('damage', Math.min(n, tk.hp)); } tk.hurt(n);
+      const why = this.cause; this.cause = null; if (by === me && !tk.dummy) { this.quests.tell('damage', n); } tk.hurt(n);
       if (dead) { if (by === me && !tk.dummy) { this._count(0); this.quests.killed(tk, { far: Math.hypot(tk.x - me.x, tk.y - me.y) / M, ...why, now: this.time, speed: me.speed }); } tk.dead = true; tk.backT = tk.dummy ? BACK_IN : AWAY; this._wreck(tk, d); if (battle) { battle.lost(tk); if (by === me) { const n = battle.up(battle.them); this.say(`${tk.spec.name} destroyed`, n ? `${n} to go` : ''); } } else { this.say(`${tk.spec.name} destroyed`, tk.dummy ? `back in ${BACK_IN} seconds` : tk.spec.boss ? 'the lair is quiet, for now' : 'it will be back in a while'); } }
     } else {
       if (n) { me.hp -= n; this.audio.hurt(); this.redT = Math.max(this.redT || 0, n < me.maxHp * 0.03 ? 0.18 : 0.5); }
@@ -760,6 +764,7 @@ class Game {
 
   /** Fire took `n` off it. */
   _burnt(tk, n) {
+    n = taken(tk, n);
     const m = tk.inside;
     if (this.battle && tk !== this.me && m.by !== this.me) { this._harm(tk, n, new Vector3(0, 1, 0), m.by); return; }                  // set alight by a friend
     const mine = tk !== this.me, dead = tk.hp - n < 1, list = this.logs[mine ? 'dealt' : 'taken'], by = mine ? tk : m.by, last = list[0] && list[0].tank === by && list[0].hits[0], b = m.shell;

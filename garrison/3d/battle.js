@@ -115,7 +115,7 @@ export class Battle {
   /** `by` took `n` off `tk`; `dead`: that was the end of it. */
   tell(by, tk, n, dead) {
     if (this.phase === 'over' || !this.hostile(by, tk)) { return; }
-    this.quietT = 0; by.stat.damage += Math.min(n, Math.ceil(tk.hp)); if (dead) { by.stat.kills++; }
+    this.quietT = 0; by.stat.damage += n; if (dead) { by.stat.kills++; }
   }
 
   /** A tank is out: a wreck in the way, to be driven round. */

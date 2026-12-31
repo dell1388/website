@@ -234,11 +234,11 @@ class Fight {
   }
   _shot(first, s) { for (const t of this.tanks.slice(first, first + 5)) { const q = t.shots.get(s); if (q) { return q; } } return null; }
 
-  /** Take `d` off tank `n`, `by`'s doing. What it was worth, or null if it was out already. */
+  /** Take `d` off tank `n`, `by`'s doing. What it really took, which is what both are told, or null if it was out already. */
   _harm(n, d, by) {
-    const tk = this.tanks[n]; if (tk.out) { return false; }
-    const real = Math.min(d, Math.ceil(tk.hp)); tk.hp = Math.max(0, tk.hp - d); tk.out = tk.hp < 1; if (tk.out) { tk.hp = 0; tk.last = now(); }
-    if (by !== null && (by < 5) !== (n < 5)) { this.tanks[by].damage += real; if (tk.out) { this.tanks[by].kills++; } } return true;
+    const tk = this.tanks[n]; if (tk.out) { return null; }
+    const real = d && tk.hp - d < 1 ? Math.ceil(tk.hp) : d; tk.hp = Math.max(0, tk.hp - d); tk.out = tk.hp < 1; if (tk.out) { tk.hp = 0; tk.last = now(); }
+    if (by !== null && (by < 5) !== (n < 5)) { this.tanks[by].damage += real; if (tk.out) { this.tanks[by].kills++; } } return real;
   }
 
   _hit(kind, side, c, i, s, n, d, q) {
@@ -246,7 +246,7 @@ class Fight {
     // straight through, and half as much again if its ammunition goes up: no gun does more
     if (d > Math.ceil(shot.damage * 1.1 * 1.5) + 2) { throw new Junk('damage'); }
     if (kind === 'h') { if (shot.hits > 1 || (shot.hits === 1 && !shot.more)) { return; } shot.hits++; shot.more = q.a === 'ricochet'; if (shot.more && d) { throw new Junk('damage'); } } else { if (shot.felt.has(n)) { return; } shot.felt.add(n); }
-    if (!this._harm(n, d, shot.by)) { return; } const tk = this.tanks[n];
+    d = this._harm(n, d, shot.by); if (d === null) { return; } const tk = this.tanks[n];
     this.tell({ t: kind, c, i, s, by: shot.by, n, d, hp: tk.hp, out: tk.out ? 1 : 0, ...(q ? { q } : {}) }); if (tk.out) { this._judge(); }
   }
 
@@ -255,12 +255,12 @@ class Fight {
     const a = side * 5, t = now(), A = this.tanks[a], B = this.tanks[n]; if ((n < 5) === (side === 0) || this.phase !== 'fight' || A.out || B.out || A.x === null || B.x === null) { return; }
     if (Math.max(d, e) > 4000) { throw new Junk('damage'); } if (Math.hypot(A.x - B.x, A.y - B.y) > 240) { return; }
     const met = A.met ||= new Map(), pair = B.met ||= new Map(); if (t - (met.get(n) ?? -9) < 2.5) { return; } met.set(n, t); pair.set(a, t);
-    this._harm(n, d, a); this._harm(a, e, n);
+    d = this._harm(n, d, a); e = this._harm(a, e, n);
     this.tell({ t: 'r', c, a, n, d, e, v, w, j, hp: B.hp, out: B.out ? 1 : 0, hpa: A.hp, outa: A.out ? 1 : 0 }); if (A.out || B.out) { this._judge(); }
   }
 
   _burn(side, c, n, d, by) {
-    const at = side * 5 + n, tk = this.tanks[at]; if (this.phase === 'over' || (by !== null && (by < 5) === (side === 0)) || !this._harm(at, d, by)) { return; }
+    const at = side * 5 + n, tk = this.tanks[at]; if (this.phase === 'over' || (by !== null && (by < 5) === (side === 0)) || (d = this._harm(at, d, by)) === null) { return; }
     this.tell({ t: 'x', c, n: at, d, by, hp: tk.hp, out: tk.out ? 1 : 0 }); if (tk.out) { this._judge(); }
   }
 }
