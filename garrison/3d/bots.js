@@ -300,7 +300,7 @@ export class Bot extends Foe {
   _lay(dt, t, mark, threats) {
     let aim; const sees = !!mark, k = threats.length ? threats[0][1] : null;
     if (sees) { aim = Math.atan2(mark.y - this.y, mark.x - this.x); } else if (k) { this.sweep += dt * 1.1; aim = Math.atan2(k.y - this.y, k.x - this.x) + Math.sin(this.sweep) * Math.min(0.5, (this.clock - k.at) * 0.05); } else { this.sweep += dt * 0.55; aim = this.angle + Math.sin(this.sweep) * 0.75; }
-    if (this.spec.fixedTurret) { this.fixedTurn = clamp(angleDelta(this.angle, aim) * 4, -1, 1); if (!sees && !k) { this.fixedTurn *= 0.3; } this.turret = this.angle; } else { const step = (this.alert > 0 ? 2.8 : 1.2) * dt; this.turret = (this.turret + clamp(angleDelta(this.turret, aim), -step, step) + TAU * 2) % TAU; }
+    if (this.spec.fixedTurret) { this.fixedTurn = clamp(angleDelta(this.angle, aim + (this.skew || 0)) * 4, -1, 1); if (!sees && !k) { this.fixedTurn *= 0.3; } this.turret = this.angle; } else { const step = (this.alert > 0 ? 2.8 : 1.2) * dt; this.turret = (this.turret + clamp(angleDelta(this.turret, aim), -step, step) + TAU * 2) % TAU; }
     if (this.reload > 0) { this.reload -= dt; }
     if (!sees || this.spotT < this.notice || this.reload > 0 || this.layT > 0) { this.sure = 0; return null; }
     // loaded, and it has somebody: out with it. Only where that would be a shell wasted does it give the circle, or a better shell, a moment
