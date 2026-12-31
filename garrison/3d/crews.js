@@ -6,7 +6,7 @@
 import { Tank } from './base/entities/tank.js';
 import { Enemy } from './base/entities/enemy.js';
 import { rounds, SWAP } from './shells.js';
-import { KMH } from './base/content/tanks.js';
+import { KMH, PACE } from './base/content/tanks.js';
 import { clamp, angleDelta, TAU } from './base/core/rng.js';
 import { Model } from './tanks.js';
 import { M, DEEP, ray } from './block.js';
@@ -17,8 +17,6 @@ import { Vector3 } from './vendor/three.js';
 const G = 9.81;
 const DOWN = (-8 * Math.PI) / 180, UP = (20 * Math.PI) / 180;         // how far a gun dips and lifts
 const TIPS = [(-10 * Math.PI) / 180, (12 * Math.PI) / 180];           // and the Strv 103, which does it with its suspension: the real one's figures
-/** Shells fly this much faster than on the flat map: the same sums at eye level felt like lobbing. */
-const SHELL = 2;
 
 /** What a hill does: the share of its pull that is felt, and how much pace a slope takes, or gives going down (by its rise over run). */
 const HILL = { pull: 0.55, up: 1.15, down: 0.3 };
@@ -83,7 +81,7 @@ const Bodied = (Base) => class extends Base {
   }
 
   /** The shell it fires from now on, one of rounds(). */
-  load3(round) { this.round = round; this.pen = round.pen; this.damage = round.damage; this.shellSpeed3 = (round.shell / M) * SHELL; }
+  load3(round) { this.round = round; this.pen = round.pen; this.damage = round.damage; this.shellSpeed3 = round.shell * PACE; }
 
   /** Put the model where the sums say: the hull first, then the gun in it. */
   pose(dt) { this.lie(dt); this.train(dt); }

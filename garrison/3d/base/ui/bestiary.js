@@ -77,7 +77,7 @@ export class Bestiary {
     row('Damage', n(s.damage), 'damage', `per shell that goes through, give or take ${ROLL * 100}%`);
     row('Reload', s.clip ? `${s.clip.size} shells, ${s.clip.gap} s apart` : `${s.reload} s`, null, s.clip ? `then ${s.reload} s for a new clip` : '');
     row('Damage a minute', n(perMinute(s)), 'dpm', 'if every shell goes through');
-    for (const [i, r] of rounds(s).entries()) { const K = KINDS[r.ammo]; row(i ? '' : t.enemy ? 'Shell' : 'Shells', `${K.name} ${r.round}`, i ? null : 'pen', `${r.pen} mm, ${n(r.damage)} damage, ${n(r.shell / PX)} m/s, skips off from ${SKIP[r.skip][0]}°, always past ${SKIP[r.skip][2]}°: ${K.say}`); }
+    for (const [i, r] of rounds(s).entries()) { const K = KINDS[r.ammo]; row(i ? '' : t.enemy ? 'Shell' : 'Shells', `${K.name} ${r.round}`, i ? null : 'pen', `${r.pen} mm, ${n(r.damage)} damage, ${n(r.shell)} m/s, skips off from ${SKIP[r.skip][0]}°, always past ${SKIP[r.skip][2]}°: ${K.say}`); }
     row('Gun', `${s.gun} mm`);
     row('Hull', `${s.hull.join(' / ')} mm`, null, `front / side / rear, front ${front(s, 'hull')}`);
     if (s.turret) { row(casemate ? 'Casemate' : 'Turret', `${s.turret.join(' / ')} mm`, null, `front / side / rear, front ${front(s, 'turret')}`); }

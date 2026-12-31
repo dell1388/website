@@ -785,9 +785,9 @@ class Game {
 
   /** A name and a health bar to hang over a tank. */
   _tag() {
-    const el = document.createElement('div'); el.className = 'tag'; el.innerHTML = '<b></b> <span></span><div class="bar"><i></i></div>'; $('tags').append(el);
+    const el = document.createElement('div'); el.className = 'tag'; el.innerHTML = '<b></b> <span></span><div class="bar"><i></i><em></em></div>'; $('tags').append(el);
     const arrow = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); arrow.setAttribute('viewBox', '-150 -150 300 300'); arrow.innerHTML = '<path d="M-13 -112L0 -130L13 -112L0 -118Z" />'; $('eyes').append(arrow);
-    return { el, name: el.children[0], info: el.children[1], bar: el.querySelector('i'), arrow };
+    return { el, name: el.children[0], info: el.children[1], bar: el.querySelector('i'), hp: el.querySelector('em'), arrow };
   }
 
   _hud(dt) {
@@ -816,9 +816,9 @@ class Game {
     for (const f of foes) {
       f.eyesT = f.seen && (!f.quarry || f.quarry === me) ? 0.35 : (f.eyesT || 0) - dt; const sees = playing && !me.dead && !f.dead && f.eyesT > 0; if (sees) { eyes++; loaded ||= f.reload <= 0.8; }
       let at = null;
-      if (playing && f.visible && !f.dead) { at = this._screen(f.model3.point('body', [0, 3.9, 0])); if (at && (at[0] < -20 || at[0] > innerWidth + 20)) { at = null; } if (at) { at[1] = Math.max(at[1], 78); for (let i = 0; i < taken.length; i++) { const q = taken[i]; if (Math.abs(q[0] - at[0]) < 125 && Math.abs(q[1] - at[1]) < 27) { at[1] = q[1] - 28; i = -1; if (at[1] < 40) { break; } } } taken.push(at); } }
+      if (playing && f.visible && !f.dead) { at = this._screen(f.model3.point('body', [0, 3.9, 0])); if (at && (at[0] < -20 || at[0] > innerWidth + 20)) { at = null; } if (at) { at[1] = Math.max(at[1], 78); for (let i = 0; i < taken.length; i++) { const q = taken[i]; if (Math.abs(q[0] - at[0]) < 125 && Math.abs(q[1] - at[1]) < 34) { at[1] = q[1] - 35; i = -1; if (at[1] < 40) { break; } } } taken.push(at); } }
       put(f.tag.el, at); f.tag.el.classList.toggle('eyes', sees);
-      if (at) { f.tag.bar.style.transform = `scaleX(${clamp(f.hp / f.maxHp, 0, 1)})`; const q = f.inside; f.tag.info.textContent = `${Math.round(Math.hypot(f.x - me.x, f.y - me.y) / M)} m${q.fire ? ' · burning' : ''}${q.lame ? ' · tracked' : ''}`; }
+      if (at) { f.tag.bar.style.transform = `scaleX(${clamp(f.hp / f.maxHp, 0, 1)})`; const q = f.inside, hp = `${Math.max(0, Math.ceil(f.hp)).toLocaleString('en-US')} / ${f.maxHp.toLocaleString('en-US')}`; if (f.tag.hp.textContent !== hp) { f.tag.hp.textContent = hp; } f.tag.info.textContent = `${Math.round(Math.hypot(f.x - me.x, f.y - me.y) / M)} m${q.fire ? ' · burning' : ''}${q.lame ? ' · tracked' : ''}`; }
       f.tag.arrow.style.opacity = sees && !at ? 1 : 0; if (sees) { f.tag.arrow.style.transform = `rotate(${angleDelta(this.facing, Math.atan2(f.y - me.y, f.x - me.x))}rad)`; }
     }
     $('seen').classList.toggle('on', eyes > 0); if (eyes) { $('seen').textContent = `${eyes > 1 ? `${eyes} SEE YOU` : 'SEEN'}${loaded ? ' · LOADED' : ''}`; }

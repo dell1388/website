@@ -1,7 +1,7 @@
 import { TILE } from '../world/world.js';
 import { buildNav } from '../world/nav.js';
 import { ENEMIES, CHASE_LINE } from '../content/site.js';
-import { ENEMY_TANKS } from '../content/tanks.js';
+import { ENEMY_TANKS, PACE } from '../content/tanks.js';
 import { Tank } from './tank.js';
 import { clamp, angleDelta, TAU } from '../core/rng.js';
 
@@ -55,7 +55,7 @@ export class Enemy extends Tank {
     this.east = world.isEast(this.home);               // which side of the border it keeps to
     this.away = def.away ?? (this.spec.boss ? BOSS_AWAY : AWAY);
     this.leash = def.leash ?? (this.mode === 'guard' ? 280 : 900);
-    this.shellSpeed = this.spec.shell || 540;   // slower than yours, so they can be dodged
+    this.shellSpeed = this.spec.shell * PACE * 8;   // px/s
     this.reset();
   }
 
