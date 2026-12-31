@@ -74,6 +74,8 @@ The 5v5 (`3d/battle.js`: line-ups, bots, ground, result) is played in the town w
 tree's tanks with the same numbers as the player; how well they shoot is `HANDS`, how long it lasts `TIME`.
 In Garrison no shell skips off a plate it meets at less than 65° from square on (`FLAT`). Solid shot from a gun over three times as wide as a plate is thick never skips off it, and a shell that has skipped off one tank can hit once more
 (`OVER`, `GLANCE`, `3d/shells.js`). A turret's turn rate counts from the hull it sits on (`swing`, `3d/crews.js`).
+In a 5v5 loading takes `SLOW` (1.5, `3d/battle.js`) times as long, for you and the bots, on top of a hit ammo rack; the gap between two shells of a clip stays. Outside it is as ever.
+
 A crew, in the 5v5 or not, is aware of a tank that is inside its radius (`sight`, `3d/base/entities/enemy.js`; `SIGHT` in the 5v5) with no wall, hill or
 thick wood between, or that has hit it, from however far off. It tells nobody.
 Hills are in `3d/hills.js`, the forest's mountain (`MOUNTAIN`) with them; its crags past the map's edge are `3d/peak.js`. Crews may be

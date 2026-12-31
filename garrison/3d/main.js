@@ -738,19 +738,29 @@ class Game {
     this.fx.blow(p); this.audio.boom(this._px(p)); this.shake += clamp(9 - this._px(p) / 120, 2, 9);
     m.look.char.value = 0.93; tk.speed = 0; tk.inside.clear();
     // a casemate is part of the hull: it stays, with its gun on the ground
-    if (m.d.fixed) { tk.blown = { still: true }; if (!m.d.tips) { m.gun.rotation.set(0, -tk.yaw, -0.16, 'YZX'); } } else { tk.blown = { v: new Vector3(d.x * 1.6 + (Math.random() - 0.5) * 2, 8.5, d.z * 1.6 + (Math.random() - 0.5) * 2), w: new Vector3((Math.random() - 0.5) * 4, (Math.random() - 0.5) * 3, (Math.random() - 0.5) * 4) }; }
+    if (m.d.fixed) { tk.blown = { still: true }; if (!m.d.tips) { m.gun.rotation.set(0, -tk.yaw, -0.16, 'YZX'); } } else { tk.blown = this._off(tk, d); }
     this.fx.burn(() => m.point('body', [-0.4, 1.7, 0]), this.battle ? 40 : tk === this.me ? 4.4 : (tk.dummy ? BACK_IN : AWAY) - 0.5, 1.1);
+  }
+
+  /**
+   * How a turret comes off: up, round a little, and down flat, most often into its own ring and now and then beside the tank, where
+   * there is room. One that lay on its edge on the hull looked like a live tank gone wrong (the owner, December 2026).
+   */
+  _off(tk, d) {
+    const m = tk.model3, r = (k) => (Math.random() - 0.5) * 2 * k, side = d.clone().transformDirection(m.inv.hull).z < 0 ? -1 : 1, z = side * 3.8, s = Math.sin(tk.angle), c = Math.cos(tk.angle);
+    const room = [-1.5, 0, 1.5].every((x) => [z - side * 1.2, z, z + side * 1.4].every((q) => !this.block.world.isBlockedPx(tk.x + (x * c - q * s) * M, tk.y + (x * s + q * c) * M))), aside = room && Math.random() < 0.3, g = m.turret.children.find((o) => o.isMesh).geometry;
+    if (!g.boundingBox) { g.computeBoundingBox(); }
+    return { v: new Vector3(aside ? 0 : r(0.15), 8.5, aside ? z / 1.3 : r(0.15)), spin: r(aside ? 1 : 0.5), rock: [r(0.35), r(0.35)], lean: [r(0.06), r(0.06)], floor: aside ? 0.03 - g.boundingBox.min.y : m.rest.ring.y };
   }
 
   _turrets(dt) {
     for (const tk of this.tanks) {
       const b = tk.blown, t = tk.model3.turret;
       if (!b || b.still) { continue; }
-      // thrown in the hull's own axes: near enough, for something that lands beside it
-      const v = b.v.clone().applyAxisAngle(new Vector3(0, 1, 0), tk.angle);
-      b.v.y -= G * 1.5 * dt; t.position.addScaledVector(v, dt); t.rotation.x += b.w.x * dt; t.rotation.y += b.w.y * dt; t.rotation.z += b.w.z * dt;
-      const out = Math.hypot(t.position.x / 3.6, t.position.z / 1.9) > 1, floor = out ? 0.5 : 1.75;
-      if (b.v.y < 0 && t.position.y < floor) { t.position.y = floor; if (b.v.y < -3.5) { b.v.y *= -0.22; b.v.x *= 0.5; b.v.z *= 0.5; b.w.multiplyScalar(0.4); this.audio.thud(clamp(1 - this._px(tk.model3.point('body', [0, 0, 0])) / 900, 0.2, 1)); } else { b.still = true; } }
+      b.v.y -= G * 1.5 * dt; t.position.addScaledVector(b.v, dt); t.rotation.y += b.spin * dt;
+      // it rocks on the way up and down, and comes to rest flat, but for a hand's breadth
+      const k = Math.sin(clamp((8.5 - b.v.y) / 17, 0, 1) * Math.PI); t.rotation.x = b.bounced ? b.lean[0] : b.rock[0] * k + b.lean[0]; t.rotation.z = b.bounced ? b.lean[1] : b.rock[1] * k + b.lean[1];
+      if (b.v.y < 0 && t.position.y < b.floor) { t.position.y = b.floor; if (b.v.y < -3.5) { b.bounced = true; b.v.y *= -0.22; b.v.x = b.v.z = 0; b.spin *= 0.3; this.audio.thud(clamp(1 - this._px(tk.model3.point('body', [0, 0, 0])) / 900, 0.2, 1)); } else { b.still = true; } }
     }
   }
 

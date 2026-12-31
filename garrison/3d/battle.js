@@ -45,12 +45,14 @@ const LANE_OF = [0, 0, 1, 2, 2];
 const WAYS = { Light: [45, true], Medium: [60], Autoloader: [60], Heavy: [40], 'Tank destroyer': [120], Sniper: [130], 'Heavy hitter': [90] };
 /** How good the crews are: `spread` stretches the time between shells with the distance (crews.js), `calm` stretches it anyway, `least` s is as fast as any of them fires, `most` times the gun's own pace as slow. A player who aims does better. */
 const HANDS = { spread: 0.035, calm: 2.8, least: 1.9, most: 5 };
+/** Everybody takes this many times as long to load here as outside (the owner, December 2026). Between two shells of one clip it is as ever. */
+export const SLOW = 1.5;
 const SIGHT = 200;                                                           // m
 
 const tierOf = (id) => TREE[nationOf(id)].indexOf(id);
 const mix = (list) => { const a = [...list]; for (let i = a.length - 1; i > 0; i--) { const k = Math.floor(Math.random() * (i + 1)); [a[i], a[k]] = [a[k], a[i]]; } return a; };
 /** What a tank is worth to its side, roughly: what a crew does with it a second, and a little for how long it lasts. As simulated fights had it (December 2026). */
-const worth = (id) => { const s = PLAYER_TANKS[id], pace = s.clip ? (s.clip.size * s.damage) / (s.reload * 1.5 + Math.max(HANDS.least, s.clip.gap * 1.5) * (s.clip.size - 1)) : s.damage / Math.max(HANDS.least, s.reload * HANDS.calm); return pace * s.hp ** 0.3; };
+const worth = (id) => { const s = PLAYER_TANKS[id], pace = s.clip ? (s.clip.size * s.damage) / (s.reload * 1.5 * SLOW + Math.max(HANDS.least, s.clip.gap * 1.5) * (s.clip.size - 1)) : s.damage / (Math.max(HANDS.least, s.reload * HANDS.calm) * SLOW); return pace * s.hp ** 0.3; };
 
 /** Yours, and theirs: all of one tier, nobody twice on a side, and of a handful of ways to deal them the most even. */
 export function lineUp(mine) {
@@ -101,8 +103,8 @@ export class Bot extends Foe {
     // it sees somebody, is loaded and still can't get a shot off: come round
     this.waits = !shot && this.seen && this.reload <= 0 && !(this.layT > 0) ? (this.waits || 0) + dt : 0; if (this.waits > 2) { this.blockT = Math.max(this.blockT || 0, 3); }
     if (shot) {
-      const { clip } = this.spec; this.layT = clamp(this.layT * HANDS.calm, HANDS.least, Math.max(this.reloadTime, 1.2) * HANDS.most);
-      if (clip) { this.left--; if (this.left > 0) { this.reload = this.layT = Math.max(HANDS.least, clip.gap * 1.5); } else { this.left = clip.size; this.reload = this.layT = this.reloadTime * this.inside.load * 1.5; } }
+      const { clip } = this.spec; this.layT = clamp(this.layT * HANDS.calm, HANDS.least, Math.max(this.reloadTime, 1.2) * HANDS.most) * this.slower;
+      if (clip) { this.left--; if (this.left > 0) { this.reload = this.layT = Math.max(HANDS.least, clip.gap * 1.5); } else { this.left = clip.size; this.reload = this.layT = this.reloadTime * this.loads * 1.5; } }
     }
     return shot;
   }
@@ -139,7 +141,7 @@ export class Battle {
       return new Bot(ground, { id, side, n, at: from[spot], way: [...way(out), to[out * 2], ...[...way(home)].reverse()], body: body(id) });
     };
     g.allies = deal.us.map((id, i) => crew(id, 'ally', i, [0, 1, 3, 4][i])); g.foes = deal.them.map((id, i) => crew(id, 'enemy', i, i));
-    this.us = [me, ...g.allies]; this.them = [...g.foes]; this.all = [...this.us, ...this.them]; g.tanks = this.all;
+    this.us = [me, ...g.allies]; this.them = [...g.foes]; this.all = [...this.us, ...this.them]; g.tanks = this.all; for (const t of this.all) { t.slower = SLOW; }
     for (const b of g.crews) { b.join(this.against(b), this.beside(b), this.all); Object.assign(b, { tag: g._tag(), eyeT: Math.random() * 0.1, seenT: -99 }); b.tag.name.textContent = b.spec.name; b.tag.el.classList.toggle('ally', b.ally); }
     me.stat = { damage: 0, kills: 0 }; me.spawn = { x: WEST[2][0] * TILE, y: WEST[2][1] * TILE, angle: WEST[2][2] }; me.world = ground.world; this._home();
     document.body.classList.add('battle'); this._pips(); this.paint();
@@ -225,7 +227,7 @@ export class Battle {
   end() {
     const { g } = this, { me } = g; for (const b of g.crews) { b.inside.clear(); b.model3.root.visible = false; b.tag.el.remove(); b.tag.arrow.remove(); }
     this.ground.clear(); this.ground.line.visible = false; g.foes = this.kept.foes; g.allies = []; g.tanks = this.kept.tanks; g.logs = this.kept.logs; g._list('dealt'); g._list('taken');
-    g.battle = null; g.shells = []; g.fx.douse(); g.pads.all.visible = true; me.spawn = g.start; me.world = g.block.world; this._home(); me.shield = 2;
+    g.battle = null; g.shells = []; g.fx.douse(); g.pads.all.visible = true; me.spawn = g.start; me.world = g.block.world; me.slower = 1; this._home(); me.shield = 2;
     document.body.classList.remove('battle', 'settled'); $('result').classList.add('hidden'); g.fit();
   }
 }

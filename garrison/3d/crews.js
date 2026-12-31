@@ -82,6 +82,10 @@ const Bodied = (Base) => class extends Base {
     const { f, b, hw } = this.model3.d.foot; this.box = { f: f * M, b: b * M, hw: hw * M };          // the hull you see is the hull that bumps into things
   }
 
+  /** By how much longer it takes to load than its spec says: shells burnt or out of their racks, and what a 5v5 asks (battle.js). */
+  get loads() { return this.inside.load * this.slower; }
+  slower = 1;
+
   /** The shell it fires from now on, one of rounds(). */
   load3(round) { this.round = round; this.pen = round.pen; this.damage = round.damage; this.shellSpeed3 = round.shell; }
 
@@ -276,7 +280,7 @@ export class Player extends Bodied(Hulled(Tank)) {
   /** A round out of the rack, or out of the clip: as Tank.fire() has it. */
   spend() {
     const clip = this.spec.clip;
-    const load = this.inside.load;                                                  // shells burnt or out of their racks: it takes longer
+    const load = this.loads;
     if (!clip) { this.reload = this.reloadTime * load; this.wait = this.reload; return; }
     this.clipLeft--;
     if (this.clipLeft > 0) { this.reload = clip.gap; } else { this.reload = this.reloadTime * load; this.clipRefill = true; this.mag++; } this.wait = this.reload;
@@ -290,7 +294,7 @@ export class Player extends Bodied(Hulled(Tank)) {
     const next = rounds(this.spec)[i], clip = this.spec.clip; if (!next || next === this.round || this.dead) { return false; }
     this.load3(next);
     const busy = clip ? this.clipRefill : this.reload > 0; if (busy) { return true; }
-    this.reload = this.wait = this.reloadTime * this.inside.load * (clip && this.clipLeft < clip.size ? 1 : SWAP);
+    this.reload = this.wait = this.reloadTime * this.loads * (clip && this.clipLeft < clip.size ? 1 : SWAP);
     if (clip) { this.clipLeft = 0; this.clipRefill = true; this.mag++; }
     return true;
   }
@@ -384,6 +388,7 @@ export class Foe extends Bodied(Hulled(Enemy)) {
     this._slip(dt); this.knock = 0;
     this.turnedBy = angleDelta(a0, this.angle);
     const live = drawn || this.alert > 0; if (live) { this.lie(dt); } else { this.held = null; }                       // nobody is looking: the sums are enough
+    if (!live) { this._idle(dt); return null; }
     const wants = angleDelta(t0, this.turret);
     this.turret = t0;
     // the 2D crew has said which way; how high is worked out here
@@ -400,8 +405,7 @@ export class Foe extends Bodied(Hulled(Enemy)) {
       const a = t0 + clamp(wants * 40, -1.2, 1.2);
       d = new Vector3(Math.cos(a), 0.01, Math.sin(a));
     }
-    const off = this.swing(d, this.heft[1] * (this.alert > 0 ? 1 : 0.55), dt);
-    if (live) { this.train(dt); } else if (shot) { this.pose(dt); }
+    const off = this.swing(d, this.heft[1] * (this.alert > 0 ? 1 : 0.55), dt); this.train(dt);
     if (!shot) { return null; }
     if (off > 0.02 || this.short > 0.02 || !sees || !this.open || this.layT > 0) { this.reload = 0; return null; }                    // not laid yet: hold it
     // the farther off you are the longer it takes over the next one: its guns are truer here than on the flat map, and
@@ -409,6 +413,16 @@ export class Foe extends Bodied(Hulled(Enemy)) {
     const wide = this.ai.spread * Math.hypot(player.x - this.x, player.y - this.y) / M;
     this.layT = (this.reloadTime * this.inside.load) / Math.max(0.2, 1 - Math.exp(-2.4 / (wide * wide)));
     return this.shoot();
+  }
+
+  /**
+   * Too far off to be drawn, and after nobody. The model stands where it was last drawn, so where the gun points is not
+   * read off it (which had patrols come round the corner with the turret to the side or back to front): it is turned on the hull.
+   */
+  _idle(dt) {
+    const far = train(this.model, this.spec), ask = angleDelta(this.angle, this.turret), most = this.heft[1] * 0.55 * dt;
+    this.yaw = this.model3.d.tips ? 0 : angleDelta(0, this.yaw + clamp(angleDelta(this.yaw, far ? clamp(ask, -far[0], far[1]) : ask), -most, most)); this.lift -= clamp(this.lift, -0.7 * dt, 0.7 * dt);
+    this.turret = (this.angle + this.yaw + TAU * 2) % TAU; this.steady(dt);
   }
 
   /** Two that meet in a street would push nose to nose for ever: each edges to its right. */
