@@ -207,7 +207,7 @@ stops answering (copies in `/root/before-spotter-pool.*`, log in
 - Test: `python3 spotter-pool/test_app.py path/to/vehicle-spotter`.
 
 
-## Garrison's 5v5 against a player
+## Garrison's 5v5 against players
 
 The queue and the referee run on the server: `garrison-live/server.mjs`, Node without any package, as the service
 `garrison-live`, reached by the game at `wss://benpewitt.com/garrison-live/ws`. `garrison-live.nix` and `setup.sh` install it on every
@@ -218,7 +218,7 @@ changed, which ends battles that are on.
 - **No player learns anything about another:** both talk to the server only; no names, no chat, no addresses passed on or logged. Nothing is written to disk.
 - **What it checks:** every number of every message; that a tank can fire that shell, that often, and do that much damage; how
   far a tank moves. Anything malformed ends the connection. The browsers do decide what they hit, so somebody who rewrites the game can cheat within those limits.
-- **Limits:** 120 connections, 8 from one address, 24 battles at once, 90 messages a second, 4 KB each; 250 MB and half a processor for the whole program. A full or
+- **Limits:** 120 connections, 12 from one address, 24 battles at once (twelve full ones, of ten players, take a fifth of a processor), 90 messages a second, 4 KB each; 250 MB and half a processor for the whole program. A full or
   crashed queue touches nothing but the queue: the game and the bots' 5v5 do without it.
 - It has no network and only nginx can reach its socket. It reads the tanks' numbers and the page's version from `garrison/` itself, and tells players with an
   older page to reload.

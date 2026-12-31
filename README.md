@@ -84,10 +84,10 @@ No way into a 5v5 is open before the page has loaded and the city is built (`Gam
 Knocked out in a 5v5, you look on over a teammate's turret (fire: the next one) and take that tank over with E, or the button on a phone: `Battle.take` puts a new `Player` in the bot's place, with the tank as it is (`Player._relieve`,
 `3d/crews.js`), and leaves your last one behind as a wreck. The battle goes on meanwhile, and you can do it again until nobody is left. `game.me` is always the tank you are in; `battle.mine` is the one you came in.
 
-The 5v5 against a player is the same battle (`3d/live.js`, on top of `battle.js`) between two browsers that only ever talk to a small server, `garrison-live/` (its `server.mjs` lists the messages and who decides what; DEPLOY.md has the rest). Each
-player's browser works out its own five tanks and what their shells hit; the server has everybody's health, the kills, the clock and the result, so both screens agree. The others are shown a tenth of a second or more behind, so that lag
-doesn't make them jump. Whoever comes with a higher tier drives their nation's tank of the lower one, lent; both sides get the same four bots. A lost line stops the battle for up to 25 s. Whatever is solid on the ground of the 5v5 has to come out the same in
-every browser: no `Math.random`, no difference for phones. Test: `node garrison-live/test_server.mjs`.
+The 5v5 against players is the same battle (`3d/live.js`, on top of `battle.js`) between two to ten browsers that only ever talk to a small server, `garrison-live/` (its `server.mjs` lists the messages and who decides what; DEPLOY.md has the rest). With two in the queue ten seconds are counted
+down, others can still join, and it starts early once everybody has pressed START NOW; "same tier only" keeps somebody to players whose own tank is of his tier. Players are dealt over both sides, bots have the other seats, and each bot is worked out by one of the players' browsers, as is his own tank with what its shells hit; the
+server has everybody's health, the kills, the clock and the result, so all screens agree. Tanks worked out elsewhere are shown a tenth of a second or so late, so a slow line doesn't make them jump. All drive the tier of the lowest tank, lent if need be. Nothing waits for a lost line: a bot drives until the player is back (40 s in
+all), and a side with no player left has lost. Whatever is solid on the ground of the 5v5 has to come out the same in every browser: no `Math.random`, no difference for phones. Test: `node garrison-live/test_server.mjs`.
 
 In Garrison no shell skips off a plate it meets at less than 65° from square on (`FLAT`). Solid shot from a gun over three times as wide as a plate is thick never skips off it, and a shell that has skipped off one tank can hit once more
 (`OVER`, `GLANCE`, `3d/shells.js`). A turret's turn rate counts from the hull it sits on (`swing`, `3d/crews.js`).
