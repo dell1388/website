@@ -23,6 +23,9 @@ import { loadJSON, saveJSON } from './base/core/storage.js';
 
 const $ = (id) => document.getElementById(id);
 const KEY = 'garrison3d.fights';
+/** The kill feed: how many at once, for how long, how long going (s); and what is said between the two names. */
+const FEED = { most: 5, stay: 9, fade: 1 };
+const HOW = { shot: 'shot', blast: 'blew up', ram: 'rammed', fire: 'burned' };
 
 /** All in seconds: before the start, the whole of it, how long it goes on once it is decided, and how quiet it may get before crews are told where to look. */
 export const TIME = { ready: 5, fight: 480, over: 3.5, quiet: 30 };
@@ -64,7 +67,7 @@ export class Battle {
     this.us = [me, ...g.allies]; this.them = [...g.foes]; this.all = [...this.us, ...this.them]; g.tanks = this.all; for (const t of this.all) { t.slower = SLOW; }
     for (const b of g.crews) { b.join(this.against(b), this.beside(b), this.all); Object.assign(b, { tag: g._tag(), eyeT: Math.random() * 0.1, seenT: -99 }); b.tag.name.textContent = b.spec.name; b.tag.el.classList.toggle('ally', b.ally); }
     me.stat = { damage: 0, kills: 0 }; const [x, y, angle] = (plan.flip ? EAST : WEST)[plan.seat ?? 2]; me.spawn = { x: x * TILE, y: y * TILE, angle }; me.block = ground; me.world = ground.world; this._home();
-    document.body.classList.add('battle'); this._pips(); this.paint();
+    this.feed = []; $('feed').replaceChildren(); document.body.classList.add('battle'); this._pips(); this.paint();
   }
 
   /** You, set down where you start and as good as new. */
@@ -92,7 +95,7 @@ export class Battle {
       if (!us || !them || !this.left) { this._decide(us, them); }
     } else if (this.phase === 'over') { this.t -= dt; if (this.t <= 0) { this.phase = 'done'; this._result(); } }
     if (g.me.dead) { this._watch(dt); }
-    this._prompt();
+    this._prompt(); this._fade(dt);
   }
 
   /** Nobody has been hurt for a while: each crew hears of the nearest of the others. */
@@ -123,8 +126,16 @@ export class Battle {
     this.quietT = 0; by.stat.damage += n; if (dead) { by.stat.kills++; }
   }
 
-  /** A tank is out: a wreck in the way, to be driven round. */
-  lost(tk) { this.ground.wreck(tk); this._pips(); }
+  /** A tank is out, `by`'s doing or nobody's: a wreck in the way, to be driven round. */
+  lost(tk, by, how) { this._fell(tk, by, how); this.ground.wreck(tk); this._pips(); }
+
+  /** The kill feed: who knocked out whom, the newest at the bottom, each for FEED.stay seconds. Named as it was at that moment: you may be in another tank later. */
+  _fell(tk, by, how) {
+    const li = document.createElement('li'), name = (t) => { const e = document.createElement('b'); e.textContent = t.team === 'player' ? `${t.spec.name} (you)` : t.spec.name; e.className = this.us.includes(t) ? 'us' : 'them'; return e; }, word = document.createElement('span');
+    word.textContent = by ? HOW[how] : how === 'drown' ? 'drowned' : 'knocked out'; li.append(...(by ? [name(by), word, name(tk)] : [name(tk), word])); if (by && by.team === 'player') { li.className = 'mine'; } else if (tk.team === 'player') { li.className = 'me'; }
+    $('feed').append(li); this.feed.push({ li, t: FEED.stay }); while (this.feed.length > FEED.most) { this.feed.shift().li.remove(); }
+  }
+  _fade(dt) { for (const f of this.feed) { f.t -= dt; if (f.t < FEED.fade) { f.li.style.opacity = Math.max(0, f.t / FEED.fade).toFixed(2); } } while (this.feed.length && this.feed[0].t <= 0) { this.feed.shift().li.remove(); } }
 
   /** Knocked out, you look on over a friend's turret. */
   _watch(dt) {
@@ -195,7 +206,7 @@ export class Battle {
   /** Everything back as it was before. */
   end() {
     this._own(); this.watch = null; this._prompt(); const { g } = this, { me } = g; for (const b of g.crews) { b.inside.clear(); b.model3.root.visible = false; b.tag.el.remove(); b.tag.arrow.remove(); }
-    this.ground.clear(); leave(g); g.foes = this.kept.foes; g.allies = []; g.tanks = this.kept.tanks; g.logs = this.kept.logs; g._list('dealt'); g._list('taken');
+    this.feed = []; $('feed').replaceChildren(); this.ground.clear(); leave(g); g.foes = this.kept.foes; g.allies = []; g.tanks = this.kept.tanks; g.logs = this.kept.logs; g._list('dealt'); g._list('taken');
     g.battle = null; g.shells = []; g.fx.douse(); g.pads.all.visible = true; me.spawn = g.start; me.block = g.block; me.world = g.block.world; me.slower = 1; this._home(); me.shield = 2;
     document.body.classList.remove('battle', 'settled'); $('result').classList.add('hidden'); g.fit();
   }

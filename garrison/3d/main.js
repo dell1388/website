@@ -585,7 +585,7 @@ class Game {
     if (!foe.dummy) { me.exposedT = EXPOSED; foe.rouse(me); } me.calm = 0;
     this._log('dealt', foe, foe.spec.name, row(r.b, gone, [mine, its])); this._log('taken', foe, foe.spec.name, row(r.a, down, [its, mine]));
     this._note('note', `${r.b} · RAMMED`, gone ? 'dealt kill' : 'dealt'); this._note('ouch', `${r.a}`, 'taken');
-    foe.hitFlash3 = me.hitFlash3 = 1; const d = new Vector3(hit.nx, 0, hit.ny); this._harm(foe, r.b, d); this._harm(me, r.a, d.clone().negate());
+    foe.hitFlash3 = me.hitFlash3 = 1; const d = new Vector3(hit.nx, 0, hit.ny); this._harm(foe, r.b, d, me, 'ram'); this._harm(me, r.a, d.clone().negate(), battle ? foe : me, 'ram');
   }
 
   /** Two tanks ran into each other at `closing` m/s. */
@@ -737,22 +737,22 @@ class Game {
       const q = p.clone().applyMatrix4(t.model3.inv.hull), { f, b: r, hw } = t.model3.d.foot, d = Math.hypot(Math.max(0, q.x - f, -r - q.x), Math.max(0, Math.abs(q.z) - hw), Math.max(0, q.y - 2)), n = taken(t, blast(b, t, d)); if (n < 1) { continue; }
       const mine = t !== this.me, dealt = mine && b.by === this.me, dead = t.hp - n < 1, row = { blast: true, damage: n, dead, thin: [], gun: `${b.spec.gun} mm ${KINDS[b.ammo].name} ${b.round}`, far: Math.hypot(p.x - b.from.x, p.z - b.from.z) };
       if (dealt || !mine) { this._log(mine ? 'dealt' : 'taken', mine ? t : b.by, mine ? t.spec.name : b.spec.name, row); this._note(mine ? 'note' : 'ouch', `${n} · BLAST`, mine ? (dead ? 'dealt kill' : 'dealt') : 'taken'); }
-      if (dealt && !t.dummy) { this.me.exposedT = EXPOSED; t.rouse(this.me); this.cause = { b, whole: false, far: row.far }; } if (!(this.battle && this.battle.net && this.battle.blew(t, n, b))) { this._harm(t, n, new Vector3(0, 1, 0), b.by); }
+      if (dealt && !t.dummy) { this.me.exposedT = EXPOSED; t.rouse(this.me); this.cause = { b, whole: false, far: row.far }; } if (!(this.battle && this.battle.net && this.battle.blew(t, n, b))) { this._harm(t, n, new Vector3(0, 1, 0), b.by, 'blast'); }
     }
   }
 
   /** One more for you (0) or for them (1), in a 5v5 too. Kept from visit to visit. */
   _count(i) { this.score[i]++; saveJSON('garrison3d.score', this.score); }
 
-  /** Take `n` off a tank, `by`'s doing; if that is the end of it, it goes up. */
-  _harm(tk, n, d, by = this.me) {
+  /** Take `n` off a tank, `by`'s doing; if that is the end of it, it goes up. `how`, for a 5v5's kill feed: HOW in battle.js. */
+  _harm(tk, n, d, by = this.me, how = 'shot') {
     n = taken(tk, n); const { me, battle } = this, mine = !!by && by.team === 'player', dead = tk.hp - n < 1; if (battle && !tk.dead) { battle.tell(by, tk, n, dead); }
     if (tk !== me) {
       const why = this.cause; this.cause = null; if (mine && !tk.dummy) { this.quests.tell('damage', n); } tk.hurt(n);
-      if (dead) { if (mine && !tk.dummy) { this._count(0); this.quests.killed(tk, { far: Math.hypot(tk.x - me.x, tk.y - me.y) / M, ...why, now: this.time, speed: me.speed }); } tk.dead = true; tk.backT = tk.dummy ? BACK_IN : AWAY; this._wreck(tk, d); if (battle) { battle.lost(tk); if (mine) { const n = battle.up(battle.them); this.say(`${tk.spec.name} destroyed`, n ? `${n} to go` : ''); } } else { this.say(`${tk.spec.name} destroyed`, tk.dummy ? `back in ${BACK_IN} seconds` : tk.spec.boss ? 'the lair is quiet, for now' : 'it will be back in a while'); } }
+      if (dead) { if (mine && !tk.dummy) { this._count(0); this.quests.killed(tk, { far: Math.hypot(tk.x - me.x, tk.y - me.y) / M, ...why, now: this.time, speed: me.speed }); } tk.dead = true; tk.backT = tk.dummy ? BACK_IN : AWAY; this._wreck(tk, d); if (battle) { battle.lost(tk, by, how); if (mine) { const n = battle.up(battle.them); this.say(`${tk.spec.name} destroyed`, n ? `${n} to go` : ''); } } else { this.say(`${tk.spec.name} destroyed`, tk.dummy ? `back in ${BACK_IN} seconds` : tk.spec.boss ? 'the lair is quiet, for now' : 'it will be back in a while'); } }
     } else {
       if (n) { me.hp -= n; this.audio.hurt(); this.redT = Math.max(this.redT || 0, n < me.maxHp * 0.03 ? 0.18 : 0.5); }
-      if (dead) { me.hp = 0; me.dead = true; me.backT = 4.5; this._count(1); if (battle) { battle.lost(me); } this._wreck(me, d); this.controls.toggled = this.controls.hold = false; this.say('Knocked out', battle ? (battle.up(battle.us) ? 'your team fights on' : '') : 'back to the Motor Pool in a moment'); }
+      if (dead) { me.hp = 0; me.dead = true; me.backT = 4.5; this._count(1); if (battle) { battle.lost(me, by, how); } this._wreck(me, d); this.controls.toggled = this.controls.hold = false; this.say('Knocked out', battle ? (battle.up(battle.us) ? 'your team fights on' : '') : 'back to the Motor Pool in a moment'); }
     }
   }
 
@@ -761,7 +761,7 @@ class Game {
     const { me } = this; if (!me.sunk) { me.airT = DROWN; return; }
     const was = me.airT ?? DROWN; me.airT = was - dt; if (Math.ceil(was) !== Math.ceil(me.airT) || was === DROWN) { this.audio.denied(); }
     if (me.airT > 0) { return; } if (this.battle && this.battle.net) { this.battle.sank(); return; }
-    me.airT = DROWN; me.hp = 0; me.dead = true; me.backT = 4.5; me.speed = 0; me.blown = { still: true }; me.inside.clear(); this._count(1); if (this.battle) { this.battle.lost(me); } this.audio.hurt(); this.controls.toggled = this.controls.hold = false;
+    me.airT = DROWN; me.hp = 0; me.dead = true; me.backT = 4.5; me.speed = 0; me.blown = { still: true }; me.inside.clear(); this._count(1); if (this.battle) { this.battle.lost(me, null, 'drown'); } this.audio.hurt(); this.controls.toggled = this.controls.hold = false;
     this.say('Drowned', `The ${me.spec.name} can ford ${me.spec.ford} m. ${this.battle ? '' : 'Back to the Motor Pool in a moment.'}`);
   }
 
@@ -805,11 +805,11 @@ class Game {
   _burnt(tk, n) {
     n = taken(tk, n);
     const m = tk.inside;
-    if (this.battle && tk !== this.me && m.by?.team !== 'player') { this._harm(tk, n, new Vector3(0, 1, 0), m.by); return; }                  // set alight by a friend
+    if (this.battle && tk !== this.me && m.by?.team !== 'player') { this._harm(tk, n, new Vector3(0, 1, 0), m.by, 'fire'); return; }                  // set alight by a friend
     const mine = tk !== this.me, dead = tk.hp - n < 1, list = this.logs[mine ? 'dealt' : 'taken'], by = mine ? tk : m.by, last = list[0] && list[0].tank === by && list[0].hits[0], b = m.shell;
     if (last && last.fire) { last.damage += n; last.dead = dead; this._list(mine ? 'dealt' : 'taken'); } else { this._log(mine ? 'dealt' : 'taken', by, mine ? tk.spec.name : b.spec.name, { fire: true, damage: n, dead, thin: [], gun: `${b.spec.gun} mm ${KINDS[b.ammo].name} ${b.round}`, far: Math.hypot(tk.x - b.by.x, tk.y - b.by.y) / M }); }
     if (!mine) { this.me.calm = 0; } if (dead) { this._note(mine ? 'note' : 'ouch', 'BURNT OUT', mine ? 'dealt kill' : 'taken'); }
-    this.cause = mine ? { b } : null; this._harm(tk, n, new Vector3(0, 1, 0), m.by);
+    this.cause = mine ? { b } : null; this._harm(tk, n, new Vector3(0, 1, 0), m.by, 'fire');
   }
 
   /** It burns, and the turret goes where it likes. */

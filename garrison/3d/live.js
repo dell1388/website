@@ -317,7 +317,9 @@ export class Duel extends Battle {
 
   /** Health, wrecks and scores as the server has them. */
   _sync(all) {
-    all.forEach(([hp, out, damage, kills], no) => { const t = this.tank(no); if (out && !t.dead) { this._judged(() => this.g._harm(t, t.hp, UP.clone(), null)); } else if (!out) { t.hp = hp; } t.stat.damage = damage; t.stat.kills = kills; });
+    all.forEach(([hp, out, damage, kills], no) => { const t = this.tank(no); if (!out) { t.hp = hp; } t.stat.damage = damage; t.stat.kills = kills; });
+    // what fell while our line was lost, in the order it did
+    for (const [t, [, by, how]] of all.map((q, no) => [this.tank(no), q[4]]).filter(([t, fell]) => fell && !t.dead).sort((a, b) => a[1][0] - b[1][0])) { this.past = [this.tank(by), how]; this._judged(() => this.g._harm(t, t.hp, UP.clone(), null)); this.past = null; }
   }
 
   _ended({ won, why }) {
@@ -341,7 +343,7 @@ export class Duel extends Battle {
       const was = Math.ceil(this.t); this.t -= dt; if (this.t <= 0) { this.phase = 'fight'; g.say('Go', 'knock out all five'); g.audio.fanfare(); } else if (Math.ceil(this.t) !== was) { g.audio.tick(0); }
     } else if (this.phase === 'fight') { this.left = Math.max(0, this.left - dt); this._hush(dt); if (this.left <= 60 && !this.told.minute) { this.told.minute = true; g.say('One minute left', 'the side with more tanks wins'); } } else if (this.phase === 'over') { this.t -= dt; if (this.t <= 0) { this.phase = 'done'; this._result(); return; } }
     if (g.me.dead) { this._watch(dt); }
-    this._prompt();
+    this._prompt(); this._fade(dt);
     if (++this.ticks % EVERY === 0 && !this.over) { this._report(); }
   }
 
@@ -416,7 +418,7 @@ export class Duel extends Battle {
   _gone(b) { if (this.g.shells.includes(b)) { this.g.trails.end(b); this.g.shells = this.g.shells.filter((q) => q !== b); } }
 
   /** Off its health, as the server has it. */
-  _harm(tk, n, d, by, hp) { if (tk.dead) { return; } this._score(tk, n, by, hp); this.g._harm(tk, n, d, by); }
+  _harm(tk, n, d, by, hp, how) { if (tk.dead) { return; } this._score(tk, n, by, hp); this.g._harm(tk, n, d, by, how); }
   /** You were told of your hit when you saw it; the server knows better what it took, and whether that was the end. */
   _put(w, tk, n, by, hp) {
     const { g } = this, row = w && w.row, dead = hp < 1; if (!row || by !== g.me || (row.damage === n && !!row.dead === dead)) { return; }
@@ -426,25 +428,25 @@ export class Duel extends Battle {
 
   _blast({ o, i, s, by, n, d, hp }) {
     const { g } = this, tk = this.tank(n), from = this.tank(by), b = this.ghosts.get(`${o}:${s}`); if (tk.dead) { return; }
-    if (o === this.you) { const w = this.due.get(i); this.due.delete(i); g.cause = w ? w.cause : null; this._put(w, tk, d, from, hp); this._harm(tk, d, UP.clone(), from, hp); if (from !== g.me) { g.cause = null; } return; }
+    if (o === this.you) { const w = this.due.get(i); this.due.delete(i); g.cause = w ? w.cause : null; this._put(w, tk, d, from, hp); this._harm(tk, d, UP.clone(), from, hp, 'blast'); if (from !== g.me) { g.cause = null; } return; }
     if (tk === g.me) { g._log('taken', from, from.spec.name, { blast: true, damage: d, dead: hp < 1, thin: [], ...(b ? { gun: `${b.spec.gun} mm ${KINDS[b.ammo].name} ${b.round}`, far: Math.hypot(tk.x / M - b.from.x, tk.y / M - b.from.z) } : {}) }); g._note('ouch', `${d} · BLAST`, 'taken'); } else { tk.rouse?.(from); }
-    this._harm(tk, d, UP.clone(), from, hp);
+    this._harm(tk, d, UP.clone(), from, hp, 'blast');
   }
 
   _crash({ o, a, n, d, e, v, w, j, hp, hpa }) {
     const { g } = this, { me } = g, A = this.tank(a), B = this.tank(n); if (A.dead || B.dead) { return; } const tons = [TONS[A.model] || 45, TONS[B.model] || 45], way = new Vector3(w[0], 0, w[1]), row = (damage, dead, t) => ({ ram: true, damage, dead, speed: v, tons: t, thin: [] });
     const it = A === me ? B : B === me ? A : null; if (it) { const [mine, its, m0, m1, dm, di] = A === me ? [e, d, tons[0], tons[1], hpa < 1, hp < 1] : [d, e, tons[1], tons[0], hp < 1, hpa < 1]; g._log('dealt', it, it.spec.name, row(its, di, [m0, m1])); g._log('taken', it, it.spec.name, row(mine, dm, [m1, m0])); g._note('note', `${its} · RAMMED`, di ? 'dealt kill' : 'dealt'); g._note('ouch', `${mine}`, 'taken'); }
     A.hitFlash3 = B.hitFlash3 = 1; if (!B.remote && o !== this.you) { B.shoved(...j); } if (B !== me) { B.rouse(A); } if (A !== me) { A.rouse(B); }
-    this._harm(B, d, way, A, hp); this._harm(A, e, way.clone().negate(), B, hpa);
+    this._harm(B, d, way, A, hp, 'ram'); this._harm(A, e, way.clone().negate(), B, hpa, 'ram');
   }
 
   _fire({ n, d, by, hp }) {
     const { g } = this, tk = this.tank(n), from = this.tank(by), x = tk.inside; if (tk.dead) { return; } this._score(tk, d, from, hp);
-    if (from && x.shell && x.by === from) { g._burnt(tk, d); } else { g._harm(tk, d, UP.clone(), from); }
+    if (from && x.shell && x.by === from) { g._burnt(tk, d); } else { g._harm(tk, d, UP.clone(), from, from ? 'fire' : 'drown'); }
   }
 
   /** One is out. If it was worked out elsewhere it may still roll a step to where it came to a stop over there. */
-  lost(tk) { if (tk.remote) { this.wrecks.push({ tk, t: 0.6 }); } else { this.ground.wreck(tk); } this._people(); }
+  lost(tk, by, how) { this._fell(tk, ...(this.past || [by, how])); if (tk.remote) { this.wrecks.push({ tk, t: 0.6 }); } else { this.ground.wreck(tk); } this._people(); }
 
   /* ---------------------------------------------------------------- what is said */
 

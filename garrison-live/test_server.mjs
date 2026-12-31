@@ -100,6 +100,7 @@ const all = [
     w.say(hit(1, 5, d)).say(hit(99, 5, d)).say(hit(1, 1, d)); w.say(fired(2, 1)).say(hit(2, 6, 0, { a: 'ricochet' })).say(hit(2, 7, 60)).say(hit(2, 8, 60)); await wait(300); assert.equal(e.got.filter((m) => m.t === 'h').length, 2);          // twice, unknown shell, own side: nothing; a ricochet once more
     w.say(fired(3, 7)).say(hit(3, 1, d)); await wait(100); assert.ok(!e.got.some((m) => m.t === 'f' && m.s === 3));                             // a tank that is not his to work out
     for (let n = 0; n < 5; n++) { for (let i = 0; i < 9; i++) { w.say({ t: 'x', c: 1, n: 0, d: 0, by: null }); } w.say({ t: 'x', c: 1, n: n + 5, d: 5000, by: null }); e.say({ t: 'x', c: 1, n: n + 5, d: 5000, by: n % 2 ? 2 : null }); } const [p, q] = [await w.hear('end'), await e.hear('end')]; assert.deepEqual(p, q); assert.equal(p.won, 0); assert.equal(p.why, 'out'); assert.equal(p.all.filter((t) => t[1]).length, 5); assert.equal(p.all[2][3], 2);
+    assert.deepEqual(p.all.map((t) => t[4]), [0, 0, 0, 0, 0, [1, -1, 'drown'], [2, 2, 'fire'], [3, -1, 'drown'], [4, 2, 'fire'], [5, -1, 'drown']]);          // who fell, in order, by whom, how
     const last = q0(e.got); assert.equal(last.length, 5); assert.ok(last.every((m) => m.d > 0 && m.d < 5000)); assert.equal(p.all[2][2], last.filter((m) => m.by === 2).reduce((s, m) => s + m.d, 0));          // a blow counts for no more than what was left
   }); over(w, e); },
   async () => { const [w, e] = await fight(); await run('no gun fires quicker or hits harder than it can', async () => {

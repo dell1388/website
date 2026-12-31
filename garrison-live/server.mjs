@@ -169,7 +169,7 @@ class Fight {
     const first = randomInt(2); this.phase = 'load'; this.t = TIME.load; this.time = 600; this.left = 0; this.pingT = 0;
     this.players = mixed(conns).map((c, i) => ({ c, i, tank: c.tank, side: (i + first) % 2, n: 0, key: randomBytes(16).toString('hex'), ready: false, here: true, gone: false, patience: TIME.wait }));
     const deck = deal(this.players); fights.add(this);
-    this.tanks = deck.flat().map((id) => { const s = book.tanks[id]; return { id, s, rounds: [s.damage, ...(s.also || []).map((r) => r.damage)], hp: s.hp, out: false, damage: 0, kills: 0, x: null, y: 0, row: null, movedAt: 0, host: -1, was: -1, wasT: 0, last: 0, rack: this._most(s), rackAt: now() }; });
+    this.falls = 0; this.tanks = deck.flat().map((id) => { const s = book.tanks[id]; return { id, s, rounds: [s.damage, ...(s.also || []).map((r) => r.damage)], hp: s.hp, out: false, damage: 0, kills: 0, x: null, y: 0, row: null, fell: 0, movedAt: 0, host: -1, was: -1, wasT: 0, last: 0, rack: this._most(s), rackAt: now() }; });
     this.shots = this.players.map(() => new Map()); this._share(); const map = process.env.MAP || MAPS[randomInt(MAPS.length)];
     for (const p of this.players) { p.c.fight = this; p.c.p = p; p.c.told = undefined; keys.set(p.key, { fight: this, p }); p.c.send({ t: 'pair', you: p.i, key: p.key, deck, who: this.who, host: this.host, map }); }
   }
@@ -180,7 +180,7 @@ class Fight {
 
   /** `but`: the one who doesn't need telling. */
   tell(o, extra, but) { const f = pack(o); for (const p of this.players) { if (p.c && p !== but) { p.c.ws.put(f, extra); } } }
-  get all() { return this.tanks.map((t) => [Math.round(t.hp), t.out ? 1 : 0, Math.round(t.damage), t.kills]); }
+  get all() { return this.tanks.map((t) => [Math.round(t.hp), t.out ? 1 : 0, Math.round(t.damage), t.kills, t.fell]); }
   get who() { return this.players.map((p) => (p.here ? p.n : -1)); }
   get host() { return this.tanks.map((t) => t.host); }
 
@@ -308,9 +308,9 @@ class Fight {
   }
 
   /** Take `d` off tank `n`, `by`'s doing. What it really took, which is what both are told, or null if it was out already. */
-  _harm(n, d, by) {
+  _harm(n, d, by, how) {
     const tk = this.tanks[n]; if (tk.out) { return null; }
-    const real = d && tk.hp - d < 1 ? Math.ceil(tk.hp) : d; tk.hp = Math.max(0, tk.hp - d); tk.out = tk.hp < 1; if (tk.out) { tk.hp = 0; tk.last = now(); }
+    const real = d && tk.hp - d < 1 ? Math.ceil(tk.hp) : d; tk.hp = Math.max(0, tk.hp - d); tk.out = tk.hp < 1; if (tk.out) { tk.hp = 0; tk.last = now(); tk.fell = [++this.falls, by ?? -1, how]; }
     if (by !== null && (by < 5) !== (n < 5)) { this.tanks[by].damage += real; if (tk.out) { this.tanks[by].kills++; } } return real;
   }
 
@@ -319,7 +319,7 @@ class Fight {
     // straight through, and half as much again if its ammunition goes up: no gun does more
     if (d > Math.ceil(shot.damage * 1.1 * 1.5) + 2) { throw new Junk('damage'); }
     if (kind === 'h') { if (shot.hits > 1 || (shot.hits === 1 && !shot.more)) { return; } shot.hits++; shot.more = q.a === 'ricochet'; if (shot.more && d) { throw new Junk('damage'); } } else { if (shot.felt.has(n)) { return; } shot.felt.add(n); }
-    d = this._harm(n, d, shot.by); if (d === null) { return; } const tk = this.tanks[n];
+    d = this._harm(n, d, shot.by, kind === 'h' ? 'shot' : 'blast'); if (d === null) { return; } const tk = this.tanks[n];
     this.tell({ t: kind, o: o.i, c, i, s, by: shot.by, n, d, hp: tk.hp, out: tk.out ? 1 : 0, ...(q ? { q } : {}) }); if (tk.out) { this._judge(); }
   }
 
@@ -328,12 +328,12 @@ class Fight {
     const a = o.n, t = now(), A = this.tanks[a], B = this.tanks[n]; if ((n < 5) === (a < 5) || this.phase !== 'fight' || A.out || B.out || A.x === null || B.x === null) { return; }
     if (Math.max(d, e) > 4000) { throw new Junk('damage'); } if (Math.hypot(A.x - B.x, A.y - B.y) > 240) { return; }
     const met = A.met ||= new Map(), pair = B.met ||= new Map(); if (t - (met.get(n) ?? -9) < 2.5) { return; } met.set(n, t); pair.set(a, t);
-    d = this._harm(n, d, a); e = this._harm(a, e, n);
+    d = this._harm(n, d, a, 'ram'); e = this._harm(a, e, n, 'ram');
     this.tell({ t: 'r', o: o.i, c, a, n, d, e, v, w, j, hp: B.hp, out: B.out ? 1 : 0, hpa: A.hp, outa: A.out ? 1 : 0 }); if (A.out || B.out) { this._judge(); }
   }
 
   _burn(o, c, n, d, by) {
-    const tk = this.tanks[n]; if (tk.host !== o.i || (by !== null && (by < 5) === (n < 5)) || (d = this._harm(n, d, by)) === null) { return; }
+    const tk = this.tanks[n]; if (tk.host !== o.i || (by !== null && (by < 5) === (n < 5)) || (d = this._harm(n, d, by, by === null ? 'drown' : 'fire')) === null) { return; }
     this.tell({ t: 'x', o: o.i, c, n, d, by, hp: tk.hp, out: tk.out ? 1 : 0 }); if (tk.out) { this._judge(); }
   }
 }
