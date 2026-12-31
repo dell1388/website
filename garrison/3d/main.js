@@ -90,7 +90,7 @@ class Game {
     this.marks = new Marks(this.scene, this.block.ground); this.trails = new Trails(this.scene); this.snow = new Snow(this.scene, small ? 260 : 620);
     this.pads = new Pads(this.block, this.scene, $('signs'), RIDES.map((r) => ({ ...r, go: r.go || [this.start.x / TILE, this.start.y / TILE, this.start.angle] })));
 
-    this.shells = []; this.flying = []; this.look = { yaw: this.start.angle, pitch: -0.06 }; this.side = { yaw: 0, pitch: 0 }; this.back = clamp(+load('garrison3d.back') || (small ? 9.5 : 10.5), ...BACK); this.zoom = small ? 1 : 0; this.inScope = false; this.shake = 0; this.sway = { x: [0, 0, 0], v: [0, 0, 0], ride: 0 };
+    this.shells = []; this.flying = []; this.look = { yaw: this.start.angle, pitch: -0.06 }; this.side = { yaw: 0, pitch: 0 }; this.back = clamp(+load('garrison3d.back') || (small ? 9.5 : 10.5), ...BACK); this.zoom = this.opens = ZOOMS.indexOf(matchMedia('(pointer: coarse)').matches ? 4 : 2); this.inScope = false; this.shake = 0; this.sway = { x: [0, 0, 0], v: [0, 0, 0], ride: 0 };
     this.rams = new Rams(RAM); this.aim = new Vector3(); this.layTo = new Vector3(); this.time = 0; this.score = [0, 0]; this.state = 'ready'; this.reachM = small ? 250 : SEE; this.scene.fog.far = this.reachM + 10; this.showT = 0; this.stats = { fired: 0, hit: 0, px: 0, opened: 0, ...loadJSON('garrison3d.stats') }; this.logs = { dealt: [], taken: [] }; this.swapT = 0;
     this.plan = planOf(this.block, small ? 1.5 : 2); this.map = $('map'); this.map.width = this.map.height = 400; this.chart = $('chart');
     this.controls = new Controls(this.view, {
@@ -289,6 +289,8 @@ class Game {
     }
     if (free !== this.wasFree) { this.wasFree = free; document.body.classList.toggle('free', free); }
     const scope = this.controls.scoped && !this.me.dead && !free;
+    // put down, or in another tank, the sight goes back to its first step (the owner's wish); a look round doesn't put it down
+    if (!this.controls.scoped || this.me.dead || this.zoomOf !== this.me.model) { this.zoom = this.opens; this.zoomOf = this.me.model; }
     if (w) { if (this.inScope) { const was = this.zoom; this.zoom = clamp(this.zoom - w, 0, ZOOMS.length - 1); if (this.zoom !== was) { notch(this.audio); } } else { this.back = clamp(this.back + w * 1.2, ...BACK); } }
     if (scope !== this.inScope) {
       // go on looking at the same spot from the other eye
