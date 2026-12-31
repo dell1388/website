@@ -20,8 +20,10 @@ const deg = Math.PI / 180;
 export const SKIP = {
   capped: [48, 63, 71], plain: [47, 60, 65], sabot: [75, 78, 80], dart: [78, 80, 81], heat: [62, 69, 73], finned: [65, 72, 77], hesh: [73, 77, 80], he: [79, 80, 81],
 };
+/** Nothing skips off a plate it meets at less than this, degrees from square on: the owner's rule (December 2026), over what the table says. */
+export const FLAT = 65;
 /** The chance, 0 to 1, that a shell with these three angles skips off a plate it meets `off` rad from square on. */
-export const skips = (kind, off) => { const [a, b, c] = SKIP[kind], d = off / deg; return d <= a ? 0 : d >= c ? 1 : d < b ? (0.5 * (d - a)) / (b - a) : 0.5 + (0.5 * (d - b)) / (c - b); };
+export const skips = (kind, off) => { const [a, b, c] = SKIP[kind], d = off / deg; return d < FLAT || d <= a ? 0 : d >= c ? 1 : d < b ? (0.5 * (d - a)) / (b - a) : 0.5 + (0.5 * (d - b)) / (c - b); };
 
 /** World of Tanks' three-caliber rule, as the owner asked (December 2026): solid shot (AP, sabot, darts) of a gun more than this many times as wide as the plate is thick, slope not counted, never skips off it. It still has to go through. */
 export const OVER = 3;
