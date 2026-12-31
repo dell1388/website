@@ -313,7 +313,7 @@ export class Bot extends Foe {
   live(dt) {
     this._choose(dt); this.maxSpeed = waded(this.dry / M, this.block.ground.water(this.x / M, this.y / M)) * M;                    // slower in water, as you are
     // how soon it can be on this one: at once if it knew where to lay the gun, back from behind a hill
-    const k = this.known.get(this.quarry); if (!this.seen) { this.notice = k && this.clock - (k.seen ?? -99) < 14 ? NOTICE.known : NOTICE.fresh + NOTICE.far * Math.min(1, far(this, this.quarry) / SIGHT); } this.sawAt = this.time3;
+    const k = this.known.get(this.quarry); if (!this.seen) { this.notice = k && this.clock - (k.seen ?? -99) < 14 ? NOTICE.known : NOTICE.fresh + NOTICE.far * Math.min(1, far(this, this.quarry) / SIGHT); } this.sawAt = this.time3 || 0;                // (on its very first tick there is no time yet, and who has somebody in sight right then waits no longer for it)
     const shot = super.live(dt, this.quarry, this.friends, true); this.calmT = 0;                                                  // no mending
     this.vx = Math.cos(this.angle) * this.speed; this.vy = Math.sin(this.angle) * this.speed;
     this._free(dt);

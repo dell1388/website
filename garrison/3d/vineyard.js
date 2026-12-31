@@ -4,8 +4,8 @@
  * The third place where the 5v5 is fought, the largest, 880 by 680 m, in high summer: a gulch with an old town on its floor. Each side starts on
  * the slope of its own, one facing the other, and goes down into the town or round it. This file is its plan; summer.js puts it up.
  *
- *   the slopes      in the west and in the east, bare and smooth from the cliffs down to the first houses. The starts lie half way down: from there
- *                   the two sides see each other over the roofs and are in range at once
+ *   the slopes      in the west and in the east, bare and smooth, 20 degrees steep from the cliffs down to the first houses. The starts lie half way
+ *                   down: from there the two sides see each other over the roofs, though many a gun can't lift far enough to fire across
  *   the cliffs      a wall of rock along the top of both slopes and across the north: nobody gets up there, and there the map ends
  *   the old town    on the level floor of the gulch: four-cornered more or less, and nobody ever planned it. Crooked lanes that don't meet where
  *                   you would expect, a market square with a bell tower, two small yards. Its houses stand two and three storeys high
@@ -42,20 +42,25 @@ const LID = [...CLIFF.map((p) => [p.x / M, p.y / M]), [900, 196], [900, -900], [
 const past = (x, z) => { if (z > 196) { return false; } let c = false; for (let i = 0, j = LX.length - 1; i < LX.length; j = i++) { const a = LZ[i], b = LZ[j]; if (a > z !== b > z && x < ((LX[j] - LX[i]) * (z - a)) / (b - a) + LX[i]) { c = !c; } } return c; };
 export const beyond = (x, z) => (past(x, z) ? 1 : -1) * off(CLIFF, x, z, 500);
 /**
- * The two slopes, as the owner asked (December 2026): from the cliff down to the edge of the town in one smooth run, and nothing on them, no cover, no tree.
- * Both sides look over the roofs and can fire on each other from where they start. m from the middle where it begins and where it is at its highest; m high.
+ * The two slopes, as the owner asked (December 2026): a straight 20 degrees from the edge of the town up to the foot of the cliff, 92 m, smooth, and nothing on them,
+ * no cover, no tree. Both sides look over the roofs from where they start, 47 m up. Level across is as high as most guns lift there, and no gun was changed for it.
+ * `foot`: where they begin, [m from the middle, z], the same on both sides: along the town, and then round to the south, where they end in a flank as steep.
+ * `ease`: m over which the floor turns into the slope; `most`: m from the foot after which it rises no more, behind the cliff.
  */
-export const SLOPE = { foot: 146, top: 400, high: 30, south: 36 };
+export const SLOPE = { rise: Math.tan((20 * Math.PI) / 180), ease: 14, most: 275, foot: line([[139, -24], [147, 26], [178, 72], [234, 112], [312, 144], [402, 166], [520, 184], [660, 192]], 80) };
+const RISEN = [[139, -900], ...SLOPE.foot.map((p) => [p.x / M, p.y / M]), [900, 192], [900, -900]], within = (l, x, z) => { let c = false; for (let i = 0, j = l.length - 1; i < l.length; j = i++) { const [ax, az] = l[i], [bx, bz] = l[j]; if (az > z !== bz > z && x < ((bx - ax) * (z - az)) / (bz - az) + ax) { c = !c; } } return c; };
+/** m from the foot of them; below zero, not on one. */
+const upon = (x, z) => { const u = Math.abs(x), d = Math.min(z < -24 ? Math.abs(u - 139) : 1e9, nearLine(SLOPE.foot, u * M, z * M).d / M); return within(RISEN, u, z) ? d : -d; };
 /** Is this on one of them? Nothing is put there but the roads. */
-export const bare = (x, z) => z < SLOPE.south && Math.abs(x) >= 138;
-const climb = (x) => { const u = Math.max(0, Math.min(1, (Math.abs(x) - SLOPE.foot) / (SLOPE.top - SLOPE.foot))), e = 0.25; return SLOPE.high * (u < e ? (u * u) / (2 * e) : u - e / 2) / (1 - e / 2); };
+export const bare = (x, z) => upon(x, z) > -3;
+const climb = (d) => { const u = Math.max(0, Math.min(SLOPE.most, d)), e = SLOPE.ease; return SLOPE.rise * (u < e ? (u * u) / (2 * e) : u - e / 2); };
 
 /** The dry brook, from a spring below the town: down its middle; `hw`: m from there to the top of its bank; m deep. */
 export const BROOK = { line: line([[-134, 44], [-118, 64], [-98, 96], [-104, 152], [-84, 214], [-40, 262], [-22, 330], [6, 420], [10, 600]], 40), hw: 9, deep: 1.6 };
 
 /** The town: about where its last houses stand. */
 export const TOWN = [[-134, -214], [-92, -236], [-20, -228], [52, -240], [126, -226], [140, -168], [132, -96], [142, -44], [92, -24], [30, -32], [-30, -20], [-96, -28], [-132, -52], [-124, -120]];
-const inside = (l, x, z) => { let c = false; for (let i = 0, j = l.length - 1; i < l.length; j = i++) { const [ax, az] = l[i], [bx, bz] = l[j]; if (az > z !== bz > z && x < ((bx - ax) * (z - az)) / (bz - az) + ax) { c = !c; } } return c; };
+const inside = within;
 /** Its lanes: down their middle; `hw`: m from there to the houses. */
 export const LANES = [
   // from west to east, more or less
@@ -85,22 +90,22 @@ export const TRACKS = [
 /** [x, z, half length, half width, height, which way it lies]: flat on top, running out softly; below zero, a hollow. */
 const HILLS = [
   [10, 134, 104, 84, 18, 0.15], [-22, 122, 13, 11, -1.8, 0],                                                                        // the church's hill, and a dip in its shoulder
-  [-330, 232, 70, 58, 9, 0.4], [-176, 268, 62, 34, 7.5, -0.2], [-200, 146, 36, 24, 4.5, 0.4], [-372, 122, 46, 40, 6, 0], [-108, 312, 44, 28, 5.5, 0.1],          // the south-west
-  [336, 262, 60, 50, 10.5, -0.5], [176, 292, 66, 34, 7, 0.15], [232, 126, 44, 30, 6, -0.4], [380, 150, 40, 50, 6, 0.1], [90, 300, 34, 26, 5, 0],               // the south-east
+  [-330, 232, 70, 58, 9, 0.4], [-176, 268, 62, 34, 7.5, -0.2], [-200, 146, 36, 24, 4.5, 0.4], [-108, 312, 44, 28, 5.5, 0.1],          // the south-west
+  [336, 262, 60, 50, 10.5, -0.5], [176, 292, 66, 34, 7, 0.15], [232, 126, 44, 30, 6, -0.4], [90, 300, 34, 26, 5, 0],               // the south-east
   [-560, 330, 110, 150, 17, 0.2], [570, 340, 110, 160, 20, -0.2], [-180, 500, 200, 76, 15, 0.1], [220, 510, 220, 80, 18, -0.08],                            // past the edge, to look at
 ];
 
 const mark = (x, z) => nearLine(CLIFF, x * M, z * M).s / M;
 /** Fields of vines: [x, z, w, d, the way the rows run]. Nothing stops there. */
-export const VINES = [[-322, 236, 92, 50, 0.4], [-178, 274, 82, 38, -0.2], [-204, 138, 46, 30, 0.4], [334, 72, 50, 58, 0.1], [186, 296, 80, 30, 0.15], [-376, 300, 60, 44, -0.2]];
+export const VINES = [[-322, 236, 92, 50, 0.4], [-178, 274, 82, 38, -0.2], [-204, 138, 46, 30, 0.4], [186, 296, 80, 30, 0.15], [-376, 300, 60, 44, -0.2]];
 /** Woods and groves: [x, z, half length, half width, turn, kind]. */
-const GROVES = [[258, 172, 46, 26, -0.4, 'olive'], [344, 292, 44, 26, -0.5, 'olive'], [206, 98, 26, 15, 0.1, 'olive'], [-396, 208, 26, 40, 0.1, 'pine'], [-128, 300, 32, 16, 0.1, 'olive'], [116, 268, 24, 20, 0.2, 'pine'], [400, 210, 22, 44, 0, 'pine'], [-60, 176, 16, 20, 0.2, 'pine'], [-360, 40, 14, 20, 0.2, 'pine']];
+const GROVES = [[258, 172, 46, 26, -0.4, 'olive'], [344, 292, 44, 26, -0.5, 'olive'], [206, 98, 26, 15, 0.1, 'olive'], [-396, 208, 26, 40, 0.1, 'pine'], [-128, 300, 32, 16, 0.1, 'olive'], [116, 268, 24, 20, 0.2, 'pine'], [400, 210, 22, 44, 0, 'pine'], [-60, 176, 16, 20, 0.2, 'pine']];
 
 /** Buildings by hand: [kind, x, z, w, d, turn]. */
 const HOUSES = [
   ['church', 14, 122, 12, 25, 0.35],
   ['farm', -226, 178, 26, 11, 0.12], ['farm', -248, 158, 11, 18, 0.12], ['barn', -196, 197, 14, 9, 0.12], ['press', 196, 206, 16, 10, -0.35], ['barn', 178, 186, 11, 8.5, -0.35],                // the wine farm; the olive press
-  ['barn', -192, 58, 12, 9, -0.1], ['barn', -62, 52, 11, 8.5, 0.4], ['barn', 112, 20, 12, 9, -0.2],
+  ['barn', -62, 52, 11, 8.5, 0.4], ['barn', 112, 20, 12, 9, -0.2],
 ];
 /** What is left of the watchtower: [x, z, radius]. */
 export const RUIN = [340, 250, 5];
@@ -111,15 +116,15 @@ const COVER = [
   // below the town
   ['lowwall', -118, 6, 11, 0.9],
   // the open south
-  ['lowwall', -262, 130, 12, 0.2], ['lowwall', -180, 122, 12, 1.0], ['bank', -146, 186, 11, 1.5], ['lowwall', -220, 246, 12, 0.3], ['lowwall', -146, 246, 11, 1.4], ['lowwall', -306, 196, 12, 1.0], ['logs', -128, 124, 9, 0.7], ['bank', -338, 150, 11, 1.4], ['bank', -60, 246, 11, 0.4],
-  ['lowwall', 134, 130, 12, 1.4], ['lowwall', 226, 156, 12, 2.7], ['bank', 146, 244, 11, 0.9], ['lowwall', 206, 262, 12, 2.9], ['lowwall', 300, 236, 12, 2.0], ['lowwall', 296, 118, 12, 1.4], ['logs', 116, 168, 9, 2.2], ['bank', 90, 250, 11, 2.6], ['lowwall', 268, 84, 12, 0.5],
+  ['lowwall', -262, 130, 12, 0.2], ['lowwall', -180, 122, 12, 1.0], ['bank', -146, 186, 11, 1.5], ['lowwall', -220, 246, 12, 0.3], ['lowwall', -146, 246, 11, 1.4], ['lowwall', -306, 196, 12, 1.0], ['logs', -128, 124, 9, 0.7], ['bank', -60, 246, 11, 0.4],
+  ['lowwall', 134, 130, 12, 1.4], ['lowwall', 226, 156, 12, 2.7], ['bank', 146, 244, 11, 0.9], ['lowwall', 206, 262, 12, 2.9], ['lowwall', 300, 236, 12, 2.0], ['logs', 116, 168, 9, 2.2], ['bank', 90, 250, 11, 2.6], 
 ];
 /** In the lanes: carts and crates somebody left there: [x, z, facing]. */
 const CARTS = [[16, -96, 0.5], [-16, -118, 1.3], [92, -186, 0.2], [-86, -68, 0.9], [-74, -186, 0.3], [30, -186, 0.5], [-18, -206, 1.7]];
 /** What was left here by the last ones: [x, z, facing]. */
-const WRECKS = [[-66, 28, 1.0], [84, 60, 2.2], [-262, 96, 0.3], [150, 190, 1.2], [20, 262, 3.0]];
+const WRECKS = [[-66, 28, 1.0], [84, 60, 2.2], [150, 190, 1.2], [20, 262, 3.0]];
 /** Boulders: [x, z, radius m]. */
-const ROCKS = [[-120, 236, 3.2], [-318, 292, 3.4], [218, 190, 2.8], [300, 296, 3.2], [58, 262, 3], [-70, 118, 2.8], [96, 118, 3], [-386, 90, 3], [380, 108, 3.2], [-54, -276, 3], [82, -280, 3], [-404, 262, 3], [404, 290, 3]];
+const ROCKS = [[-120, 236, 3.2], [-318, 292, 3.4], [218, 190, 2.8], [300, 296, 3.2], [58, 262, 3], [-70, 118, 2.8], [96, 118, 3], [-54, -276, 3], [82, -280, 3], [-404, 262, 3], [404, 290, 3]];
 
 /** Names on the big map. */
 export const PLACES = [['The market', 0, -84], ['The church', 14, 146], ['The wine farm', -226, 210], ['The press', 200, 226], ['The watchtower', 340, 270], ['The brook', -104, 196]];
@@ -150,13 +155,13 @@ const ROUTES = {
 function raw() {
   const hills = HILLS.map(([x, z, l, w, a, r]) => [x, z, l, w, a, Math.cos(r), Math.sin(r), Math.max(l, w)]), box = bbox(TOWN);
   return (x, z) => {
-    const south = soft(z, SLOPE.south - 16, SLOPE.south + 84), even = soft(Math.abs(x), 136, 190) * (1 - south);                      // no bump on the slopes: a hull would hide behind it
+    const up = upon(x, z), even = soft(up, -26, 12);                                             // no bump on the slopes: a hull would hide behind it
     let y = 1.2 + ((noise(x / 74 + 3, z / 74) - 0.5) * 2.6 + (noise(x / 31, z / 31 + 8) - 0.5) * 1.1) * (1 - even);
-    const n = nearLine(CLIFF, x * M, z * M), out = past(x, z) ? n.d / M : -n.d / M; y += climb(x) * (1 - south) + 8 * (out > 0 ? 1 : 1 - soft(-out, 8, 138)) * south;
+    const n = nearLine(CLIFF, x * M, z * M), out = past(x, z) ? n.d / M : -n.d / M;
     for (const [cx, cz, l, w, a, c, s, R] of hills) { const ex = x - cx, ez = z - cz; if (ex > R || ex < -R || ez > R || ez < -R) { continue; } const u = (ex * c + ez * s) / l, v = (ez * c - ex * s) / w, d = u * u + v * v; if (d < 1) { y += a * (1 - d) * (1 - d); } }
     // the town lies level, at the bottom of it all
-    const e = Math.max(box.x0 - x, x - box.x1, 0), f = Math.max(box.y0 - z, z - box.y1, 0); y = 0.6 + (y - 0.6) * soft(Math.hypot(e, f), 4, 52);
-    const b = off(BROOK.line, x, z, 30); if (b < 24 && out < 0) { y -= BROOK.deep * (1 - soft(b, 2.5, BROOK.hw + 1.5)) * soft(-out, 2, 20) * soft(z, 40, 84); }
+    const e = Math.max(box.x0 - x, x - box.x1, 0), f = Math.max(box.y0 - z, z - box.y1, 0); y = 0.6 + (y - 0.6) * soft(Math.hypot(e, f), 4, 52) + climb(up);
+    const b = off(BROOK.line, x, z, 30); if (b < 24 && out < 0) { y -= BROOK.deep * (1 - soft(b, 2.5, BROOK.hw + 1.5)) * soft(-out, 2, 20) * soft(-up, 0, 24); }
     if (out > 0) { const g = 1 - Math.abs(noise(x / 60 + 5, z / 60) * 2 - 1); y += 15 * soft(out, 0, 13) + (9 + 16 * g) * soft(out, 12, 120); }
     return -1 + (y + 1) * soft(Math.min(HX + PAST - Math.abs(x), HZ + PAST - Math.abs(z)), 4, 70);
   };
