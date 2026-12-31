@@ -5,10 +5,13 @@
  * sides drive tanks of the tech tree, all of the tier of yours, with the same numbers as when you drive them. Nothing mends its
  * armor and nobody comes back. While it lasts the rest of Garrison stands still, out of sight, and goes on afterwards where it was.
  *
+ * Knocked out, you look on over a friend's turret, and can take that tank over from its crew: the next one too, until none is left.
+ *
  * What the crews of both sides make of it is in bots.js; the line-ups, who has won and what is said about it are here. main.js
  * has the shells, the hits and the picture; it asks here who is against whom. live.js makes the same battle one between two players.
  */
 import { Bot, PACE } from './bots.js';
+import { Player } from './crews.js';
 import { Model } from './tanks.js';
 import { TREE, nationOf } from './quests.js';
 import { M } from './block.js';
@@ -46,7 +49,7 @@ export function lineUp(mine) {
 export class Battle {
   /** `plan`, for a battle against a player (live.js): the line-ups, where each of `them` stands, `flip` for you in the east, and what their tanks are made of. */
   constructor(game, plan = {}) {
-    const g = this.g = game, { me } = g; this.phase = 'ready'; this.t = TIME.ready; this.left = TIME.fight; this.quietT = 0; this.told = {};
+    const g = this.g = game, { me } = g; this.mine = me; this.phase = 'ready'; this.t = TIME.ready; this.left = TIME.fight; this.quietT = 0; this.told = {};
     const ground = this.ground = enter(g), { west: WEST, east: EAST } = ground.starts;
     // the rest of Garrison waits
     this.kept = { foes: g.foes, tanks: g.tanks, logs: g.logs };
@@ -88,6 +91,7 @@ export class Battle {
       if (!us || !them || !this.left) { this._decide(us, them); }
     } else if (this.phase === 'over') { this.t -= dt; if (this.t <= 0) { this.phase = 'done'; this._result(); } }
     if (g.me.dead) { this._watch(dt); }
+    this._prompt();
   }
 
   /** Nobody has been hurt for a while: each crew hears of the nearest of the others. */
@@ -123,18 +127,56 @@ export class Battle {
 
   /** Knocked out, you look on over a friend's turret. */
   _watch(dt) {
-    const { g } = this, up = g.allies.filter((t) => !t.dead); this.waitT = (this.waitT ?? 2.5) - dt; const tap = g.controls.takeFire(), next = tap && !this.pressed; this.pressed = tap;
+    const { g } = this, up = g.allies.filter((t) => !t.dead), asked = this.asked; this.asked = false; if (asked) { this.waitT = 0; } this.waitT = (this.waitT ?? 2.5) - dt; const tap = g.controls.takeFire(), next = tap && !this.pressed; this.pressed = tap;
     if (this.waitT > 0 || !up.length) { return; }
+    if (asked && this.free) { this.take(this.watch); return; } if (asked && this.watch) { this.goneT = 0; }
     if (!this.watch || (this.watch.dead && (this.goneT = (this.goneT ?? 1.5) - dt) <= 0) || (next && !this.watch.dead)) {
       this.goneT = undefined; const i = up.indexOf(this.watch); this.watch = up[(i + 1) % up.length]; g.look.yaw = this.watch.angle; g.look.pitch = -0.12; g.sway.at = null; g.reach = undefined; g.showT = 0;
-      g.say(this.watch.spec.name, up.length > 1 ? 'you are looking on · fire for the next one' : 'you are looking on');
+      g.say(this.watch.spec.name, 'you are looking on');
     }
+  }
+
+  /** You want the tank you look on over. Heard at the next tick. */
+  ask() { if (this.g.me.dead) { this.asked = true; } }
+  /** Can you have it? */
+  get free() { return this.phase === 'fight' && !!this.watch && !this.watch.dead; }
+
+  /**
+   * `bot`'s tank is yours, just as it is. Your last one stays behind as a wreck, in that crew's place among your friends; the order of the
+   * sides stays, since the other player's screen knows tanks by their number (live.js). Your own one, for later, is `this.mine`.
+   */
+  take(bot) {
+    const { g } = this, was = g.me, me = new Player(this.ground, bot.model, bot.spec, was.spawn, bot.model3, bot); me.base = { ...bot.stat };
+    for (const l of [this.us, this.all]) { l[l.indexOf(bot)] = me; } g.allies[g.allies.indexOf(bot)] = was; g.me = me;
+    Object.assign(was, { tag: bot.tag, eyeT: 0, seenT: -99, ally: true, near: true }); bot.tag.el.style.opacity = bot.tag.arrow.style.opacity = 0;
+    // to everybody else nothing has changed: it is the same tank
+    for (const b of g.crews) { if (b.quarry === bot) { b.quarry = me; } const k = b.known && b.known.get(bot); if (k) { b.known.delete(bot); b.known.set(me, k); } }
+    for (const s of g.shells) { if (s.by === bot) { s.by = me; } }
+    this.watch = null; this.waitT = this.goneT = undefined; g.controls.takeFire(); g.controls.toggled = g.controls.hold = false; g.letGo = true;
+    me.model3.outline('#262a1d', 1.3); me.model3.fineLines(true); g.zoomOf = null; g.wasV = undefined; g.wasLoading = false; g.lands = null; g.struck = null; g.redT = 0; g.showT = 0; g._named(); this._pips(); g.audio.ui();
+    g.say(me.spec.name, 'yours now · its crew is out of it');
+  }
+
+  /** What you have done, in all the tanks you have had. */
+  get yours() { const n = { kills: 0, damage: 0 }; for (const t of this.us) { if (t.team === 'player') { for (const k of ['kills', 'damage']) { n[k] += t.stat[k] - (t.base ? t.base[k] : 0); } } } return n; }
+
+  /** The button while you look on: whose tank it is, and what is left of it. */
+  _prompt() {
+    const { g } = this, w = this.watch, on = g.me.dead && this.free, el = $('take'), many = on && this.up(this.us) > 1; if (this.looks !== on) { this.looks = on; el.classList.toggle('on', on); document.body.classList.toggle('looking', on); $('tFire').textContent = on ? 'NEXT' : 'FIRE'; }
+    if (!on) { return; } const what = `TAKE OVER THE ${w.spec.name.toUpperCase()}`, left = `${Math.ceil(w.hp).toLocaleString('en-US')} of ${w.maxHp.toLocaleString('en-US')} HP${many ? ` · ${g.controls.touch ? 'NEXT' : 'fire'} for another` : ''}`;
+    if (el.children[1].textContent !== what) { el.children[1].textContent = what; } if (el.children[2].textContent !== left) { el.children[2].textContent = left; }
+  }
+
+  /** Back in the tank you came in. */
+  _own() {
+    const { g } = this, now = g.me; if (now === this.mine) { return; } now.inside.clear(); now.model3.root.visible = false; this.mine.tag.el.remove(); this.mine.tag.arrow.remove(); this.mine.tag = null; this.mine.ally = false;
+    g.allies = g.allies.filter((t) => t !== this.mine); g.me = this.mine; g.me.model3.root.visible = true; g._named();
   }
 
   /* ---------------------------------------------------------------- what is said */
 
   /** Ten marks over the picture, one a tank. */
-  _pips() { for (const [id, side] of [['usPips', this.us], ['themPips', this.them]]) { $(id).replaceChildren(...side.map((t) => { const e = document.createElement('i'); e.className = `${t.dead ? 'out' : ''}${t === this.g.me || t.rival ? ' me' : ''}`; e.title = t.spec.name; return e; })); } }
+  _pips() { for (const [id, side] of [['usPips', this.us], ['themPips', this.them]]) { $(id).replaceChildren(...side.map((t) => { const e = document.createElement('i'); e.className = `${t.dead ? 'out' : ''}${t === this.g.me || t === this.rival ? ' me' : ''}`; e.title = t.spec.name; return e; })); } }
 
   paint() {
     const s = Math.ceil(this.phase === 'ready' ? this.t : this.left), text = this.phase === 'ready' ? `${s}` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, el = $('clock');
@@ -144,14 +186,14 @@ export class Battle {
   _result() {
     const { g } = this, q = this.tally, el = (tag, text, cls) => { const e = document.createElement(tag); e.textContent = text; if (cls) { e.className = cls; } return e; };
     $('resultWord').textContent = this.word; $('resultWhy').textContent = `${this.why} · ${q.won} won, ${q.lost} lost${q.drawn ? `, ${q.drawn} drawn` : ''} so far`;
-    const table = (id, name, side) => { const rows = [...side].sort((a, b) => b.stat.damage - a.stat.damage); $(id).replaceChildren(el('b', name, 'head'), el('b', 'damage', 'head'), el('b', 'kills', 'head'), ...rows.flatMap((t) => { const c = `${t === g.me ? 'me' : ''}${t.dead ? ' out' : ''}`; return [el('span', t === g.me ? `${t.spec.name} (you)` : t.rival ? `${t.spec.name} (the player)` : t.spec.name, c), el('span', Math.round(t.stat.damage).toLocaleString('en-US'), c), el('span', `${t.stat.kills}`, c)]; })); };
+    const table = (id, name, side) => { const rows = [...side].sort((a, b) => b.stat.damage - a.stat.damage); $(id).replaceChildren(el('b', name, 'head'), el('b', 'damage', 'head'), el('b', 'kills', 'head'), ...rows.flatMap((t) => { const c = `${t.team === 'player' ? 'me' : ''}${t.dead ? ' out' : ''}`; return [el('span', t.team === 'player' ? `${t.spec.name} (you)` : t.rival ? `${t.spec.name} (the player)` : t.spec.name, c), el('span', Math.round(t.stat.damage).toLocaleString('en-US'), c), el('span', `${t.stat.kills}`, c)]; })); };
     table('usTable', 'Your team', this.us); table('themTable', 'Theirs', this.them);
     g.pause(); document.body.classList.add('settled'); $('result').classList.remove('hidden'); $('again').focus({ preventScroll: true });
   }
 
   /** Everything back as it was before. */
   end() {
-    const { g } = this, { me } = g; for (const b of g.crews) { b.inside.clear(); b.model3.root.visible = false; b.tag.el.remove(); b.tag.arrow.remove(); }
+    this._own(); this.watch = null; this._prompt(); const { g } = this, { me } = g; for (const b of g.crews) { b.inside.clear(); b.model3.root.visible = false; b.tag.el.remove(); b.tag.arrow.remove(); }
     this.ground.clear(); leave(g); g.foes = this.kept.foes; g.allies = []; g.tanks = this.kept.tanks; g.logs = this.kept.logs; g._list('dealt'); g._list('taken');
     g.battle = null; g.shells = []; g.fx.douse(); g.pads.all.visible = true; me.spawn = g.start; me.block = g.block; me.world = g.block.world; me.slower = 1; this._home(); me.shield = 2;
     document.body.classList.remove('battle', 'settled'); $('result').classList.add('hidden'); g.fit();

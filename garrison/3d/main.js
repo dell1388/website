@@ -103,13 +103,14 @@ class Game {
     this.rams = new Rams(RAM); this.aim = new Vector3(); this.layTo = new Vector3(); this.time = 0; const was = loadJSON('garrison3d.score'); this.score = [0, 1].map((i) => (was && was[i] > 0 ? Math.floor(was[i]) : 0)); this.state = 'ready'; this.reachM = small ? 250 : SEE; this.scene.fog.far = this.reachM + 10; this.showT = 0; this.stats = { fired: 0, hit: 0, px: 0, opened: 0, ...loadJSON('garrison3d.stats') }; this.logs = { dealt: [], taken: [] }; this.swapT = 0;
     this.plan = planOf(this.block, small ? 1.5 : 2); this.map = $('map'); this.chart = $('chart');
     this.controls = new Controls(this.view, {
-      playing: () => this.state === 'play', pause: () => this.pause(), mute: () => this.mute(), reset: () => { if (this.battle) { this.say('No way back', 'in a 5v5 you fight on from where you are'); return; } this.me.home(); this.look.yaw = this.start.angle; }, chart: () => this.unfold(), loose: (on) => document.body.classList.toggle('loose', on), beasts: () => { if (!this.tree.open) { this.beasts.toggle(!this.beasts.open); } }, tree: () => { if (!this.beasts.open) { this.tree.toggle(); } }, log: () => $('log').classList.toggle('shut'), mend: () => this._mend(), shell: (i) => this._arm(i),
+      playing: () => this.state === 'play', pause: () => this.pause(), mute: () => this.mute(), reset: () => { if (this.battle) { this.say('No way back', 'in a 5v5 you fight on from where you are'); return; } this.me.home(); this.look.yaw = this.start.angle; }, chart: () => this.unfold(), loose: (on) => document.body.classList.toggle('loose', on), beasts: () => { if (!this.tree.open) { this.beasts.toggle(!this.beasts.open); } }, tree: () => { if (!this.beasts.open) { this.tree.toggle(); } }, log: () => $('log').classList.toggle('shut'), mend: () => this._mend(), take: () => this.battle?.ask(), shell: (i) => this._arm(i),
     });
     for (const id of ['go', 'curtain']) { $(id).addEventListener('click', (e) => { if (id === 'go' || e.target === $('curtain')) { e.stopPropagation(); this.play(); } }); }
     this.beasts = new Beasts(this); $('beastsGo').addEventListener('click', (e) => { e.stopPropagation(); this.beasts.toggle(true); }); $('logGo').addEventListener('click', () => $('log').classList.toggle('shut'));
     this.tree = new TreeScreen(this, this.quests); for (const id of ['treeGo', 'tTree', 'quest']) { $(id).addEventListener('click', (e) => { e.stopPropagation(); this.tree.toggle(true); }); } this._quest();
     $('fightGo').addEventListener('click', (e) => { e.stopPropagation(); if (this.battle) { this.leave(); } else { this.fight(); } }); $('again').addEventListener('click', () => { const live = this.battle && this.battle.net; this.leave(); if (live) { this.live.join(); this.play(); } else { this.fight(); } });
     this.live = new Live(this); $('duelGo').addEventListener('click', (e) => { e.stopPropagation(); this.live.toggle(); if (this.live.waiting) { this.play(); } }); $('enough').addEventListener('click', () => { this.leave(); this.play(); });
+    for (const k of ['click', 'touchstart']) { $('take').addEventListener(k, (e) => { e.preventDefault(); if (this.battle) { this.battle.ask(); } }, { passive: false }); }
     this._named();
     $('pause').addEventListener('click', () => this.pause()); $('mute').addEventListener('click', () => this.mute());
     addEventListener('keydown', (e) => { if (this.beasts.open) { if (e.code === 'Escape') { this.beasts.toggle(false); } return; } if (this.tree.open) { if (e.code === 'Escape') { this.tree.toggle(false); } return; } if (this.battle && this.battle.phase === 'done') { if (e.code === 'Escape') { this.leave(); } return; } if (e.code === 'Enter' && this.state !== 'play' && e.target === document.body) { this.play(); } });
@@ -707,10 +708,10 @@ class Game {
 
   /** Take `n` off a tank, `by`'s doing; if that is the end of it, it goes up. */
   _harm(tk, n, d, by = this.me) {
-    n = taken(tk, n); const { me, battle } = this, dead = tk.hp - n < 1; if (battle && !tk.dead) { battle.tell(by, tk, n, dead); }
+    n = taken(tk, n); const { me, battle } = this, mine = !!by && by.team === 'player', dead = tk.hp - n < 1; if (battle && !tk.dead) { battle.tell(by, tk, n, dead); }
     if (tk !== me) {
-      const why = this.cause; this.cause = null; if (by === me && !tk.dummy) { this.quests.tell('damage', n); } tk.hurt(n);
-      if (dead) { if (by === me && !tk.dummy) { this._count(0); this.quests.killed(tk, { far: Math.hypot(tk.x - me.x, tk.y - me.y) / M, ...why, now: this.time, speed: me.speed }); } tk.dead = true; tk.backT = tk.dummy ? BACK_IN : AWAY; this._wreck(tk, d); if (battle) { battle.lost(tk); if (by === me) { const n = battle.up(battle.them); this.say(`${tk.spec.name} destroyed`, n ? `${n} to go` : ''); } } else { this.say(`${tk.spec.name} destroyed`, tk.dummy ? `back in ${BACK_IN} seconds` : tk.spec.boss ? 'the lair is quiet, for now' : 'it will be back in a while'); } }
+      const why = this.cause; this.cause = null; if (mine && !tk.dummy) { this.quests.tell('damage', n); } tk.hurt(n);
+      if (dead) { if (mine && !tk.dummy) { this._count(0); this.quests.killed(tk, { far: Math.hypot(tk.x - me.x, tk.y - me.y) / M, ...why, now: this.time, speed: me.speed }); } tk.dead = true; tk.backT = tk.dummy ? BACK_IN : AWAY; this._wreck(tk, d); if (battle) { battle.lost(tk); if (mine) { const n = battle.up(battle.them); this.say(`${tk.spec.name} destroyed`, n ? `${n} to go` : ''); } } else { this.say(`${tk.spec.name} destroyed`, tk.dummy ? `back in ${BACK_IN} seconds` : tk.spec.boss ? 'the lair is quiet, for now' : 'it will be back in a while'); } }
     } else {
       if (n) { me.hp -= n; this.audio.hurt(); this.redT = Math.max(this.redT || 0, n < me.maxHp * 0.03 ? 0.18 : 0.5); }
       if (dead) { me.hp = 0; me.dead = true; me.backT = 4.5; this._count(1); if (battle) { battle.lost(me); } this._wreck(me, d); this.controls.toggled = this.controls.hold = false; this.say('Knocked out', battle ? (battle.up(battle.us) ? 'your team fights on' : '') : 'back to the Motor Pool in a moment'); }
@@ -766,7 +767,7 @@ class Game {
   _burnt(tk, n) {
     n = taken(tk, n);
     const m = tk.inside;
-    if (this.battle && tk !== this.me && m.by !== this.me) { this._harm(tk, n, new Vector3(0, 1, 0), m.by); return; }                  // set alight by a friend
+    if (this.battle && tk !== this.me && m.by?.team !== 'player') { this._harm(tk, n, new Vector3(0, 1, 0), m.by); return; }                  // set alight by a friend
     const mine = tk !== this.me, dead = tk.hp - n < 1, list = this.logs[mine ? 'dealt' : 'taken'], by = mine ? tk : m.by, last = list[0] && list[0].tank === by && list[0].hits[0], b = m.shell;
     if (last && last.fire) { last.damage += n; last.dead = dead; this._list(mine ? 'dealt' : 'taken'); } else { this._log(mine ? 'dealt' : 'taken', by, mine ? tk.spec.name : b.spec.name, { fire: true, damage: n, dead, thin: [], gun: `${b.spec.gun} mm ${KINDS[b.ammo].name} ${b.round}`, far: Math.hypot(tk.x - b.by.x, tk.y - b.by.y) / M }); }
     if (!mine) { this.me.calm = 0; } if (dead) { this._note(mine ? 'note' : 'ouch', 'BURNT OUT', mine ? 'dealt kill' : 'taken'); }
@@ -892,7 +893,7 @@ class Game {
     const s = this.struck; if (s) { s.t -= dt; $('from').style.opacity = clamp(s.t, 0, 1); $('from').style.transform = `rotate(${angleDelta(this.facing, s.a)}rad)`; $('from').classList.toggle('bad', s.bad); if (s.t <= 0) { this.struck = null; } }
     { const air = me.airT ?? DROWN, el = $('drown'), on = playing && !me.dead && air < DROWN; el.classList.toggle('on', on); if (on) { el.children[0].textContent = Math.max(0, air).toFixed(1); el.children[2].firstChild.style.width = `${(air / DROWN) * 100}%`; } }
     this.redT = Math.max(0, (this.redT || 0) - dt); $('red').style.opacity = this.seat !== me ? 0 : me.dead ? 0.35 : this.redT * 1.1 + (me.hp < me.maxHp * 0.3 ? 0.16 : 0);
-    this.planT = (this.planT || 0) - dt; if (this.planT <= 0) { this.planT = 0.06; this._plan(); if (this.open) { this._chart(); } this._where(); const q = this.stats; $('tally').textContent = this.battle ? `${me.stat.kills} ${me.stat.kills === 1 ? 'kill' : 'kills'} · ${Math.round(me.stat.damage).toLocaleString('en-US')} damage` : `${q.fired ? Math.round((q.hit / q.fired) * 100) : 0}% hit · ${q.fired} fired · ${(q.px / 8000).toFixed(1)} km`; }
+    this.planT = (this.planT || 0) - dt; if (this.planT <= 0) { this.planT = 0.06; this._plan(); if (this.open) { this._chart(); } this._where(); const q = this.stats; const o = this.battle && this.battle.yours; $('tally').textContent = o ? `${o.kills} ${o.kills === 1 ? 'kill' : 'kills'} · ${Math.round(o.damage).toLocaleString('en-US')} damage` : `${q.fired ? Math.round((q.hit / q.fired) * 100) : 0}% hit · ${q.fired} fired · ${(q.px / 8000).toFixed(1)} km`; }
   }
 
   /** What is broken on your tank and for how long, and the kits. */

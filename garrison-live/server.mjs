@@ -14,18 +14,20 @@
  * have been fired by a tank that can fire it and that often, and can't do more than that gun does. Anything malformed ends the
  * connection. What goes on to the other side is put together anew from what was checked.
  *
- * Tanks are numbered 0 to 9: 0 to 4 are the west side's (0 is the player), 5 to 9 the east side's (5 is the player). Messages, `t` says which:
+ * Tanks are numbered 0 to 9: 0 to 4 are the west side's (0 is the player), 5 to 9 the east side's (5 is the player), who starts in it. Messages, `t` says which:
  *
  *   in   hello { v, tank }            into the queue; v: the version of the page
  *        back { key }                 the line was lost: back into the fight
  *        ready { time }               the battle is set up; how long it lasts, s
- *        s { c, k }                   where my five are, 20 times a second; c: my clock, ms
+ *        s { c, d, k }                where my five are, 20 times a second; c: my clock, ms; d: the one I drive. Knocked out, a player may go on in
+ *                                     another of the five that is still in one piece
  *        f { c, s, n, r, p, v }       my tank n fired shell s of kind r from p at v
  *        h { c, i, s, n, d, q }       shell s hit tank n for d; q: what it struck, to be shown and logged; i comes back
  *        b { c, i, s, n, d }          the blast of shell s beside tank n
  *        r { c, n, d, e, v, w, j }    I rammed tank n: d for it, e for me
  *        x { c, n, d, by }            my tank n burns (or drowned), by's doing
- *   out  q { busy } · old · full · pair { side, key, deck } · go { in, left, all } · hold { you, left } · p { left } · end { won, why, all }
+ *   out  q { busy } · old · full · pair { side, key, deck } · go { in, left, all, driven } · hold { left, all, driven } · p { left } · end { won, why, all }
+ *        d { driven }                    driven: the tank each player is in
  *        s f h b r x, as above, with the tank's own number and what is left of its health
  */
 import http from 'node:http';
@@ -123,7 +125,7 @@ function pairUp() { while (queue.length > 1 && fights.size < MOST.fights) { cons
 
 class Fight {
   constructor(seats) {
-    this.seats = seats; this.phase = 'load'; this.t = TIME.load; this.time = 600; this.ready = [false, false]; this.left = 0; this.patience = [TIME.wait, TIME.wait]; this.key = [0, 1].map(() => randomBytes(16).toString('hex')); this.rams = 0; this.pingT = 0;
+    this.seats = seats; this.phase = 'load'; this.t = TIME.load; this.time = 600; this.ready = [false, false]; this.left = 0; this.patience = [TIME.wait, TIME.wait]; this.key = [0, 1].map(() => randomBytes(16).toString('hex')); this.driven = [0, 5]; this.pingT = 0;
     const deck = deal(seats[0].tank, seats[1].tank); fights.add(this);
     this.tanks = deck.flat().map((id) => { const s = book.tanks[id]; return { id, s, rounds: [s.damage, ...(s.also || []).map((r) => r.damage)], hp: s.hp, out: false, damage: 0, kills: 0, x: null, y: 0, movedAt: 0, shots: new Map(), last: 0, rack: this._most(s), rackAt: now() }; });
     seats.forEach((c, side) => { c.fight = this; c.side = side; c.told = undefined; keys.set(this.key[side], { fight: this, side }); c.send({ t: 'pair', side, key: this.key[side], deck }); });
@@ -165,11 +167,11 @@ class Fight {
   _hold() {
     loud('hold', this.phase, this.seats.map((c) => c && (now() - c.heard).toFixed(1)));
     if (this.phase !== 'hold') { this.phase = 'hold'; this.heldAt = now(); }
-    this.seats.forEach((c, i) => c?.send({ t: 'hold', left: Math.max(0, Math.ceil(this.patience[1 - i])), all: this.all }));
+    this.seats.forEach((c, i) => c?.send({ t: 'hold', left: Math.max(0, Math.ceil(this.patience[1 - i])), all: this.all, driven: this.driven }));
   }
   _there(i) { const c = this.seats[i]; return !!c && c.ws.open && now() - c.heard < 1; }
 
-  _go(secs) { this.phase = 'count'; this.t = secs; this.tell({ t: 'go', in: secs, left: this.left, all: this.all }); }
+  _go(secs) { this.phase = 'count'; this.t = secs; this.tell({ t: 'go', in: secs, left: this.left, all: this.all, driven: this.driven }); }
 
   step(dt) {
     this.pingT -= dt; if (this.pingT <= 0) { this.pingT = 0.25; this.tell({ t: 'p', left: +this.left.toFixed(2) }, true); }
@@ -210,13 +212,16 @@ class Fight {
     if (m.t === 'ready') { if (this.phase !== 'load' || this.ready[side]) { return; } this.time = Math.min(this.time, num(m.time, 30, 3600)); this.ready[side] = true; if (this.ready[0] && this.ready[1]) { this.left = this.time; this._go(TIME.count); } return; }
     if (this.phase === 'load') { return; }
     const other = this.seats[1 - side];
-    if (m.t === 's') { const k = list(m.k, 5, (q) => { const [x, y, a, w, l, v, f] = list(q, 7, (z) => z); return [num(x, -FAR, FAR), num(y, -FAR, FAR), num(a, -10, 10), num(w, -10, 10), num(l, -2, 2), num(v, -2000, 2000), int(f, 0, 255)]; }); clock(c0); this._moved(first, k); other?.send({ t: 's', c: c0, k }, true); return; }
+    if (m.t === 's') { const k = list(m.k, 5, (q) => { const [x, y, a, w, l, v, f] = list(q, 7, (z) => z); return [num(x, -FAR, FAR), num(y, -FAR, FAR), num(a, -10, 10), num(w, -10, 10), num(l, -2, 2), num(v, -2000, 2000), int(f, 0, 255)]; }); clock(c0); this._drives(side, first + int(m.d, 0, 4)); this._moved(first, k); other?.send({ t: 's', c: c0, k }, true); return; }
     if (m.t === 'f') { this._fired(other, first, clock(c0), int(m.s, 0, 1e9), int(m.n, 0, 4), int(m.r, 0, 3), list(m.p, 3, (v) => num(v, -FAR, FAR)), list(m.v, 3, (v) => num(v, -3000, 3000))); return; }
     if (m.t === 'h' || m.t === 'b') { const s = int(m.s, 0, 1e9), n = int(m.n, 0, 9), d = int(m.d, 0, 20000), i = int(m.i, 0, 1e9); this._hit(m.t, side, clock(c0), i, s, n, d, m.t === 'h' ? struck(m.q) : null); return; }
     if (m.t === 'r') { this._ram(side, clock(c0), int(m.n, 0, 9), int(m.d, 0, 20000), int(m.e, 0, 20000), num(m.v, 0, 400), list(m.w, 2, unit), list(m.j, 2, (v) => num(v, -2000, 2000))); return; }
     if (m.t === 'x') { this._burn(side, clock(c0), int(m.n, 0, 4), int(m.d, 0, 20000), m.by === null ? null : int(m.by, 0, 9)); return; }
     throw new Junk('unknown');
   }
+
+  /** From a wreck into another of the side's tanks. One that has just been knocked out isn't to be had: its driver hears of that in a moment, and looks for the next. */
+  _drives(side, n) { if (n === this.driven[side] || !this.tanks[this.driven[side]].out || this.tanks[n].out) { return; } this.driven[side] = n; this.tell({ t: 'd', driven: this.driven }); }
 
   /** Nobody gets anywhere faster than a tank can drive. */
   _moved(first, k) {
@@ -250,9 +255,9 @@ class Fight {
     this.tell({ t: kind, c, i, s, by: shot.by, n, d, hp: tk.hp, out: tk.out ? 1 : 0, ...(q ? { q } : {}) }); if (tk.out) { this._judge(); }
   }
 
-  /** Only the players' own tanks ram, and one crash is one, whoever says so first. */
+  /** Only the tanks the players are in ram, and one crash is one, whoever says so first. */
   _ram(side, c, n, d, e, v, w, j) {
-    const a = side * 5, t = now(), A = this.tanks[a], B = this.tanks[n]; if ((n < 5) === (side === 0) || this.phase !== 'fight' || A.out || B.out || A.x === null || B.x === null) { return; }
+    const a = this.driven[side], t = now(), A = this.tanks[a], B = this.tanks[n]; if ((n < 5) === (side === 0) || this.phase !== 'fight' || A.out || B.out || A.x === null || B.x === null) { return; }
     if (Math.max(d, e) > 4000) { throw new Junk('damage'); } if (Math.hypot(A.x - B.x, A.y - B.y) > 240) { return; }
     const met = A.met ||= new Map(), pair = B.met ||= new Map(); if (t - (met.get(n) ?? -9) < 2.5) { return; } met.set(n, t); pair.set(a, t);
     d = this._harm(n, d, a); e = this._harm(a, e, n);

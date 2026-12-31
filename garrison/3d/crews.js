@@ -248,13 +248,31 @@ export const handling = (s, id) => {
   return { top: top / KMH, power: ENGINE[id] || 18, pivot: 0.98 * (s.turn / 1.3) ** 0.8, traverse: 1.5 * ((s.traverse ?? 6.2) / 5) ** 0.6 };
 };
 
+/** What stays as it was when you take a tank over from its crew. */
+const KEPT = ['x', 'y', 'angle', 'turret', 'yaw', 'lift', 'held', 'tip', 'lean', 'rock', 'rockV', 'push', 'touchT', 'kickT', 'bloom', 'wasV', 'wasA', 'turnedBy', 'speed', 'vx', 'vy', 'throttle', 'slide', 'skids', 'bumps', 'high', 'hp', 'maxHp', 'hitFlash3', 'slower', 'stat', 'no'];
+
 export class Player extends Bodied(Hulled(Tank)) {
-  constructor(block, id, spec, spawn, model) {
+  /** `crew`: a bot of yours whose tank you take over, as it is (battle.js); else as good as new, at `spawn`. */
+  constructor(block, id, spec, spawn, model, crew) {
     super(block.world);
     this.spawn = spawn; this.spin = 0; this.block = block;
     this.become(id, spec, model);
-    this.home();
+    if (crew) { this._relieve(crew); } else { this.home(); }
   }
+
+  /** In the seat of `crew`: where it stands, how it moves, what is left of it and what is in the gun. The bot is out of it from this tick on. */
+  _relieve(crew) {
+    for (const k of KEPT) { this[k] = crew[k]; }
+    this.shield = this.calm = this.knock = 0; this.inside = crew.inside; this.inside.tank = this; this.load3(crew.round);
+    this.spin = clamp((crew.turnedBy || 0) * 60, -this.feel.pivot, this.feel.pivot);
+    // it loads in its own way (bots.js): what is left of that, but never longer than it takes you
+    const clip = this.spec.clip, left = Math.max(0, crew.reload), full = this.reloadTime * this.loads, gap = clip && left && crew.left < clip.size;
+    this.wait = left ? (gap ? clip.gap : full) : 0; this.reload = Math.min(left, this.wait);
+    if (clip) { this.clipRefill = !!left && !gap; this.clipLeft = this.clipRefill ? 0 : crew.left; }
+  }
+
+  /** A wreck you left for another tank stays where it is. */
+  comeBack() { return false; }
 
   /** Climb into another tank: full armor, a full clip. */
   become(id, spec, model) {

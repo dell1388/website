@@ -142,8 +142,17 @@ export class Duel extends Battle {
     this.net = true; this.live = live; this.side = side; this.key = 'garrison3d.duels'; this.t = Infinity; this.first = side * 5; this.other = 5 - this.first; this.wait = 'WAITING FOR THE OTHER PLAYER'; this.ticks = 0;
     this.clock = 0; this.past = []; this.play = null; this.least = []; this.news = []; this.due = new Map(); this.ghosts = new Map(); this.n = 0; this.quiet = 0; this.wrecks = [];
     this.us.forEach((t, i) => { t.no = this.first + i; }); this.them.forEach((t, i) => { t.no = this.other + i; t.net = this; t.quarry = game.me; });
-    this.rival = this.them[0]; this.rival.rival = true; this.rival.tag.name.textContent = `${this.rival.spec.name} · player`; this.rival.tag.el.classList.add('rival'); this._pips();
+    this._rides(this.them[0]);
   }
+
+  /** The tank the other player is in. */
+  _rides(t) {
+    if (!t || !t.remote || t === this.rival) { return; } const was = this.rival; if (was) { was.tag.name.textContent = was.spec.name; was.tag.el.classList.remove('rival'); }
+    this.rival = t; t.rival = true; t.tag.name.textContent = `${t.spec.name} · player`; t.tag.el.classList.add('rival'); this._pips();
+  }
+
+  /** Another of your tanks is yours to drive: their crews are after you in it now, and the server hears of it at once. */
+  take(bot) { super.take(bot); for (const t of this.them) { t.quarry = this.g.me; } this._report(); }
 
   tank(no) { return no === null || no === undefined ? null : this.all.find((t) => t.no === no); }
   get held() { return this.phase === 'ready' || this.phase === 'hold'; }
@@ -157,6 +166,9 @@ export class Duel extends Battle {
     if (m.t === 'p') { if (this.phase === 'fight' && Math.abs(this.left - m.left) > 0.4) { this.left = m.left; } return; }
     // in the order they came: what they did when it is shown, what you did at once
     if ('fhbrx'.includes(m.t)) { const by = m.t === 'x' ? m.n : m.t === 'r' ? m.a : m.t === 'f' ? m.n : m.by; this.news.push({ m, theirs: by >= this.other && by < this.other + 5, at: performance.now() }); return; }
+    // who is in which tank. Yours you know best: the server hears of it with every word on where your five are
+    if (m.driven) { this._rides(this.tank(m.driven[1 - this.side])); }
+    if (m.t === 'd') { return; }
     if (m.t === 'go') { this._news(true); this._sync(m.all); this.left = m.left; this.phase = 'ready'; this.t = m.in; this.wait = null; this.lostAt = null; return; }
     if (m.t === 'hold') { this._news(true); this._sync(m.all); this._hold(); this.waitS = m.left; return; }
     if (m.t === 'end') { this._news(true); if (m.all) { this._sync(m.all); } this._ended(m); }
@@ -203,6 +215,7 @@ export class Duel extends Battle {
       const was = Math.ceil(this.t); this.t -= dt; if (this.t <= 0) { this.phase = 'fight'; g.say('Go', this.begun ? 'both of you are back' : 'knock out all five'); this.begun = true; g.audio.fanfare(); } else if (Math.ceil(this.t) !== was) { g.audio.tick(0); }
     } else if (this.phase === 'fight') { this.left = Math.max(0, this.left - dt); this._hush(dt); if (this.left <= 60 && !this.told.minute) { this.told.minute = true; g.say('One minute left', 'the side with more tanks wins'); } } else if (this.phase === 'over') { this.t -= dt; if (this.t <= 0) { this.phase = 'done'; this._result(); return; } }
     if (g.me.dead) { this._watch(dt); }
+    this._prompt();
     if (++this.ticks % EVERY === 0 && !this.over) { this._report(); }
   }
 
@@ -212,7 +225,7 @@ export class Duel extends Battle {
   /** Where your five are. */
   _report() {
     const still = this.held;
-    this.live.send({ t: 's', c: Math.round(this.clock), k: this.us.map((t) => { const i = t.inside, seen = t !== this.g.me && t.seen && t.quarry === this.rival; return [r2(t.x), r2(t.y), r4(t.angle), r4(t.yaw), r4(t.lift), t.dead || (still && t !== this.g.me) ? 0 : r2(t.speed), (i.track[0] > 0 ? BITS.left : 0) | (i.track[1] > 0 ? BITS.right : 0) | (i.rack > 0 ? BITS.rack : 0) | (i.fire > 0 ? BITS.fire : 0) | (seen ? BITS.sees : 0) | (t.reload <= 0.8 ? BITS.loaded : 0)]; }) });
+    this.live.send({ t: 's', c: Math.round(this.clock), d: this.g.me.no - this.first, k: this.us.map((t) => { const i = t.inside, seen = t !== this.g.me && t.seen && t.quarry === this.rival; return [r2(t.x), r2(t.y), r4(t.angle), r4(t.yaw), r4(t.lift), t.dead || (still && t !== this.g.me) ? 0 : r2(t.speed), (i.track[0] > 0 ? BITS.left : 0) | (i.track[1] > 0 ? BITS.right : 0) | (i.rack > 0 ? BITS.rack : 0) | (i.fire > 0 ? BITS.fire : 0) | (seen ? BITS.sees : 0) | (t.reload <= 0.8 ? BITS.loaded : 0)]; }) });
   }
 
   /* ---------------------------------------------------------------- where the others are */
@@ -281,7 +294,7 @@ export class Duel extends Battle {
   /** Fire took `n` off one of yours. */
   burns(tk, n) { if (this.judging) { return false; } if (tk.no >= this.first && tk.no < this.first + 5) { this.live.send({ t: 'x', c: Math.round(this.clock), n: tk.no - this.first, d: n, by: tk.inside.by ? tk.inside.by.no : null }); } return true; }
   /** You drowned. */
-  sank() { const { me } = this.g; if (this.sunk) { return; } this.sunk = true; this.live.send({ t: 'x', c: Math.round(this.clock), n: 0, d: Math.ceil(me.hp), by: null }); }
+  sank() { const { me } = this.g; if (this.sunk === me) { return; } this.sunk = me; this.live.send({ t: 'x', c: Math.round(this.clock), n: me.no - this.first, d: Math.ceil(me.hp), by: null }); }
 
   _judged(f) { this.judging = true; try { f(); } finally { this.judging = false; } }
 
@@ -351,5 +364,5 @@ export class Duel extends Battle {
 
   paint() { if (this.t === Infinity || this.phase === 'hold') { const el = $('clock'); if (el.textContent !== '…') { el.textContent = '…'; } return; } super.paint(); }
 
-  end() { if (this.live.state === 'fight') { this.live.quit(); } this.live._lend(); super.end(); this.live._paint(); }
+  end() { if (this.live.state === 'fight') { this.live.quit(); } this._own(); this.live._lend(); super.end(); this.live._paint(); }
 }

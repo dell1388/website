@@ -75,6 +75,9 @@ out and the other is it turned round, all from a fixed seed), `3d/steppe.js` wha
 tree's tanks with the same numbers as the player. How they think is `3d/bots.js`, which says at its top what it does and what it may know (only what each has seen itself): how fast they fire is `PACE`, how each kind
 goes about it `KINDS`, the ways they take `ROUTES` in `3d/field.js`; how long a fight lasts is `TIME`. The crews of the rest of Garrison think their old way (`3d/base/entities/enemy.js`).
 
+Knocked out in a 5v5, you look on over a teammate's turret (fire: the next one) and take that tank over with E, or the button on a phone: `Battle.take` puts a new `Player` in the bot's place, with the tank as it is (`Player._relieve`,
+`3d/crews.js`), and leaves your last one behind as a wreck. The battle goes on meanwhile, and you can do it again until nobody is left. `game.me` is always the tank you are in; `battle.mine` is the one you came in.
+
 The 5v5 against a player is the same battle (`3d/live.js`, on top of `battle.js`) between two browsers that only ever talk to a small server, `garrison-live/` (its `server.mjs` lists the messages and who decides what; DEPLOY.md has the rest). Each
 player's browser works out its own five tanks and what their shells hit; the server has everybody's health, the kills, the clock and the result, so both screens agree. The others are shown a tenth of a second or more behind, so that lag
 doesn't make them jump. Whoever comes with a higher tier drives their nation's tank of the lower one, lent; both sides get the same four bots. A lost line stops the battle for up to 25 s. Whatever is solid on the ground of the 5v5 has to come out the same in
