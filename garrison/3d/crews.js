@@ -275,10 +275,14 @@ export class Player extends Bodied(Hulled(Tank)) {
     for (const k of KEPT) { this[k] = crew[k]; }
     this.shield = this.calm = this.knock = 0; this.inside = crew.inside; this.inside.tank = this; this.load3(crew.round);
     this.spin = clamp((crew.turnedBy || 0) * 60, -this.feel.pivot, this.feel.pivot);
-    // it loads in its own way (bots.js): what is left of that, but never longer than it takes you
-    const clip = this.spec.clip, left = Math.max(0, crew.reload), full = this.reloadTime * this.loads, gap = clip && left && crew.left < clip.size;
+    this.gun(crew.reload, crew.left);
+  }
+
+  /** The gun as a crew had it: s till it can fire, and shells in the clip (all of them while it is being filled). Never longer than it takes you. */
+  gun(reload, shells) {
+    const clip = this.spec.clip, left = Math.max(0, reload), full = this.reloadTime * this.loads, gap = clip && left && shells < clip.size;
     this.wait = left ? (gap ? clip.gap : full) : 0; this.reload = Math.min(left, this.wait);
-    if (clip) { this.clipRefill = !!left && !gap; this.clipLeft = this.clipRefill ? 0 : crew.left; }
+    if (clip) { this.clipRefill = !!left && !gap; this.clipLeft = this.clipRefill ? 0 : shells; }
   }
 
   /** A wreck you left for another tank stays where it is. */

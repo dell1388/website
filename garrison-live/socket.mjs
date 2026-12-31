@@ -19,6 +19,9 @@ const frame = (op, body) => {
   return Buffer.concat([head, body]);
 };
 
+/** A message as it goes over the line. */
+export const pack = (o) => frame(1, Buffer.from(JSON.stringify(o)));
+
 export class Socket {
   constructor(raw) {
     this.raw = raw; this.buf = Buffer.alloc(0); this.parts = null; this.size = 0; this.open = true; this.seen = Date.now();
@@ -29,10 +32,13 @@ export class Socket {
   }
 
   /** `extra`: may be left out when the line is slow (the next one makes up for it). */
-  send(o, extra = false) {
+  send(o, extra = false) { this.put(pack(o), extra); }
+
+  /** The same, made ready by pack() once for several. */
+  put(f, extra = false) {
     if (!this.open) { return; }
     const wait = this.raw.writableLength; if (wait > HEAP) { this.drop(); return; } if (extra && wait > 32 * 1024) { return; }
-    this.raw.write(frame(1, Buffer.from(typeof o === 'string' ? o : JSON.stringify(o))));
+    this.raw.write(f);
   }
 
   ping() { if (this.open) { this.raw.write(frame(9, Buffer.alloc(0))); } }

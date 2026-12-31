@@ -30,7 +30,7 @@ export const TIME = { ready: 5, fight: 480, over: 3.5, quiet: 30 };
 /** Everybody takes this many times as long to load here as outside (the owner, December 2026). Between two shells of one clip it is as ever. */
 export const SLOW = 1.5;
 
-const tierOf = (id) => TREE[nationOf(id)].indexOf(id);
+export const tierOf = (id) => TREE[nationOf(id)].indexOf(id);
 const mix = (list) => { const a = [...list]; for (let i = a.length - 1; i > 0; i--) { const k = Math.floor(Math.random() * (i + 1)); [a[i], a[k]] = [a[k], a[i]]; } return a; };
 /** What a tank is worth to its side, roughly: what a crew does with it a second, and a little for how long it lasts. As simulated fights had it (December 2026). */
 const worth = (id) => { const s = PLAYER_TANKS[id], pace = s.clip ? (s.clip.size * s.damage) / (s.reload * PACE.clip * SLOW + Math.max(PACE.least, s.clip.gap * 1.5) * (s.clip.size - 1)) : s.damage / (Math.max(PACE.least, s.reload * PACE.calm * 1.15) * SLOW); return pace * s.hp ** 0.3; };
@@ -48,7 +48,7 @@ export function lineUp(mine) {
 /* ------------------------------------------------------------------ the fight */
 
 export class Battle {
-  /** `plan`: { map }, one of MAPS; and for a battle against a player (live.js) the line-ups, where each of `them` stands, `flip` for you in the east, and what their tanks are made of. */
+  /** `plan`: { map }, one of MAPS; and for a battle with other players in it (live.js) the line-ups, where each of `us` and `them` and you yourself stand, `flip` for you in the east, and what the other tanks are made of. */
   constructor(game, plan = {}) {
     const g = this.g = game, { me } = g; this.mine = me; this.phase = 'ready'; this.t = TIME.ready; this.left = TIME.fight; this.quietT = 0; this.told = {};
     const ground = this.ground = enter(g, MAPS[plan.map] || MAPS.steppe), { west: WEST, east: EAST } = ground.starts;
@@ -59,11 +59,11 @@ export class Battle {
 
     const deal = plan.us ? plan : lineUp(me.model), west = (side) => (side === 'ally') !== !!plan.flip, used = new Map();
     const body = (id) => { const all = (g.bodies ||= {})[id] ||= [], i = used.get(id) || 0; used.set(id, i + 1); if (!all[i]) { all[i] = new Model(id); g.scene.add(all[i].root); } all[i].renew(); return all[i]; };
-    const crew = (id, side, n, spot) => new (side === 'enemy' && plan.Foe ? plan.Foe : Bot)(ground, { id, side, n, at: (west(side) ? WEST : EAST)[spot], body: body(id) });
-    g.allies = deal.us.map((id, i) => crew(id, 'ally', i, [0, 1, 3, 4][i])); g.foes = deal.them.map((id, i) => crew(id, 'enemy', i, plan.spots ? plan.spots[i] : i));
+    const crew = (id, side, n, spot) => new (plan.Crew || Bot)(ground, { id, side, n, at: (west(side) ? WEST : EAST)[spot], body: body(id) });
+    g.allies = deal.us.map((id, i) => crew(id, 'ally', i, (plan.at || [0, 1, 3, 4])[i])); g.foes = deal.them.map((id, i) => crew(id, 'enemy', i, plan.spots ? plan.spots[i] : i));
     this.us = [me, ...g.allies]; this.them = [...g.foes]; this.all = [...this.us, ...this.them]; g.tanks = this.all; for (const t of this.all) { t.slower = SLOW; }
     for (const b of g.crews) { b.join(this.against(b), this.beside(b), this.all); Object.assign(b, { tag: g._tag(), eyeT: Math.random() * 0.1, seenT: -99 }); b.tag.name.textContent = b.spec.name; b.tag.el.classList.toggle('ally', b.ally); }
-    me.stat = { damage: 0, kills: 0 }; const [x, y, angle] = (plan.flip ? EAST : WEST)[2]; me.spawn = { x: x * TILE, y: y * TILE, angle }; me.block = ground; me.world = ground.world; this._home();
+    me.stat = { damage: 0, kills: 0 }; const [x, y, angle] = (plan.flip ? EAST : WEST)[plan.seat ?? 2]; me.spawn = { x: x * TILE, y: y * TILE, angle }; me.block = ground; me.world = ground.world; this._home();
     document.body.classList.add('battle'); this._pips(); this.paint();
   }
 
@@ -130,17 +130,17 @@ export class Battle {
   _watch(dt) {
     const { g } = this, up = g.allies.filter((t) => !t.dead), asked = this.asked; this.asked = false; if (asked) { this.waitT = 0; } this.waitT = (this.waitT ?? 2.5) - dt; const tap = g.controls.takeFire(), next = tap && !this.pressed; this.pressed = tap;
     if (this.waitT > 0 || !up.length) { return; }
-    if (asked && this.free) { this.take(this.watch); return; } if (asked && this.watch) { this.goneT = 0; }
-    if (!this.watch || (this.watch.dead && (this.goneT = (this.goneT ?? 1.5) - dt) <= 0) || (next && !this.watch.dead)) {
-      this.goneT = undefined; const i = up.indexOf(this.watch); this.watch = up[(i + 1) % up.length]; g.look.yaw = this.watch.angle; g.look.pitch = -0.12; g.sway.at = null; g.reach = undefined; g.showT = 0;
-      g.say(this.watch.spec.name, 'you are looking on');
+    if (asked && this.free) { this.take(this.watch); return; } if (asked && this.watch) { this.goneT = 0; } const on = asked && this.watch && this.watch.human && up.some((t) => !t.human);          // not that one: is there a bot's?
+    if (!this.watch || (this.watch.dead && (this.goneT = (this.goneT ?? 1.5) - dt) <= 0) || (next && !this.watch.dead) || on) {
+      this.goneT = undefined; const i = up.indexOf(this.watch), order = [...up.slice(i + 1), ...up.slice(0, i + 1)]; this.watch = ((!this.watch || on) && order.find((t) => !t.human)) || order[0]; g.look.yaw = this.watch.angle; g.look.pitch = -0.12; g.sway.at = null; g.reach = undefined; g.showT = 0;
+      g.say(this.watch.spec.name, this.watch.human ? 'a player · you are looking on' : 'you are looking on');
     }
   }
 
   /** You want the tank you look on over. Heard at the next tick. */
   ask() { if (this.g.me.dead) { this.asked = true; } }
-  /** Can you have it? */
-  get free() { return this.phase === 'fight' && !!this.watch && !this.watch.dead; }
+  /** Can you have it? Not if somebody is in it. */
+  get free() { return this.phase === 'fight' && !!this.watch && !this.watch.dead && !this.watch.human; }
 
   /**
    * `bot`'s tank is yours, just as it is. Your last one stays behind as a wreck, in that crew's place among your friends; the order of the
@@ -177,7 +177,7 @@ export class Battle {
   /* ---------------------------------------------------------------- what is said */
 
   /** Ten marks over the picture, one a tank. */
-  _pips() { for (const [id, side] of [['usPips', this.us], ['themPips', this.them]]) { $(id).replaceChildren(...side.map((t) => { const e = document.createElement('i'); e.className = `${t.dead ? 'out' : ''}${t === this.g.me || t === this.rival ? ' me' : ''}`; e.title = t.spec.name; return e; })); } }
+  _pips() { for (const [id, side] of [['usPips', this.us], ['themPips', this.them]]) { $(id).replaceChildren(...side.map((t) => { const e = document.createElement('i'); e.className = `${t.dead ? 'out' : ''}${t === this.g.me || t.human ? ' me' : ''}`; e.title = t.spec.name; return e; })); } }
 
   paint() {
     const s = Math.ceil(this.phase === 'ready' ? this.t : this.left), text = this.phase === 'ready' ? `${s}` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, el = $('clock');
@@ -187,7 +187,7 @@ export class Battle {
   _result() {
     const { g } = this, q = this.tally, el = (tag, text, cls) => { const e = document.createElement(tag); e.textContent = text; if (cls) { e.className = cls; } return e; };
     $('resultWord').textContent = this.word; $('resultWhy').textContent = `${this.why} · ${q.won} won, ${q.lost} lost${q.drawn ? `, ${q.drawn} drawn` : ''} so far`;
-    const table = (id, name, side) => { const rows = [...side].sort((a, b) => b.stat.damage - a.stat.damage); $(id).replaceChildren(el('b', name, 'head'), el('b', 'damage', 'head'), el('b', 'kills', 'head'), ...rows.flatMap((t) => { const c = `${t.team === 'player' ? 'me' : ''}${t.dead ? ' out' : ''}`; return [el('span', t.team === 'player' ? `${t.spec.name} (you)` : t.rival ? `${t.spec.name} (the player)` : t.spec.name, c), el('span', Math.round(t.stat.damage).toLocaleString('en-US'), c), el('span', `${t.stat.kills}`, c)]; })); };
+    const table = (id, name, side) => { const rows = [...side].sort((a, b) => b.stat.damage - a.stat.damage); $(id).replaceChildren(el('b', name, 'head'), el('b', 'damage', 'head'), el('b', 'kills', 'head'), ...rows.flatMap((t) => { const c = `${t.team === 'player' ? 'me' : ''}${t.dead ? ' out' : ''}`; return [el('span', t.team === 'player' ? `${t.spec.name} (you)` : t.person ? `${t.spec.name} (a player)` : t.spec.name, c), el('span', Math.round(t.stat.damage).toLocaleString('en-US'), c), el('span', `${t.stat.kills}`, c)]; })); };
     table('usTable', 'Your team', this.us); table('themTable', 'Theirs', this.them);
     g.pause(); document.body.classList.add('settled'); $('result').classList.remove('hidden'); $('again').focus({ preventScroll: true });
   }
