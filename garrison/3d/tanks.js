@@ -267,6 +267,7 @@ export class Model {
 
   /** As it left the factory. */
   renew() {
+    this.mixed = this.kept = false;                                 // or back() would put the last one's thrown turret onto it
     if (this.d.tips) { this.tilt(0, 0); }
     for (const m of this.marks) { m.parent.remove(m); m.geometry.dispose(); }
     this.marks = []; this.look.char.value = 0; this.look.flash.value = 0;
