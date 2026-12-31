@@ -58,7 +58,7 @@ const word = (r) => (r.result === 'ricochet' ? `RICOCHET · ${r.name.toUpperCase
 const CRIT = { track: 'TRACK BROKEN', rack: 'AMMO RACK HIT', fire: 'ON FIRE' };
 /** What a thing in the city is made of, for the dust it gives. */
 const STUFF = { bags: 'bags', tent: 'bags', wreck: 'steel', trap: 'steel', press: 'steel', wagon: 'tree', crate: 'tree', bench: 'tree', shelf: 'tree', post: 'tree' };
-const NEAR = 24;                               // m: from behind the turret, the gun is never laid to meet your line of sight closer than this
+const NEAR = 24;                               // m: from behind the turret, for a spot closer than this the gun climbs no further toward your line of sight
 /** The marks of spotting.js, for the map. */
 const MARK = Object.fromEntries([['', ROUND_MARK], ...Object.entries(CLASSES).map(([k, c]) => [k, c.path])].map(([k, d]) => [k, new Path2D(d)]));
 const AWAY = 30;                                                         // s before a crew you knocked out has a new tank, as in 2D
@@ -467,17 +467,25 @@ class Game {
     const far = Math.max(SEE.reach, this.reachM), { o, d, t, tank, over } = this._under(far); this.over = over;
     this.far = this._glide(this.far, clamp(t, 4, far), tank, dt);
     this.aim.copy(o).addScaledVector(d, this.far.d);
-    this._layTo(d);
+    this._layTo(o, d, tank);
   }
 
   /**
-   * The direction the gun is sent in. What lies under the crosshair has no say in it: the shell is to cross your line of sight at the range the gun is
-   * zeroed to, and nowhere else. In the sight you look from inside the gun, so that is all there is to it. From behind the turret you look over the gun: zeroed to 0
-   * it lies parallel to your line of sight, else it meets it at that range, but no closer than NEAR.
+   * The direction the gun is sent in: its own line of sight, and above that what its zero asks for. How far it is to the spot under the crosshair never lifts the gun for the
+   * shell's drop: that is yours to range. In the sight you look from inside the gun, so the two lines are one. From behind the turret you look from a couple of
+   * metres above it, and there its line runs to the spot you look at. (Laid level with your line instead, or to meet it where the gun is zeroed, it shot into the ground
+   * short of near targets, and metres over far ones after something close had been ranged: the owner, December 31, 2026.)
+   * But a spot right in front of the tank is above the gun, and to hit it the gun would have to point at the sky: it goes no further up from your line of sight than it needs to for a
+   * spot NEAR away. Closer than that it strikes the wall lower, where its own mark is.
    */
-  _layTo(d) {
-    const { me } = this, to = this.layTo.copy(d); if (!me.zero) { return; }
-    if (!this.inScope) { const w = this._from().sub(me.model3.point('gun', [0, 0, 0])), m = Math.max(NEAR, me.zero), on = w.dot(d); to.multiplyScalar(-on + Math.sqrt(Math.max(1, on * on - w.lengthSq() + m * m))).add(w).normalize(); }
+  _layTo(o, d, tank) {
+    const { me } = this, to = this.layTo.copy(d);
+    if (!this.inScope) {
+      const g = me.model3.point('gun', [0, 0, 0]), level = Math.hypot(d.x, d.z) || 1e-6; to.copy(this.aim).sub(g); let flat = Math.hypot(to.x, to.z);
+      if (flat < 3) { to.x = (d.x / level) * 3; to.z = (d.z / level) * 3; flat = 3; }
+      const over = Math.max(0, o.y + (d.y / level) * Math.hypot(g.x - o.x, g.z - o.z) - g.y), up = Math.asin(clamp(d.y, -1, 1)) + Math.atan(over / (tank ? NEAR / 5 : NEAR));
+      to.y = Math.min(to.y, Math.tan(up) * flat); to.normalize();
+    }
     zeroed(to, me.zero, me.shellSpeed3);
   }
 
