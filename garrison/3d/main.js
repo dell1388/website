@@ -491,7 +491,7 @@ class Game {
 
   /* ------------------------------------------------------------------ rangefinder, cruise control */
 
-  /** Z: how far is what is under the crosshair now? The answer takes a moment, whatever you do meanwhile, and zeroes the gun. */
+  /** Right click: how far is what is under the crosshair now? The answer takes a moment, whatever you do meanwhile, and zeroes the gun. */
   _find() {
     const { me } = this; if (me.dead || this.lase) { return; }
     const { o, d, t } = this._under(this.reachM), m = t < Infinity ? o.addScaledVector(d, t).distanceTo(me.model3.point('gun', [0, 0, 0])) : null;

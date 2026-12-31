@@ -5,7 +5,7 @@
  * to tune is here, and nothing else is. The rules are the owner's (December 2026):
  *
  *   Nothing ranges the gun for you. Your line of sight is where the shell lands at the range the gun is zeroed to, and that is what the
- *   rangefinder (Z) sets and V puts back to 0. At 0 the bore itself lies on your line of sight and every shell falls below it.
+ *   rangefinder (right click) sets and V puts back to 0. At 0 the bore itself lies on your line of sight and every shell falls below it.
  *   The shell flies at its real speed and drops by gravity alone, so what the marks say is what it does.
  *
  * The crews of the enemy and the bots do lay their guns for the distance by themselves, as ever (layOn in crews.js), out of the same circles.
@@ -63,7 +63,7 @@ export const AIM = {
 /** `hull`, `turret`: rad/s at which each counts in full, less than that by its share. `tap`: the share of `shot` an autocannon has. */
 export const SPREAD = { hull: 0.7, turret: 0.9, tap: 0.25 };
 
-/** `delay`: s from pressing the key to the answer; `step`: m it is rounded to, and the least it says; `shows`: s the answer stays by the crosshair. */
+/** `delay`: s from the click to the answer; `step`: m it is rounded to, and the least it says; `shows`: s the answer stays by the crosshair. */
 export const RANGEFINDER = { delay: 1, step: 25, shows: 3 };
 
 /** The marks under the middle of the sight: m apart, the first of these that leaves `room` px between two; none nearer the middle than `clear` px, none farther than `most` m. */

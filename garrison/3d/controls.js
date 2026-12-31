@@ -27,14 +27,14 @@ export class Controls {
       if (e.code === 'KeyQ' && on.playing()) { on.shell(-1); }
       if (e.code === 'KeyM') { on.mute(); }
       if (e.code === 'KeyY' && on.playing()) { on.reset(); }
-      if (e.code === 'KeyZ' && on.playing()) { on.find(); }
+      if (e.code === 'KeyZ' && on.playing()) { this.hold = true; }
       if (e.code === 'KeyV' && on.playing()) { on.zero(); }
       if (e.code === 'KeyR' && on.playing()) { on.gear(1); }
       if (e.code === 'KeyF' && on.playing()) { on.gear(-1); }
       if ((e.code === 'KeyW' || e.code === 'KeyS') && on.playing()) { on.throttle(); }
       if ((e.code === 'Escape' || e.code === 'KeyP') && !this.locked) { on.pause(); }
     });
-    addEventListener('keyup', (e) => { this.keys.delete(e.code); if (e.code === 'KeyX' && this.loose) { this.take(); } });
+    addEventListener('keyup', (e) => { this.keys.delete(e.code); if (e.code === 'KeyZ') { this.hold = false; } if (e.code === 'KeyX' && this.loose) { this.take(); } });
     addEventListener('blur', () => { this.keys.clear(); this.firing = this.hold = false; if (!this.touch && on.playing()) { this.setLoose(false); on.pause(); } });
     // while you play the mouse is the gun's: no menu, no selecting, dragging or scrolling by the middle button, and its side buttons don't leave the page
     const mute = (e) => { if (on.playing()) { e.preventDefault(); } }; for (const k of ['contextmenu', 'selectstart', 'dragstart', 'auxclick']) { document.addEventListener(k, mute); }
@@ -45,9 +45,9 @@ export class Controls {
       if (!this.locked && !this.noLock) { this.grab(); return; }                          // this click only takes the mouse
       if (this.noLock) { this._ask(); }                  // perhaps it does by now
       if (e.button === 0) { this.firing = this.tap = true; }
-      if (e.button === 2) { this.hold = true; }
+      if (e.button === 2) { on.find(); }
     });
-    addEventListener('mouseup', (e) => { if (e.button === 0) { this.firing = false; } if (e.button === 2) { this.hold = false; } });
+    addEventListener('mouseup', (e) => { if (e.button === 0) { this.firing = false; } });
     addEventListener('mousemove', (e) => {
       if (this.touch || !on.playing() || this.loose) { return; }
       if (this.locked) { if (Math.abs(e.movementX) < 400) { this.look[0] += e.movementX; this.look[1] += e.movementY; } }
