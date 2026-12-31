@@ -36,6 +36,9 @@ export class Marks {
 
   lift() { this.run = { l: null, r: null }; }
 
+  /** On other ground from now on (steppe.js): what was left on the last stays behind. */
+  on(ground) { this.ground = ground; this.next = this.used = 0; this.geo.setDrawRange(0, 0); this.lift(); }
+
   /** Soot where a shell went in: at p, facing n, r across. */
   scorch(p, n, r) {
     const N = new Vector3(...n).normalize(), u = Math.abs(N.y) < 0.9 ? new Vector3(0, 1, 0).cross(N).normalize() : new Vector3(1, 0, 0), v = N.clone().cross(u), a = Math.random() * 6.28, o = p.clone().addScaledVector(N, 0.035);

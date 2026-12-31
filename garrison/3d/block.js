@@ -760,3 +760,6 @@ export function planOf(block, k = 2) {
   c.k = k; c.ox = a.x0 / M; c.oz = a.y0 / M;
   return c;
 }
+
+/** For the other ground there is, the steppe of the 5v5 (steppe.js), which is made of the same things. */
+export { STAND, FINE, REACH, masonry, worn };

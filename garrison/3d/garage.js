@@ -69,6 +69,9 @@ export class Garage {
 
   show(x, z, zoom) { for (const p of this.list) { const d = Math.hypot(p.bay.x / M - x, p.bay.y / M - z); p.near = p.model3.root.visible = d < 260; p.model3.fineLines(d < 75 * zoom, d < 42 * zoom); } }
 
+  /** You are elsewhere (steppe.js). */
+  hide() { for (const p of this.list) { p.near = p.model3.root.visible = false; } }
+
   label(me, screen, playing, aimed) {
     for (const b of this.bays) {
       const d = Math.hypot(b.x - me.x, b.y - me.y) / M, p = playing && b.model !== this.mine && d < 42 && screen(b.at);
@@ -86,6 +89,6 @@ export class Garage {
     text();
     const map = new CanvasTexture(c); map.colorSpace = SRGBColorSpace; map.anisotropy = 8;
     const geo = new BufferGeometry(); geo.setAttribute('position', new Float32BufferAttribute([x0, 0, z0, x0, 0, z1, x1, 0, z1, x1, 0, z0], 3)); geo.setAttribute('normal', new Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3)); geo.setAttribute('uv', new Float32BufferAttribute([0, 1, 0, 0, 1, 0, 1, 1], 2)); geo.setIndex([0, 1, 2, 0, 2, 3]);
-    const o = new Mesh(geo, new MeshLambertMaterial({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); o.position.y = this.block.ground.height((x0 + x1) / 2, y) + 0.05; o.receiveShadow = true; o.renderOrder = 1; scene.add(o);
+    const o = new Mesh(geo, new MeshLambertMaterial({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); o.position.y = this.block.ground.height((x0 + x1) / 2, y) + 0.05; o.receiveShadow = true; o.renderOrder = 1; o.userData.town = true; scene.add(o);
   }
 }

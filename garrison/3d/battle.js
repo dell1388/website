@@ -1,7 +1,7 @@
 /*
  * FIVE AGAINST FIVE
  * =================
- * You and four crews of your own against five others, in the town, until one side has no tank left or the time is up. Both
+ * You and four crews of your own against five others, on the steppe (field.js), until one side has no tank left or the time is up. Both
  * sides drive tanks of the tech tree, all of the tier of yours, with the same numbers as when you drive them. Nothing mends its
  * armor and nobody comes back. While it lasts the rest of Garrison stands still, out of sight, and goes on afterwards where it was.
  *
@@ -10,15 +10,14 @@
  *
  * main.js has the shells, the hits and the picture; it asks here who is against whom.
  */
-import { Group, Mesh, BufferGeometry, Float32BufferAttribute, MeshBasicMaterial } from './vendor/three.js';
 import { Foe, handling } from './crews.js';
 import { Model } from './tanks.js';
 import { TREE, nationOf } from './quests.js';
 import { M } from './block.js';
 import { PLAYER_TANKS } from './base/content/tanks.js';
 import { TILE } from './base/world/world.js';
-import { buildNav } from './base/world/nav.js';
-import { insideConvex } from './base/world/geom.js';
+import { enter, leave } from './steppe.js';
+import { LANES } from './field.js';
 import { clamp } from './base/core/rng.js';
 import { loadJSON, saveJSON } from './base/core/storage.js';
 
@@ -26,19 +25,9 @@ const $ = (id) => document.getElementById(id);
 const KEY = 'garrison3d.fights';
 
 /** All in seconds: before the start, the whole of it, how long it goes on once it is decided, and how quiet it may get before crews are told where to look. */
-const TIME = { ready: 5, fight: 300, over: 3.5, quiet: 30 };
+const TIME = { ready: 5, fight: 480, over: 3.5, quiet: 30 };
 
-/** The ground, in the map's tiles: the town between the west edge, the river and the railway. */
-const BOX = { x0: 0.3, y0: 41, x1: 76, y1: 81.6 };
-
-/** Three streets from west to east, and where each side stands before the start: two at the north one, you in the middle, two at the south one. */
-const LANES = [
-  [[30, 51.6], [44, 53], [59, 53.2], [69, 54.4]],
-  [[27, 65.3], [36, 67.4], [45.5, 67], [57, 64.8], [66, 65.8]],
-  [[27, 74], [36, 76], [45, 75.6], [56, 75], [66, 73.2]],
-];
-const WEST = [[11.5, 52.9, 0], [18.2, 57, -0.9], [16.8, 65.9, 0], [18, 70.6, 1], [17.8, 75.2, 0]];
-const EAST = [[70.4, 53.6, Math.PI], [74.2, 58, -2.2], [73.6, 65.4, Math.PI], [73.8, 70, 2.2], [74.2, 74.6, Math.PI]];
+/** By which of the three ways each of a side sets out. */
 const LANE_OF = [0, 0, 1, 2, 2];
 
 /** How each kind goes about it: m it likes to fight at, and whether it slides about while it does. */
@@ -47,7 +36,7 @@ const WAYS = { Light: [45, true], Medium: [60], Autoloader: [60], Heavy: [40], '
 const HANDS = { spread: 0.035, calm: 2.8, least: 1.9, most: 5 };
 /** Everybody takes this many times as long to load here as outside (the owner, December 2026). Between two shells of one clip it is as ever. */
 export const SLOW = 1.5;
-const SIGHT = 200;                                                           // m
+const SIGHT = 250;                                                           // m
 
 const tierOf = (id) => TREE[nationOf(id)].indexOf(id);
 const mix = (list) => { const a = [...list]; for (let i = a.length - 1; i > 0; i--) { const k = Math.floor(Math.random() * (i + 1)); [a[i], a[k]] = [a[k], a[i]]; } return a; };
@@ -126,8 +115,8 @@ export class Bot extends Foe {
 
 export class Battle {
   constructor(game) {
-    const g = this.g = game, { block, me } = g; this.phase = 'ready'; this.t = TIME.ready; this.left = TIME.fight; this.quietT = 0; this.told = {};
-    const ground = this.ground = g.arena ||= arena(block, g.scene); ground.line.visible = true;
+    const g = this.g = game, { me } = g; this.phase = 'ready'; this.t = TIME.ready; this.left = TIME.fight; this.quietT = 0; this.told = {};
+    const ground = this.ground = enter(g), { west: WEST, east: EAST } = ground.starts;
     // the rest of Garrison waits
     this.kept = { foes: g.foes, tanks: g.tanks, logs: g.logs };
     for (const f of g.foes) { f.near = f.visible = false; f.model3.root.visible = false; f.tag.el.style.opacity = f.tag.arrow.style.opacity = 0; }
@@ -136,14 +125,14 @@ export class Battle {
     const deal = lineUp(me.model), lanes = [0, 1, 2], used = new Map();
     const body = (id) => { const all = (g.bodies ||= {})[id] ||= [], i = used.get(id) || 0; used.set(id, i + 1); if (!all[i]) { all[i] = new Model(id); g.scene.add(all[i].root); } all[i].renew(); return all[i]; };
     const crew = (id, side, n, spot) => {
-      // out by its own street, back by another
+      // out by its own way, back by another
       const from = side === 'ally' ? WEST : EAST, to = side === 'ally' ? EAST : WEST, way = (l) => (side === 'ally' ? LANES[l] : [...LANES[l]].reverse()), out = LANE_OF[spot], home = mix(lanes.filter((l) => l !== out))[0];
       return new Bot(ground, { id, side, n, at: from[spot], way: [...way(out), to[out * 2], ...[...way(home)].reverse()], body: body(id) });
     };
     g.allies = deal.us.map((id, i) => crew(id, 'ally', i, [0, 1, 3, 4][i])); g.foes = deal.them.map((id, i) => crew(id, 'enemy', i, i));
     this.us = [me, ...g.allies]; this.them = [...g.foes]; this.all = [...this.us, ...this.them]; g.tanks = this.all; for (const t of this.all) { t.slower = SLOW; }
     for (const b of g.crews) { b.join(this.against(b), this.beside(b), this.all); Object.assign(b, { tag: g._tag(), eyeT: Math.random() * 0.1, seenT: -99 }); b.tag.name.textContent = b.spec.name; b.tag.el.classList.toggle('ally', b.ally); }
-    me.stat = { damage: 0, kills: 0 }; me.spawn = { x: WEST[2][0] * TILE, y: WEST[2][1] * TILE, angle: WEST[2][2] }; me.world = ground.world; this._home();
+    me.stat = { damage: 0, kills: 0 }; me.spawn = { x: WEST[2][0] * TILE, y: WEST[2][1] * TILE, angle: WEST[2][2] }; me.block = ground; me.world = ground.world; this._home();
     document.body.classList.add('battle'); this._pips(); this.paint();
   }
 
@@ -192,7 +181,7 @@ export class Battle {
     this.quietT = 0; by.stat.damage += Math.min(n, Math.ceil(tk.hp)); if (dead) { by.stat.kills++; }
   }
 
-  /** A tank is out: a wreck in the street, to be driven round. */
+  /** A tank is out: a wreck in the way, to be driven round. */
   lost(tk) { this.ground.wreck(tk); this._pips(); }
 
   /** Knocked out, you look on over a friend's turret. */
@@ -226,37 +215,8 @@ export class Battle {
   /** Everything back as it was before. */
   end() {
     const { g } = this, { me } = g; for (const b of g.crews) { b.inside.clear(); b.model3.root.visible = false; b.tag.el.remove(); b.tag.arrow.remove(); }
-    this.ground.clear(); this.ground.line.visible = false; g.foes = this.kept.foes; g.allies = []; g.tanks = this.kept.tanks; g.logs = this.kept.logs; g._list('dealt'); g._list('taken');
-    g.battle = null; g.shells = []; g.fx.douse(); g.pads.all.visible = true; me.spawn = g.start; me.world = g.block.world; me.slower = 1; this._home(); me.shield = 2;
+    this.ground.clear(); leave(g); g.foes = this.kept.foes; g.allies = []; g.tanks = this.kept.tanks; g.logs = this.kept.logs; g._list('dealt'); g._list('taken');
+    g.battle = null; g.shells = []; g.fx.douse(); g.pads.all.visible = true; me.spawn = g.start; me.block = g.block; me.world = g.block.world; me.slower = 1; this._home(); me.shield = 2;
     document.body.classList.remove('battle', 'settled'); $('result').classList.add('hidden'); g.fit();
   }
 }
-
-/** The town as the fight knows it: closed at the line, no border and no safe rear. Made once. `wreck` and `clear`: what the crews find their way round. */
-function arena(block, scene) {
-  const all = block.world, e = { x0: BOX.x0 * TILE, y0: BOX.y0 * TILE, x1: BOX.x1 * TILE, y1: BOX.y1 * TILE }, out = (x, y) => x < e.x0 || y < e.y0 || x > e.x1 || y > e.y1; let wrecks = [];
-  const world = Object.create(all, Object.fromEntries(Object.entries({
-    edge: e, parked: [], safeY: Infinity, chaseY: Infinity, isEast: () => false, offMap: (x, y) => out(x, y) || all.offMap(x, y),
-    isBlockedPx: (x, y) => out(x, y) || all.isBlockedPx(x, y) || wrecks.some((w) => insideConvex(w, x, y)),
-  }).map(([k, value]) => [k, { value, writable: true }])));
-  const nav = buildNav(world, Math.ceil(BOX.y1)); world.nav = { ...nav, path: (...a) => nav.path(...a) || [] };
-  return Object.create(block, Object.fromEntries(Object.entries({
-    world, line: border(block, scene, e),
-    wreck: (t) => { wrecks.push(t.corners()); nav.forget(t.x, t.y, 3); }, clear: () => { const gone = wrecks; wrecks = []; for (const [p, , q] of gone) { nav.forget((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, 3); } },
-  }).map(([k, value]) => [k, { value }])));
-}
-
-/** A red line on the ground, dashed, where the fight ends. */
-function border(block, scene, e) {
-  const all = new Group(), pos = [], idx = [], g = block.ground, W = 0.28;
-  const side = (x0, z0, x1, z1) => {
-    const l = Math.hypot(x1 - x0, z1 - z0), c = (x1 - x0) / l, s = (z1 - z0) / l;
-    for (let a = 0; a < l; a += 4) { for (let q = 0; q < 2.4; q += 0.8) { const i = pos.length / 3; for (const [u, v] of [[a + q, -W], [a + q, W], [a + q + 0.8, W], [a + q + 0.8, -W]]) { const x = x0 + c * u - s * v, z = z0 + s * u + c * v; pos.push(x, g.height(x, z) + 0.06, z); } idx.push(i, i + 1, i + 2, i, i + 2, i + 3); } }
-  };
-  const [x0, y0, x1, y1] = [e.x0, e.y0, e.x1, e.y1].map((q) => q / M); side(x0, y0, x1, y0); side(x1, y0, x1, y1); side(x1, y1, x0, y1); side(x0, y1, x0, y0);
-  const geo = new BufferGeometry(); geo.setIndex(idx); geo.setAttribute('position', new Float32BufferAttribute(pos, 3));
-  all.add(new Mesh(geo, new MeshBasicMaterial({ color: '#c8432d', side: 2, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }))); scene.add(all); return all;
-}
-
-/** The ground as a map draws it. */
-export const FIELD = { x0: BOX.x0 * TILE, y0: BOX.y0 * TILE, x1: BOX.x1 * TILE, y1: BOX.y1 * TILE };

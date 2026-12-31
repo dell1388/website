@@ -70,7 +70,8 @@ Your 21 tanks are a tech tree, three to each of seven nations: `3d/quests.js` ho
 screen. The first of each nation is free, the others take a quest. What a player has unlocked is kept by tank id under
 `garrison3d.tree`, so tanks may move in the tree but should keep their ids. A tank that can't ford the river (`ford`, m) has
 `DROWN` seconds (`3d/main.js`) to get out.
-The 5v5 (`3d/battle.js`: line-ups, bots, ground, result) is played in the town while the rest of Garrison stands still. Its bots drive the tech
+The 5v5 (`3d/battle.js`: line-ups, bots, result) is played on a map of its own, the steppe, 800 by 650 m, while the rest of Garrison stands still. `3d/field.js` is its plan (hills, cover, starts; one half is laid
+out and the other is it turned round, all from a fixed seed), `3d/steppe.js` what it looks like and the way there and back; nothing of it is built before somebody starts a fight. Its bots drive the tech
 tree's tanks with the same numbers as the player; how well they shoot is `HANDS`, how long it lasts `TIME`.
 In Garrison no shell skips off a plate it meets at less than 65° from square on (`FLAT`). Solid shot from a gun over three times as wide as a plate is thick never skips off it, and a shell that has skipped off one tank can hit once more
 (`OVER`, `GLANCE`, `3d/shells.js`). A turret's turn rate counts from the hull it sits on (`swing`, `3d/crews.js`).

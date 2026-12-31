@@ -13,6 +13,7 @@
  *   crews.js     driving, gun laying, the enemy
  *   shells.js    the kinds of shell, and shell against plate
  *   battle.js    five against five: the bots, the line-ups, who has won
+ *   field.js, steppe.js   the open country that is fought on: its plan, and what it looks like
  *   fx.js        smoke, fire, sparks       controls.js   keys, mouse, touch
  *   vendor/three.js   the 3D library, cut down to what is used (see README.md)
  */
@@ -36,7 +37,8 @@ import { Beasts } from './beasts.js';
 import { Quests, QUESTS } from './quests.js';
 import { TreeScreen, tally } from './tree.js';
 import { Marks, Trails, Snow } from './trace.js';
-import { Battle, FIELD } from './battle.js';
+import { Battle } from './battle.js';
+import { names } from './steppe.js';
 import { load, save, loadJSON, saveJSON } from './base/core/storage.js';
 import { Fx } from './fx.js';
 import { Controls } from './controls.js';
@@ -127,7 +129,7 @@ class Game {
   get seat() { const b = this.battle; return b && this.me.dead && b.watch ? b.watch : this.me; }
 
   /** Into a 5v5, in the tank you are in; and out of it again, to the Motor Pool. */
-  fight() { if (this.battle || this.state === 'left') { return; } if (this.me.dead) { this.me.home(); } this.battle = new Battle(this); this.fit(); this.gl.compile(this.scene, this.cam); this._entry(); this.welcomed = true; this.play(); this.say('Five against five', 'the town · last side standing · nothing mends'); }
+  fight() { if (this.battle || this.state === 'left') { return; } if (this.me.dead) { this.me.home(); } this.battle = new Battle(this); this.fit(); this.gl.compile(this.scene, this.cam); this._entry(); this.welcomed = true; this.play(); this.say('Five against five', 'the steppe · last side standing · nothing mends'); }
   leave() { if (this.battle) { this.pause(); this.battle.end(); this._entry(); this.room = 'hub'; } }
   _entry() { $('fightGo').textContent = this.battle ? 'LEAVE THE 5v5' : '5v5'; }
 
@@ -144,7 +146,7 @@ class Game {
     // the more it magnifies the less it takes in: whole trees far off, but only where it points
     this.block.show(x, z, this.reachM, fine, zoom > 2 ? { x: this.dir.x, z: this.dir.z, near: 50, wide: Math.cos(0.12 + Math.atan(Math.tan((this.cam.fov * Math.PI) / 360) * Math.max(1, this.cam.aspect))) } : null);
     for (const f of this.crews) { const d = Math.hypot(f.x / M - x, f.y / M - z); f.near = d < this.reachM; f.model3.root.visible = f.near; const k = f.fine ? 1.1 : 1, j = f.links ? 1.1 : 1; f.fine = d < 75 * zoom * k; f.links = d < 42 * zoom * j; f.model3.fineLines(f.fine, f.links); }
-    this.garage.show(x, z, zoom);
+    if (!this.battle) { this.garage.show(x, z, zoom); }
   }
 
   /* ------------------------------------------------------------------ the scene */
@@ -380,8 +382,8 @@ class Game {
 
   /** The spot under the crosshair. */
   _findAim(dt = TICK) {
-    const d = this.dirNow, o = this._from().addScaledVector(d, this.inScope ? 0.5 : -1), h = ray(this.block, o, d, 330);
-    let t = h ? h.t : 330, tank = false;
+    const d = this.dirNow, o = this._from().addScaledVector(d, this.inScope ? 0.5 : -1), far = Math.max(SEE, this.reachM), h = ray(this.block, o, d, far);
+    let t = h ? h.t : far, tank = false;
     for (const f of this.crews) { if (!f.near || f === this.seat) { continue; } const p = f.model3.root.position, u = (p.x - o.x) * d.x + (p.y + 1.4 - o.y) * d.y + (p.z - o.z) * d.z; if (u < -6 || u > t + 6 || Math.hypot(o.x + d.x * u - p.x, o.y + d.y * u - p.y - 1.4, o.z + d.z * u - p.z) > 7) { continue; } const q = f.model3.plateAt(o, d); if (q && q.t < t) { t = q.t; tank = true; } }
     for (const f of this.garage.list) { if (f.near) { const q = f.model3.plateAt(o, d); if (q && q.t < t) { t = q.t; tank = true; } } }
     this.far = this._glide(this.far, Math.max(4, t), tank, dt);
@@ -485,7 +487,7 @@ class Game {
   /** What the marks on the screen go by. They follow what is there, but don't flicker with it: see _glide(), and a color or a word has to hold for a moment. */
   _reads(dt) {
     const l = this.lands, me = this.me, g = me.model3.point('gun', [0, 0, 0]); if (me.dead || !l) { this.reach3 = null; this.word = null; return; }
-    this.reach3 = this._glide(this.reach3, clamp(l.p.distanceTo(g), 1, 330), !!l.tank, dt);
+    this.reach3 = this._glide(this.reach3, clamp(l.p.distanceTo(g), 1, Math.max(SEE, this.reachM)), !!l.tank, dt);
     const o = l.odds, parked = l.tank && l.tank.parked, friend = l.tank && l.tank.ally && !l.tank.dead, short = !l.tank && !l.sky && this.aim.distanceTo(g) - l.p.distanceTo(g) > 6 && me.off < 0.03;
     const now = { say: o ? o.say : parked ? 'mine' : friend ? 'friend' : short ? 'short' : '', plate: o ? l.plate.name : parked || friend ? l.tank.spec.name : '', mm: o ? Math.round(o.say === 'burst' ? o.harm : o.worth) : 0, off: o && o.off < 1 && o.say !== 'no' ? Math.round((o.off || 0) * 20) * 5 : 0 }, w = this.word ||= { ...now, t: 0, u: 0 };
     w.u -= dt;
@@ -844,7 +846,7 @@ class Game {
     }
     $('seen').classList.toggle('on', eyes > 0); if (eyes) { $('seen').textContent = `${eyes > 1 ? `${eyes} SEE YOU` : 'SEEN'}${loaded ? ' · LOADED' : ''}`; }
     // the pads
-    this.garage.label(me, screen, playing, this.lands && this.lands.tank); this.pads.label(me, this.dir, screen, playing && !this.battle, this.inScope); if (this.battle) { this.battle.paint(); }
+    this.garage.label(me, screen, playing && !this.battle, this.lands && this.lands.tank); this.pads.label(me, this.dir, screen, playing && !this.battle, this.inScope); if (this.battle) { this.battle.paint(); }
     const pad = playing && !this.battle && this.pads.here, box = $('onpad'); box.classList.toggle('on', !!(pad && pad.state !== 'done'));
     if (pad) { box.firstChild.textContent = pad.label; box.children[1].textContent = pad.shut ? (pad.locked || 'sealed').toLowerCase() : pad.spent ? `drive off and back on to ${pad.go ? 'go' : 'open it'}` : `${pad.go ? 'leaving' : 'opening'} in ${Math.max(1, Math.ceil(PAD_WAIT - pad.wait))}`; box.children[2].firstChild.style.transform = `scaleX(${pad.shut || pad.spent ? 0 : pad.wait / PAD_WAIT})`; }
     // where that came from
@@ -880,7 +882,7 @@ class Game {
   /** Tanks and pads on a map. X, Y: from px to its own. */
   _marks(g, X, Y, u) {
     const { me } = this;
-    if (this.battle) { g.save(); g.strokeStyle = '#c8432d'; g.lineWidth = 2 * u; g.setLineDash([7 * u, 5 * u]); g.strokeRect(X(FIELD.x0), Y(FIELD.y0), X(FIELD.x1) - X(FIELD.x0), Y(FIELD.y1) - Y(FIELD.y0)); g.restore(); }
+    if (this.battle) { const e = this.block.world.edge; g.save(); g.strokeStyle = '#c8432d'; g.lineWidth = 2 * u; g.setLineDash([7 * u, 5 * u]); g.strokeRect(X(e.x0), Y(e.y0), X(e.x1) - X(e.x0), Y(e.y1) - Y(e.y0)); g.restore(); }
     for (const t of this.battle ? [] : this.pads.list) { g.fillStyle = t.shut ? '#8d8778' : t.accent; g.strokeStyle = '#262a1d'; g.lineWidth = 1.4 * u; g.beginPath(); g.arc(X(t.x), Y(t.y), 4.6 * u, 0, 7); g.fill(); g.stroke(); }
     const tank = (tk, c) => {
       g.save(); g.translate(X(tk.x), Y(tk.y)); g.rotate(tk.angle); g.fillStyle = c; g.strokeStyle = '#262a1d'; g.lineWidth = u; g.beginPath(); g.rect(-5.5 * u, -3.4 * u, 11 * u, 6.8 * u); g.fill(); g.stroke(); g.restore();
@@ -911,6 +913,7 @@ class Game {
     const g = c.getContext('2d'), k = (w / p.width) * p.k, X = (x) => (x / M - p.ox) * k, Y = (y) => (y / M - p.oz) * k, u = clamp(w / 900, 0.6, 1.1);
     g.setTransform(d, 0, 0, d, 0, 0); g.drawImage(p, 0, 0, w, h);
     this._cone(g, X(this.seat.x), Y(this.seat.y), 80 * u); this._marks(g, X, Y, u);
+    if (this.battle) { names(g, X, Y, u); return; }
     g.textAlign = 'center'; g.lineJoin = 'round'; g.font = `600 ${Math.max(9, 14 * u)}px Oswald, sans-serif`;
     for (const { name, box: [bx, by, bw, bh] } of this.block.world.country) { g.fillStyle = 'rgba(38,42,29,0.5)'; g.fillText(name.toUpperCase(), clamp(X((bx + bw / 2) * TILE), 70, w - 70), clamp(Y((by + bh / 2) * TILE), 30, h - 20)); }
     { const l = this.block.world.lair; g.fillStyle = '#a83a1c'; g.fillText(l.name.toUpperCase(), Math.min(X(l.x * TILE), w - 40), Y((l.y + l.r) * TILE) + 14 * u); }
