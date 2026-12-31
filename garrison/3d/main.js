@@ -14,6 +14,7 @@
  *   shells.js    the kinds of shell, and shell against plate
  *   battle.js    five against five: the bots, the line-ups, who has won    live.js  the same against players: the queue, and the other side's tanks
  *   maps.js      the grounds that is fought on: field.js, steppe.js  the steppe, its plan and its looks    valley.js, winter.js  the valley    vineyard.js, summer.js  the vineyard    plot.js, stage.js  what both are made with
+ *   spotting.js  the rules of spotting, with every number    spotted.js  who looks at what    ghosts.js  a tank that is only half seen
  *   fx.js        smoke, fire, sparks       controls.js   keys, mouse, touch
  *   vendor/three.js   the 3D library, cut down to what is used (see README.md)
  */
@@ -44,6 +45,8 @@ import { MAPS, picked, pick, next } from './maps.js';
 import { Live } from './live.js';
 import { load, save, loadJSON, saveJSON } from './base/core/storage.js';
 import { Fx } from './fx.js';
+import { Spotted } from './spotted.js';
+import { SPOT, CLASSES, ROUND_MARK } from './spotting.js';
 import { Controls } from './controls.js';
 
 const $ = (id) => document.getElementById(id);
@@ -55,6 +58,8 @@ const CRIT = { track: 'TRACK BROKEN', rack: 'AMMO RACK HIT', fire: 'ON FIRE' };
 /** What a thing in the city is made of, for the dust it gives. */
 const STUFF = { bags: 'bags', tent: 'bags', wreck: 'steel', trap: 'steel', press: 'steel', wagon: 'tree', crate: 'tree', bench: 'tree', shelf: 'tree', post: 'tree' };
 const NEAR = 24;                               // m: closer than this the gun does not climb to the crosshair
+/** The marks of spotting.js, for the map. */
+const MARK = Object.fromEntries([['', ROUND_MARK], ...Object.entries(CLASSES).map(([k, c]) => [k, c.path])].map(([k, d]) => [k, new Path2D(d)]));
 const AWAY = 30;                                                         // s before a crew you knocked out has a new tank, as in 2D
 const DROWN = 5;                                                         // s a tank lasts in water deeper than it can ford: the site owner's number
 const EXPOSED = 8;                                                       // s after hitting somebody that the rear is no shelter, as in 2D
@@ -92,10 +97,11 @@ class Game {
 
     this.quests = new Quests({ won: (id) => this._won(id), moved: () => this._quest() }); const mine = lastTank(this.quests); this.garage = new Garage(this.block, this.scene, $('signs'), mine, this.quests);
     this.me = new Player(this.block, mine, PLAYER_TANKS[mine], this.start, this.garage.models[mine]);
-    this.foes = ENEMIES.map((def, i) => Object.assign(new Foe(this.block, def), { eyeT: i * 0.03, seenT: -99, tag: this._tag() }));
-    this.foes.push(...buildTargetsOn(this.block).map((f, i) => Object.assign(f, { eyeT: i * 0.05, seenT: -99, tag: this._tag() }))); paintRange(this.scene, this.block.ground);
+    this.foes = ENEMIES.map((def, i) => Object.assign(new Foe(this.block, def), { tag: this._tag() }));
+    this.foes.push(...buildTargetsOn(this.block).map((f, i) => Object.assign(f, { tag: this._tag() }))); paintRange(this.scene, this.block.ground);
     this.tanks = [this.me, ...this.foes]; this.allies = []; this.battle = null;                            // the last two: battle.js
     for (const f of this.foes) { this.scene.add(f.model3.root); }
+    this.spots = new Spotted(this);
     for (const f of this.foes) { f.tag.name.textContent = f.spec.name; }
     this.marks = new Marks(this.scene, this.block.ground); this.trails = new Trails(this.scene); this.snow = new Snow(this.scene, small ? 260 : 620);
     this.pads = new Pads(this.block, this.scene, $('signs'), RIDES.map((r) => ({ ...r, go: r.go || [this.start.x / TILE, this.start.y / TILE, this.start.angle] })));
@@ -189,7 +195,7 @@ class Game {
     const { x, z } = this.cam.position, zoom = this.inScope ? ZOOMS[this.zoom] : 1, fine = Math.min(this.reachM, (this.small ? 55 : 80) * (this.lean ? 0.6 : 1) * zoom);
     // the more it magnifies the less it takes in: whole trees far off, but only where it points
     this.block.show(x, z, this.reachM, fine, zoom > 2 ? { x: this.dir.x, z: this.dir.z, near: 50, wide: Math.cos(0.12 + Math.atan(Math.tan((this.cam.fov * Math.PI) / 360) * Math.max(1, this.cam.aspect))) } : null);
-    for (const f of this.crews) { const d = Math.hypot(f.x / M - x, f.y / M - z); f.near = d < this.reachM; f.model3.root.visible = f.near; const k = f.fine ? 1.1 : 1, j = f.links ? 1.1 : 1; f.fine = d < 75 * zoom * k; f.links = d < 42 * zoom * j; f.model3.fineLines(f.fine, f.links); f.model3.plain(d > PLAIN * zoom, !f.visible); }
+    for (const f of this.crews) { const d = Math.hypot(f.x / M - x, f.y / M - z); f.near = d < this.reachM; const k = f.fine ? 1.1 : 1, j = f.links ? 1.1 : 1; f.fine = d < 75 * zoom * k; f.links = d < 42 * zoom * j; f.model3.fineLines(f.fine, f.links); f.far3 = d > PLAIN * zoom; f.model3.cast.visible = !f.far3; }
     if (!this.battle) { this.garage.show(x, z, zoom, this.reachM); }
   }
 
@@ -309,7 +315,7 @@ class Game {
     for (let i = 0; i < this.fx.streaks.length; i++) { const b = this.shells[i], out = b && b.inside <= 0; this.fx.tracer(i, out && (b.at || b.p), out && b.v); }
     this._hud(dt);
     if (this.beasts.open) { this.beasts.step(dt); } this.tree.step(dt);
-    this.gl.render(this.scene, this.cam);
+    this.spots.paint(rest ? 0 : dt); this.gl.render(this.scene, this.cam);
     if (ms < 400) { this._pace(ms); }
   }
 
@@ -449,8 +455,8 @@ class Game {
   /** The spot under the crosshair. */
   _findAim(dt = TICK) {
     const d = this.dirNow, o = this._from().addScaledVector(d, this.inScope ? 0.5 : -1), far = Math.max(SEE.reach, this.reachM), h = ray(this.block, o, d, far);
-    let t = h ? h.t : far, tank = false;
-    for (const f of this.crews) { if (!f.near || f === this.seat) { continue; } const p = f.model3.root.position, u = (p.x - o.x) * d.x + (p.y + 1.4 - o.y) * d.y + (p.z - o.z) * d.z; if (u < -6 || u > t + 6 || Math.hypot(o.x + d.x * u - p.x, o.y + d.y * u - p.y - 1.4, o.z + d.z * u - p.z) > 7) { continue; } const q = f.model3.plateAt(o, d); if (q && q.t < t) { t = q.t; tank = true; } }
+    let t = h ? h.t : far, tank = false; this.over = null;
+    for (const f of this.crews) { if (!f.near || f === this.seat || !this.spots.shows(f)) { continue; } const p = f.model3.root.position, u = (p.x - o.x) * d.x + (p.y + 1.4 - o.y) * d.y + (p.z - o.z) * d.z; if (u < -6 || u > t + 6 || Math.hypot(o.x + d.x * u - p.x, o.y + d.y * u - p.y - 1.4, o.z + d.z * u - p.z) > 7) { continue; } const q = f.model3.plateAt(o, d); if (q && q.t < t) { t = q.t; tank = true; this.over = f; } }
     for (const f of this.garage.list) { if (f.near) { const q = f.model3.plateAt(o, d); if (q && q.t < t) { t = q.t; tank = true; } } }
     this.far = this._glide(this.far, Math.max(4, t), tank, dt);
     this.aim.copy(o).addScaledVector(d, this.far.d);
@@ -507,24 +513,25 @@ class Game {
     if (this.wasLoading && me.reload <= 0 && !me.dead) { breech(this.audio); } this.wasLoading = me.reload > 0 && me.reloadSpan > 1; this._bites(me, dt);
     this._shells(dt); this._turrets(dt); if (battle) { battle.step(dt); }
     // where a shell fired now would end up
-    if (!me.dead) { const { o, d } = me.bore(); this.lands = flight(this.block, o, d.multiplyScalar(me.shellSpeed3), [...foes.filter((f) => f.near), ...this.garage.list.filter((f) => f.near)], 2, 0.08); this.lands.odds = this.lands.tank && !this.lands.tank.parked && !this.lands.tank.dead && !this.lands.tank.ally ? odds(this.lands.plate, me.round) : null; }
-    this._reads(dt);
+    if (!me.dead) { const { o, d } = me.bore(); this.lands = flight(this.block, o, d.multiplyScalar(me.shellSpeed3), [...foes.filter((f) => f.near && this.spots.shows(f)), ...this.garage.list.filter((f) => f.near)], 2, 0.08); this.lands.odds = SPOT.calculator && this.lands.tank && this.lands.tank.lvl === 4 && !this.lands.tank.parked && !this.lands.tank.dead && !this.lands.tank.ally ? odds(this.lands.plate, me.round) : null; }
+    this._reads(dt); this.spots.step(dt);
   }
+
+  /** What the sight magnifies. */
+  get power() { return ZOOMS[this.zoom]; }
 
   /** A crew's turn. */
   _crew(foe, dt) {
     const { me, fx } = this;
     if (foe.dead) {
       if (foe.near) { foe.pose(dt); } foe.backT -= dt;
-      if (foe.backT <= 0 && !foe.comeBack(me, (q) => this._hidden(q))) { foe.backT = 1; }
+      if (foe.backT <= 0 && !foe.comeBack(me, (q) => this._hidden(q))) { foe.backT = 1; } else if (!foe.dead) { this.spots.forget(foe); }
     } else {
       this._within(foe, dt); if (foe.dead) { return; }
       const held = this.battle && this.battle.held && !foe.remote; if (held) { foe.reload = Math.max(0, foe.reload - dt); foe.pose(dt); } const shot = this.battle ? (held ? null : foe.live(dt)) : foe.live(dt, me, this.foes, foe.near);
-      if (shot) { this.shells.push(shot); if (this.battle && this.battle.net) { this.battle.fired(shot); } fx.muzzle(shot.tip, shot.v.clone().normalize(), shot.gun); this.audio.enemyFire(foe.spec, this._px(shot.p)); this.shake += clamp(0.8 - this._px(shot.p) / 1200, 0, 0.5); }
-      if (foe.near) { if (this._px(foe.model3.root.position) < 350 * M) { this._dust(foe, dt); } this._fell(foe); }
+      if (shot) { this.shells.push(shot); this.spots.fired(foe); if (this.battle && this.battle.net) { this.battle.fired(shot); } fx.muzzle(shot.tip, shot.v.clone().normalize(), shot.gun); this.audio.enemyFire(foe.spec, this._px(shot.p)); this.shake += clamp(0.8 - this._px(shot.p) / 1200, 0, 0.5); }
+      if (foe.near) { if (this._px(foe.model3.root.position) < 350 * M && this.spots.shows(foe)) { this._dust(foe, dt); } this._fell(foe); }
     }
-    foe.eyeT -= dt;
-    if (foe.eyeT <= 0) { foe.eyeT = this._px(foe.model3.root.position) < 300 * M ? 0.12 : 0.24; const sees = !foe.dead && foe.near && (foe.ally || this._sees(foe)); foe.sawT = sees ? 0.4 : (foe.sawT || 0) - foe.eyeT; foe.visible = !foe.dead && foe.near && foe.sawT > 0; if (sees) { foe.seenT = this.time; foe.seenAt = { x: foe.x, y: foe.y }; } foe.model3.outline(foe.visible ? (foe.ally ? '#2f93a3' : '#e2521f') : '#262a1d', foe.visible ? 2.4 : 1.3); }
   }
 
   /** Trees in the way go over. */
@@ -538,16 +545,8 @@ class Game {
 
   _fire(tk) {
     const s = tk.shoot(), gun = s.gun; tk.spend();
-    this.shells.push(s); if (this.battle && this.battle.net) { this.battle.fired(s); } this.stats.fired++; this.shake += (gun > 150 ? 5.5 : gun > 90 ? 2.6 : 0.8) * (this.inScope ? 1.6 : 1);
+    this.shells.push(s); this.spots.fired(tk); if (this.battle && this.battle.net) { this.battle.fired(s); } this.stats.fired++; this.shake += (gun > 150 ? 5.5 : gun > 90 ? 2.6 : 0.8) * (this.inScope ? 1.6 : 1);
     this.fx.muzzle(s.tip, s.v.clone().normalize(), s.gun); this.audio.fire(tk.spec);
-  }
-
-  /** Can you see any of it from where you are looking? */
-  _sees(foe) {
-    const eye = this.cam.position, m = foe.model3;
-    return [['turret', [0, 0.5, 0]], ['turret', [0, 0.9, 0]], ['body', [3, 1.3, 0]], ['body', [-3, 1.3, 0]], ['body', [0, 1.4, 1.4]], ['body', [0, 1.4, -1.4]]].some(([p, q]) => {
-      const a = m.point(p, q), d = a.sub(eye), l = d.length(); return !ray(this.block, eye, d.normalize(), l);
-    });
   }
 
   /** What the marks on the screen go by. They follow what is there, but don't flicker with it: see _glide(), and a color or a word has to hold for a moment. */
@@ -555,7 +554,8 @@ class Game {
     const l = this.lands, me = this.me, g = me.model3.point('gun', [0, 0, 0]); if (me.dead || !l) { this.reach3 = null; this.word = null; return; }
     this.reach3 = this._glide(this.reach3, clamp(l.p.distanceTo(g), 1, Math.max(SEE.reach, this.reachM)), !!l.tank, dt);
     const o = l.odds, parked = l.tank && l.tank.parked, friend = l.tank && l.tank.ally && !l.tank.dead, short = !l.tank && !l.sky && this.aim.distanceTo(g) - l.p.distanceTo(g) > 6 && me.off < 0.03;
-    const now = { say: o ? o.say : parked ? 'mine' : friend ? 'friend' : short ? 'short' : '', plate: o ? l.plate.name : parked || friend ? l.tank.spec.name : '', mm: o ? Math.round(o.say === 'burst' ? taken(l.tank, o.harm) : o.worth) : 0, off: o && o.off < 1 && o.say !== 'no' ? Math.round((o.off || 0) * 20) * 5 : 0 }, w = this.word ||= { ...now, t: 0, u: 0 };
+    const foe = l.tank && !parked && !friend && !l.tank.dead ? l.tank : null, dim = this.over && !this.over.dead && !this.over.ally && this.over.lvl < 3;
+    const now = { say: o ? o.say : foe && foe.lvl === 4 ? 'plain' : parked ? 'mine' : friend ? 'friend' : dim ? 'dim' : short ? 'short' : '', plate: o || (foe && foe.lvl === 4) ? l.plate.name : parked || friend ? l.tank.spec.name : '', mm: foe && !o ? Math.round(l.plate.mm) : o ? Math.round(o.say === 'burst' ? taken(l.tank, o.harm) : o.worth) : 0, off: o && o.off < 1 && o.say !== 'no' ? Math.round((o.off || 0) * 20) * 5 : 0 }, w = this.word ||= { ...now, t: 0, u: 0 };
     w.u -= dt;
     if (now.say === w.say && now.plate === w.plate) { w.t = 0; if ((now.mm !== w.mm || now.off !== w.off) && w.u <= 0) { w.mm = now.mm; w.off = now.off; w.u = 0.15; } }
     else { w.t += dt; if (w.t > (w.say && !now.say ? 0.12 : 0.06)) { Object.assign(w, now, { t: 0, u: 0.15 }); } }
@@ -884,11 +884,14 @@ class Game {
   /** A point in the scene to the screen: [x, y] in CSS px, or null behind you. */
   _screen(p) { const q = p.clone().project(this.cam); return q.z > 1 || q.z < -1 ? null : [(q.x * 0.5 + 0.5) * innerWidth, (-q.y * 0.5 + 0.5) * innerHeight]; }
 
-  /** A name and a health bar to hang over a tank. */
+  /** The mark over it: round while only its shape is sure, its class once it is seen in full. A friend needs none. */
+  _marked(f) { const k = f.ally ? 'friend' : f.lvl < 4 ? '' : f.spec.cls; if (f.tag.kind === k) { return; } f.tag.kind = k; f.tag.mark.firstChild.setAttribute('d', k === 'friend' ? '' : k ? CLASSES[k].path : ROUND_MARK); f.tag.el.classList.toggle('vague', !k); f.tag.el.title = k && CLASSES[k] ? CLASSES[k].name : ''; }
+
+  /** A mark, a name and a health bar to hang over a tank. */
   _tag() {
-    const el = document.createElement('div'); el.className = 'tag'; el.innerHTML = '<b></b> <span></span><div class="bar"><i></i><em></em></div>'; $('tags').append(el);
+    const el = document.createElement('div'); el.className = 'tag'; el.innerHTML = '<svg class="mark" viewBox="-10 -10 20 20"><path /></svg><b></b> <span></span><div class="bar"><i></i><em></em></div>'; $('tags').append(el);
     const arrow = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); arrow.setAttribute('viewBox', '-150 -150 300 300'); arrow.innerHTML = '<path d="M-13 -112L0 -130L13 -112L0 -118Z" />'; $('eyes').append(arrow);
-    return { el, name: el.children[0], info: el.children[1], bar: el.querySelector('i'), hp: el.querySelector('em'), arrow };
+    return { el, mark: el.children[0], name: el.children[1], info: el.children[2], bar: el.querySelector('i'), hp: el.querySelector('em'), arrow };
   }
 
   _hud(dt) {
@@ -898,15 +901,15 @@ class Game {
     const mark = $('gun'), l = this.lands;
     const at3 = playing && l && !me.dead && this.reach3 ? this._mark() : null, at = at3 && this._screen(at3.p), w = this.word, plate = $('plate');
     put(mark, at);
-    const say = at3 && w ? w.say : '', tint = say === 'friend' ? '' : say === 'mine' ? 'through' : say === 'burst' || (say === 'through' && w.off >= 25) ? 'maybe' : say;
+    const say = at3 && w ? w.say : '', tint = say === 'friend' || say === 'plain' || say === 'dim' ? '' : say === 'mine' ? 'through' : say === 'burst' || (say === 'through' && w.off >= 25) ? 'maybe' : say;
     mark.dataset.odds = say === 'short' ? '' : tint; mark.dataset.ready = me.reload <= 0 ? '1' : '';
     // the circle every shell lands in, to scale
     this.bloom = me.dead ? 1 : (this.bloom || 1) + (me.bloom - (this.bloom || 1)) * (1 - Math.exp((me.bloom > this.bloom ? -30 : -22) * dt));
     const f = innerHeight / 2 / Math.tan((this.cam.fov * Math.PI) / 360), sp = $('spread'), wide = at ? Math.max(CIRCLE, (Math.tan((me.spread / me.bloom) * this.bloom) * at3.l * f) / Math.max(1, at3.p.distanceTo(this.cam.position))) : 0;
     put(sp, at && [at[0] - wide, at[1] - wide]); if (at) { sp.style.width = sp.style.height = `${(wide * 2).toFixed(1)}px`; }
     mark.classList.toggle('short', say === 'short');
-    const text = say === 'mine' ? `${w.plate} · shoot to take it` : say === 'friend' ? `${w.plate} · on your side` : say === 'short' ? 'something in the way' : say === 'burst' ? `${w.plate} · bursts on it · about ${w.mm} damage` : say ? `${w.plate} · ${w.mm} mm · ${{ track: 'nothing behind it', through: 'goes through', maybe: 'might go through', no: 'too thick', skip: 'will skip off' }[say]}${w.off ? ` · ${w.off}% skips off` : ''}` : ''; if (plate.textContent !== text) { plate.textContent = text; }
-    plate.dataset.odds = say === 'short' ? 'no' : tint;
+    const text = say === 'dim' ? '?' : say === 'plain' ? `${w.plate}${w.mm ? ` · ${w.mm} mm` : ''}` : say === 'mine' ? `${w.plate} · shoot to take it` : say === 'friend' ? `${w.plate} · on your side` : say === 'short' ? 'something in the way' : say === 'burst' ? `${w.plate} · bursts on it · about ${w.mm} damage` : say ? `${w.plate} · ${w.mm} mm · ${{ track: 'nothing behind it', through: 'goes through', maybe: 'might go through', no: 'too thick', skip: 'will skip off' }[say]}${w.off ? ` · ${w.off}% skips off` : ''}` : ''; if (plate.textContent !== text) { plate.textContent = text; }
+    plate.dataset.odds = say === 'short' ? 'no' : say === 'plain' || say === 'dim' ? 'plain' : tint;
     this._ring(); this._insides();
     const span = me.reloadSpan, clip = me.spec.clip, ready = me.reload <= 0 || (span < 1 && !me.clipRefill); $('load').textContent = ready ? (clip ? `${me.clipLeft} READY` : 'READY') : me.reloadLeft; $('load').classList.toggle('ready', ready);
     $('hp').style.transform = `scaleX(${clamp(me.hp / me.maxHp, 0, 1)})`; $('hpn').textContent = me.dead ? 'KNOCKED OUT' : `${Math.ceil(me.hp).toLocaleString('en-US')} / ${me.maxHp.toLocaleString('en-US')} HP`; $('hp').classList.toggle('low', me.hp <= me.maxHp * 0.4);
@@ -915,12 +918,14 @@ class Game {
     // the crews: a tag over each one you can see, an arrow toward each that sees you and is not in the picture
     let eyes = 0, loaded = false; const taken = [];                    // two tags never on top of each other
     for (const f of foes) {
-      f.eyesT = f.seen && (!f.quarry || f.quarry === me) ? 0.35 : (f.eyesT || 0) - dt; const sees = playing && !me.dead && !f.dead && f.eyesT > 0; if (sees) { eyes++; loaded ||= f.reload <= 0.8; }
+      f.eyesT = f.seen && (!f.quarry || f.quarry === me) ? 0.35 : (f.eyesT || 0) - dt; const sees = playing && !me.dead && !f.dead && f.eyesT > 0, seen = f.ally || f.visible; if (sees) { eyes++; loaded ||= f.reload <= 0.8; }
       let at = null;
-      if (playing && f.visible && !f.dead) { at = this._screen(f.model3.point('body', [0, 3.9, 0])); if (at && (at[0] < -20 || at[0] > innerWidth + 20)) { at = null; } if (at) { at[1] = Math.max(at[1], 78); for (let i = 0; i < taken.length; i++) { const q = taken[i]; if (Math.abs(q[0] - at[0]) < 125 && Math.abs(q[1] - at[1]) < 34) { at[1] = q[1] - 35; i = -1; if (at[1] < 40) { break; } } } taken.push(at); } }
+      if (playing && seen && f.near && !f.dead) { at = this._screen(f.model3.point('body', [0, 3.9, 0])); if (at && (at[0] < -20 || at[0] > innerWidth + 20)) { at = null; } if (at) { at[1] = Math.max(at[1], 78); for (let i = 0; i < taken.length; i++) { const q = taken[i]; if (Math.abs(q[0] - at[0]) < 125 && Math.abs(q[1] - at[1]) < 34) { at[1] = q[1] - 35; i = -1; if (at[1] < 40) { break; } } } taken.push(at); } }
       put(f.tag.el, at); f.tag.el.classList.toggle('eyes', sees);
-      if (at) { f.tag.bar.style.transform = `scaleX(${clamp(f.hp / f.maxHp, 0, 1)})`; const q = f.inside, hp = `${Math.max(0, Math.ceil(f.hp)).toLocaleString('en-US')} / ${f.maxHp.toLocaleString('en-US')}`; if (f.tag.hp.textContent !== hp) { f.tag.hp.textContent = hp; } f.tag.info.textContent = `${Math.round(Math.hypot(f.x - me.x, f.y - me.y) / M)} m${q.fire ? ' · burning' : ''}${q.lame ? ' · tracked' : ''}`; }
-      f.tag.arrow.style.opacity = sees && !at ? 1 : 0; if (sees) { f.tag.arrow.style.transform = `rotate(${angleDelta(this.facing, Math.atan2(f.y - me.y, f.x - me.x))}rad)`; }
+      if (at) { this._marked(f); }
+      if (at && !f.ally && f.lvl < 4) { const k = clamp(f.hpSeen ?? 1, 0, 1), hp = `${Math.ceil(k * 100)}%`; f.tag.bar.style.transform = `scaleX(${k})`; if (f.tag.hp.textContent !== hp) { f.tag.hp.textContent = hp; } f.tag.info.textContent = ''; }
+      else if (at) { f.tag.bar.style.transform = `scaleX(${clamp(f.hp / f.maxHp, 0, 1)})`; const q = f.inside, hp = `${Math.max(0, Math.ceil(f.hp)).toLocaleString('en-US')} / ${f.maxHp.toLocaleString('en-US')}`; if (f.tag.hp.textContent !== hp) { f.tag.hp.textContent = hp; } f.tag.info.textContent = `${Math.round(Math.hypot(f.x - me.x, f.y - me.y) / M)} m${q.fire ? ' · burning' : ''}${q.lame ? ' · tracked' : ''}`; }
+      f.tag.arrow.style.opacity = sees && seen && !at ? 1 : 0; if (sees) { f.tag.arrow.style.transform = `rotate(${angleDelta(this.facing, Math.atan2(f.y - me.y, f.x - me.x))}rad)`; }
     }
     $('seen').classList.toggle('on', eyes > 0); if (eyes) { $('seen').textContent = `${eyes > 1 ? `${eyes} SEE YOU` : 'SEEN'}${loaded ? ' · LOADED' : ''}`; }
     // the pads
@@ -968,8 +973,8 @@ class Game {
     };
     for (const f of this.allies) { if (!f.dead) { tank(f, '#3c8f9c'); } }
     for (const f of this.foes) {
-      const ago = this.time - f.seenT; if (f.dead || ago > 10) { continue; }
-      if (f.visible) { tank(f, '#c8532d'); } else { g.globalAlpha = 1 - ago / 10; g.strokeStyle = '#c8532d'; g.lineWidth = 2 * u; g.beginPath(); g.arc(X(f.seenAt.x), Y(f.seenAt.y), 6 * u, 0, 7); g.stroke(); g.globalAlpha = 1; }
+      const ago = this.time - f.seenT; if (f.dead || !(ago <= 10)) { continue; }
+      if (f.visible) { g.save(); g.translate(X(f.x), Y(f.y)); g.scale(0.72 * u, 0.72 * u); g.fillStyle = '#c8532d'; g.strokeStyle = '#262a1d'; g.lineWidth = 2; g.lineJoin = 'round'; const m = MARK[f.lvl === 4 ? f.spec.cls : '']; g.fill(m); g.stroke(m); g.restore(); } else { g.globalAlpha = 1 - ago / 10; g.strokeStyle = '#c8532d'; g.lineWidth = 2 * u; g.beginPath(); g.arc(X(f.seenAt.x), Y(f.seenAt.y), 6 * u, 0, 7); g.stroke(); g.globalAlpha = 1; }
     }
     // you, on a light patch so that you find yourself
     if (!me.dead || !this.battle) { g.fillStyle = 'rgba(255, 252, 238, 0.85)'; g.beginPath(); g.arc(X(me.x), Y(me.y), 9.5 * u, 0, 7); g.fill(); tank(me, '#4f7a1f', 1.3); }

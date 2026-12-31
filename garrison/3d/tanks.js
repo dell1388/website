@@ -112,12 +112,12 @@ export class Model {
       toneMapped: false, fragmentShader: 'uniform vec3 color; void main(){ gl_FragColor = vec4(color, 1.0);\n#include <colorspace_fragment>\n}',
     });
     this.ink = new LineBasicMaterial({ color: '#262a1d', transparent: true, opacity: 0.55 });
-    this.mass = []; this.rims = [];
+    this.mass = []; this.rims = []; this.solids = [];
     if (d.rock) { this.rocker = new Group(); this.rocker.position.copy(this.gun.position); this.turret.add(this.rocker); }           // the upper half of a turret that nods with its gun
     [this.body, this.turret, this.gun, ...(d.rock ? [this.rocker] : [])].forEach((to, i) => {
       const s = d.shapes[i], mesh = new Mesh(s.g, i ? this.clean : this.paint), edge = new LineSegments(s.edge, this.ink), rim = new Mesh(s.rim, this.rim);
       mesh.castShadow = mesh.receiveShadow = true;
-      rim.renderOrder = 5; to.add(mesh, edge, rim); this.mass.push(edge); this.rims.push(rim);
+      rim.renderOrder = 5; to.add(mesh, edge, rim); this.mass.push(edge); this.rims.push(rim); this.solids.push(mesh);
     });
     this.gear = new Mesh(d.near.g, this._gearPaint()); this.gear.receiveShadow = true; this.root.add(this.gear);
     this.cast = new Mesh(d.far.g, NOTHING); this.cast.castShadow = true; this.root.add(this.cast);       // its shadow needs no links or bolts
@@ -278,7 +278,9 @@ export class Model {
   fineLines(on, links = on) { for (const e of this.mass) { e.visible = on; } this.fine = links; this._gear(); }
 
   /** Far off: without what only its shadow needs, and without the rim (`bare`) if nothing hangs on it. */
-  plain(far, bare) { this.cast.visible = !far; const rim = !(far && bare); if (this.rimmed !== rim) { this.rimmed = rim; for (const r of this.rims) { r.visible = rim; } } }
+  plain(far, bare) { this.cast.visible = !far; this.ring(!(far && bare)); }
+  /** The line round it, on or off. */
+  ring(on) { if (this.rimmed !== on) { this.rimmed = on; for (const r of this.rims) { r.visible = on; } } }
 
   outline(color, px) { this.rim.uniforms.color.value.set(color); this.rim.uniforms.px.value = px; }
 }

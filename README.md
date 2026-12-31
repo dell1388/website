@@ -96,7 +96,12 @@ How far everything is drawn, the haze that goes with it and how much open ground
 never under 500 unless a phone can't keep up.
 In a 5v5 loading takes `SLOW` (1.5, `3d/battle.js`) times as long, for you and the bots, on top of a hit ammo rack; the gap between two shells of a clip stays. Outside it is as ever.
 
-A crew, in the 5v5 or not, is aware of a tank that is inside its radius (`sight`, `3d/base/entities/enemy.js`; `SIGHT` in the 5v5) with no wall, hill or
+How you see the enemy is `3d/spotting.js`: for each enemy tank one number from 0 to 1 that your whole side shares, and four levels of it (a shimmer, a grey shape, the tank with a round mark, the tank with its class and
+numbers). Every figure of it is in `SPOT` there, apart from each tank's own `camo`, `view` (m) and `cls` in `3d/base/content/tanks.js`; the marks of the classes are placeholders (`CLASSES`). `3d/spotted.js` works out who looks at what,
+`3d/ghosts.js` draws a tank that is only half seen. In a battle between players each browser says what its own tanks see and the server keeps the number for each side, by the same file, and tells only that side. `calculator: true` brings back
+the words and colors that said whether a shell would go through. Test: `node garrison-live/test_spotting.mjs`.
+
+How the crews see you is something else, and is as it was: a crew, in the 5v5 or not, is aware of a tank that is inside its radius (`sight`, `3d/base/entities/enemy.js`; `SIGHT` in the 5v5) with no wall, hill or
 thick wood between, or that has hit it, from however far off. It tells nobody.
 Hills are in `3d/hills.js`, the forest's mountain (`MOUNTAIN`) with them; its crags past the map's edge are `3d/peak.js`. Crews may be
 moved freely in `ENEMIES`, but `clearings` in the same file holds the ground the ruins were laid out round: changing that moves houses.

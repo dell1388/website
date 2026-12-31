@@ -15,6 +15,7 @@ import { AIM, BACK, handling, train } from './crews.js';
 import { LAYS } from './laying.js';
 import { BREAK, INSIDE } from './modules.js';
 import { KINDS, OVER, rounds, worth, skips } from './shells.js';
+import { CLASSES } from './spotting.js';
 import { DEEP, M } from './block.js';
 import { Model } from './tanks.js';
 
@@ -67,6 +68,9 @@ export function sheet(id) {
       num('Health', s.hp, ' HP'), num('Weight', TONS[id], ' t', { digits: 1, more: 'the heavier tank wins a crash' }),
       num('Catches fire', fire * 100, '%', { less: true, more: `when AP goes through the engine; burns ${inn.fuel === 'turbine' ? 'jet fuel' : inn.fuel}` }),
       row('Fire damage', n(s.hp * BREAK.fire.whole), undefined, { more: `over ${BREAK.fire.time} s, if you let it burn` }),
+    ] },
+    { title: 'Spotting', rows: [
+      row('Class', cap(CLASSES[s.cls].name)), num('Camouflage', s.camo * 100, '%', { more: 'how much harder it is to spot than its size makes it' }), num('Spots at', s.view, ' m', { more: 'a common tank standing in the open; farther if it drives, fires or you use the sight' }),
     ] },
     { title: 'Driving', rows: [
       num('Top speed', top, ' km/h'), num('In reverse', top * BACK, ' km/h'), num('Hull turns', h.pivot * deg, '° a second'),

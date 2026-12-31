@@ -84,6 +84,8 @@ export class Bestiary {
     else { row('Turret', 'none', null, 'behind half cover, half the shells pass clean over it'); }
     row('Top speed', `${n(s.speed * KMH)} km/h`, 'speed');
     row('Weight', `${TONS[t.id]} t`, null, 'in a crash the lighter tank comes off worse');
+    row('Camouflage', `${n(s.camo * 100)}%`, null, 'how much harder it is to spot than its size makes it');
+    if (!t.enemy) { row('Spots at', `${s.view} m`, null, 'a common tank standing in the open; farther if it drives, fires or you use the sight'); }
     if (t.enemy) {
       const mine = this.game.enemies.filter((e) => e.model === t.id), places = [...new Set(mine.map((e) => this._place(e)))];
       const sight = Math.max(...mine.map((e) => e.ai.sight), s.ai.sight || 840);

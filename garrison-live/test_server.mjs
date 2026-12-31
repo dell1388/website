@@ -131,8 +131,14 @@ const all = [
     clearInterval(e.beat); const end = await w.hear('end', 50000); assert.equal(end.why, 'left'); assert.equal(end.won, 0);
   }); over(w, e); },
   async () => { const [w, e] = await fight('is7', 'is7', 30); await run('when the time is up the healthier side wins', async () => { await wait(5200); w.say({ t: 'x', c: 1, n: 1, d: 700, by: null }); const end = await w.hear('end', 34000); assert.equal(end.why, 'health'); assert.equal(end.won, 1); }); over(w, e); },
+  async () => { const l = await battle(['is3', 'is3', 'is3', 'is3']); await run('spotting: a side shares what it sees, and the other hears nothing of it', async () => {
+    const west = l.filter((p) => p.no < 5), east = l.filter((p) => p.no > 4), last = (p) => p.got.filter((m) => m.t === 'e').pop()?.v; await wait(5200); assert.deepEqual(last(east[0]), [0, 0, 0, 0, 0]);
+    const see = setInterval(() => { west[0].say({ t: 'e', k: [[5, 0.2, 5], [6, 0.1, 5]] }); west[1].say({ t: 'e', k: [[6, 0.25, 5], [7, 0, 2]] }); }, 100); await wait(900); const [a, b] = west.map(last); assert.deepEqual(a, b); assert.ok(a[0] > 120 && a[0] < 420, `${a}`); assert.ok(a[1] > a[0]); assert.equal(a[2], 800); assert.deepEqual(a.slice(3), [0, 0]); assert.deepEqual(last(east[0]), [0, 0, 0, 0, 0]);
+    clearInterval(see); await wait(4500); assert.deepEqual(last(west[1]), [0, 0, 0, 0, 0]);
+    west[0].say(fired(1, west[0].no)); east[0].say({ t: 'e', k: [[west[0].no, 0, 4]] }); await wait(250); assert.equal(last(east[1])[west[0].no], 450); west[1].say({ t: 'e', k: [[2, 1, 7]] }); assert.ok(await west[1].gone());
+  }); over(...l); },
   async () => { const [w, e] = await fight(); await run('ten thousand random messages do no harm to the other side', async () => {
-    await wait(5200); const kinds = ['s', 'f', 'h', 'b', 'r', 'x', 'ready', 'zz', 't', 'w', 'here', 'now', 'want'], any = () => [0, 1, -1, 1e9, 1e300, 0.5, null, 'x', [], {}, [1, 2, 3], NaN, true][Math.floor(Math.random() * 13)]; let sent = 0, key = w.key, p = w; clearInterval(w.beat);
+    await wait(5200); const kinds = ['e', 's', 'f', 'h', 'b', 'r', 'x', 'ready', 'zz', 't', 'w', 'here', 'now', 'want'], any = () => [0, 1, -1, 1e9, 1e300, 0.5, null, 'x', [], {}, [1, 2, 3], NaN, true][Math.floor(Math.random() * 13)]; let sent = 0, key = w.key, p = w; clearInterval(w.beat);
     for (let round = 0; round < 60; round++) { for (let i = 0; i < 12; i++) { const m = { t: kinds[Math.floor(Math.random() * kinds.length)] }; for (const k of ['c', 'i', 's', 'n', 'd', 'e', 'v', 'w', 'j', 'k', 'p', 'r', 'by', 'q', 'g', 'tank', 'same']) { m[k] = any(); } if (p.w.readyState === 1) { p.say(m); sent++; } } await wait(15); if (p.closed || p.w.readyState !== 1) { p = new P(`8.8.${round}.1`); await p.open; p.say({ t: 'back', key }); await wait(20); p.say({ t: 'here' }); } }
     for (const m of e.got) { const s = JSON.stringify(m); assert.ok(!/null|1e\+300/.test(s) || m.t === 'x', s); } assert.ok(sent > 40); p.w.close();
   }); over(w, e); },

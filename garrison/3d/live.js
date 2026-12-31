@@ -33,8 +33,9 @@ const SAME = 'garrison3d.sametier';
 const VERSION = +new URL(import.meta.url).searchParams.get('v') || 0;
 const ADDRESS = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/garrison-live/ws`;
 
+/** `LOOK`: ticks between two words on what is seen from here of the other side (spotted.js). */
 /** Ticks between two words on where the tanks are that are worked out here; ms: how far behind the others are shown at least and at most, and how long they go on by themselves when nothing comes. */
-const EVERY = 3, BEHIND = [70, 400], GUESS = 220;
+const EVERY = 3, LOOK = 6, BEHIND = [70, 400], GUESS = 220;
 /** s without a word from the server before the line counts as lost, and how long to try to get it back. */
 const SILENT = 3.5, TRY = 38;
 
@@ -235,7 +236,7 @@ export class Duel extends Battle {
     const no = who[you], side = no < 5 ? 0 : 1, rest = [0, 1, 2, 3, 4].filter((i) => i !== no % 5);
     super(game, { map, us: rest.map((i) => deck[side][i]), at: rest.map((i) => PLACES[i]), seat: PLACES[no % 5], them: deck[1 - side], spots: PLACES, flip: side === 1, Crew: Seat });
     this.net = true; this.live = live; this.you = you; this.side = side; this.key = 'garrison3d.duels'; this.t = Infinity; this.first = side * 5; this.other = 5 - this.first; this.wait = 'WAITING FOR THE OTHERS'; this.ticks = 0;
-    this.clock = 0; this.feeds = who.map(() => new Feed()); this.host = host; this.who = who; this.news = []; this.due = new Map(); this.ghosts = new Map(); this.n = 0; this.quiet = 0; this.wrecks = [];
+    this.clock = 0; this.feeds = who.map(() => new Feed()); this.host = host; this.who = who; this.news = []; this.due = new Map(); this.ghosts = new Map(); this.n = 0; this.quiet = 0; this.lookT = 0; this.wrecks = [];
     game.me.no = no; game.allies.forEach((t, i) => { t.no = this.first + rest[i]; }); this.them.forEach((t, i) => { t.no = this.other + i; }); for (const t of game.crews) { t.net = this; } this.us.sort((a, b) => a.no - b.no); this._people();
   }
 
@@ -294,6 +295,7 @@ export class Duel extends Battle {
     if (m.t === 'p') { if (this.phase === 'fight' && Math.abs(this.left - m.left) > 0.4) { this.left = m.left; } return; }
     // in the order they came: what others did when it is shown, what you did at once
     if ('fhbrx'.includes(m.t)) { this.news.push({ m, theirs: m.o !== this.you, at: performance.now() }); return; }
+    if (m.t === 'e') { m.v.forEach((v, i) => { const t = this.tank(this.other + i); if (t) { t.vTo = v / 1000; } }); return; }
     if (m.t === 'w') { this._fill(m); return; }
     if (m.t === 'd') { this._dealt(m); return; }
     if (m.t === 'sync') { this._back(m); return; }
@@ -326,6 +328,12 @@ export class Duel extends Battle {
     if (this.over) { return; } this.wait = null; const a = won === -1 ? 0 : won === this.side ? 1 : -1;
     const us = this.up(this.us), them = this.up(this.them), text = { out: a > 0 ? 'all five knocked out' : 'your whole team is out', none: 'nobody is left on either side', time: `time is up: ${us} tanks to ${them}`, health: `time is up: as many tanks, but ${a > 0 ? 'more' : 'they have more'} health left`, even: 'time is up: nothing between you', left: a > 0 ? (this.feeds.length > 2 ? 'no player is left on the other side' : 'the other player left') : 'everybody left', cut: 'your line was lost', over: 'your line was lost for too long' }[why] || '';
     this._close(why === 'over' || why === 'cut' ? -1 : a, text); this.live.quit(); if (document.hidden) { this.live._title(); }
+  }
+
+  /** What is seen from here, by you and the bots that are worked out here: `said` [tank, look]... The server puts it together with what the rest of your side sees. */
+  seen(said) {
+    const all = this.sights ||= new Map(); for (const [t, q] of said) { const o = all.get(t.no); all.set(t.no, { ...q, reveal: q.reveal || !!(o && o.reveal) }); } for (const no of all.keys()) { if (!said.some(([t]) => t.no === no)) { all.delete(no); } }
+    if (++this.lookT % LOOK || this.over || !(this.t < Infinity)) { return; } this.live.send({ t: 'e', k: [...all].map(([no, q]) => [no, r3(q.rate), (q.sees ? 1 : 0) | (q.reveal ? 2 : 0) | (q.line ? 4 : 0)]) }); all.clear();
   }
 
   /** No verdict of our own. */
@@ -396,7 +404,7 @@ export class Duel extends Battle {
 
   /** One that is worked out elsewhere fired: the shell to look at. What it hits is up to them. */
   _shot({ o, s, n, r, p, v }) {
-    const { g } = this, by = this.tank(n), q = rounds(by.spec)[r] || rounds(by.spec)[0]; if (by.dead) { return; } by.load3(q); by.kickT = 1; const big = by.spec.gun / 105; by.kick(Math.cos(by.yaw) * 0.62 * Math.min(1, big), -Math.sin(by.yaw) * 0.75 * Math.min(1, big));
+    const { g } = this, by = this.tank(n), q = rounds(by.spec)[r] || rounds(by.spec)[0]; if (by.dead) { return; } g.spots.fired(by); by.load3(q); by.kickT = 1; const big = by.spec.gun / 105; by.kick(Math.cos(by.yaw) * 0.62 * Math.min(1, big), -Math.sin(by.yaw) * 0.75 * Math.min(1, big));
     const at = new Vector3(...p), way = new Vector3(...v), tip = by.model3.point('gun', [by.model3.d.muzzle, 0, 0]), b = { p: at, v: way, team: by.team, by, spec: by.spec, gun: by.spec.gun, ammo: q.ammo, skip: q.skip, round: q.round, pen: q.pen, damage: q.damage, life: 2.6, going: by.speed, mag: 0, from: at.clone(), tip, inside: tip.distanceTo(at), ghost: true };
     g.shells.push(b); this.ghosts.set(`${o}:${s}`, b); if (this.ghosts.size > 80) { this.ghosts.delete(this.ghosts.keys().next().value); }
     g.fx.muzzle(tip, way.clone().normalize(), b.gun); g.audio.enemyFire(by.spec, g._px(at)); g.shake += clamp(0.8 - g._px(at) / 1200, 0, 0.5);

@@ -65,7 +65,7 @@ export class Battle {
     const crew = (id, side, n, spot) => new (plan.Crew || Bot)(ground, { id, side, n, at: (west(side) ? WEST : EAST)[spot], body: body(id) });
     g.allies = deal.us.map((id, i) => crew(id, 'ally', i, (plan.at || [0, 1, 3, 4])[i])); g.foes = deal.them.map((id, i) => crew(id, 'enemy', i, plan.spots ? plan.spots[i] : i));
     this.us = [me, ...g.allies]; this.them = [...g.foes]; this.all = [...this.us, ...this.them]; g.tanks = this.all; for (const t of this.all) { t.slower = SLOW; }
-    for (const b of g.crews) { b.join(this.against(b), this.beside(b), this.all); Object.assign(b, { tag: g._tag(), eyeT: Math.random() * 0.1, seenT: -99 }); b.tag.name.textContent = b.spec.name; b.tag.el.classList.toggle('ally', b.ally); }
+    for (const b of g.crews) { b.join(this.against(b), this.beside(b), this.all); Object.assign(b, { tag: g._tag() }); b.tag.name.textContent = b.spec.name; b.tag.el.classList.toggle('ally', b.ally); }
     me.stat = { damage: 0, kills: 0 }; const [x, y, angle] = (plan.flip ? EAST : WEST)[plan.seat ?? 2]; me.spawn = { x: x * TILE, y: y * TILE, angle }; me.block = ground; me.world = ground.world; this._home();
     this.feed = []; $('feed').replaceChildren(); document.body.classList.add('battle'); this._pips(); this.paint();
   }
@@ -160,12 +160,12 @@ export class Battle {
   take(bot) {
     const { g } = this, was = g.me, me = new Player(this.ground, bot.model, bot.spec, was.spawn, bot.model3, bot); me.base = { ...bot.stat };
     for (const l of [this.us, this.all]) { l[l.indexOf(bot)] = me; } g.allies[g.allies.indexOf(bot)] = was; g.me = me;
-    Object.assign(was, { tag: bot.tag, eyeT: 0, seenT: -99, ally: true, near: true }); bot.tag.el.style.opacity = bot.tag.arrow.style.opacity = 0;
+    Object.assign(was, { tag: bot.tag, ally: true, near: true }); bot.tag.el.style.opacity = bot.tag.arrow.style.opacity = 0;
     // to everybody else nothing has changed: it is the same tank
     for (const b of g.crews) { if (b.quarry === bot) { b.quarry = me; } const k = b.known && b.known.get(bot); if (k) { b.known.delete(bot); b.known.set(me, k); } }
     for (const s of g.shells) { if (s.by === bot) { s.by = me; } }
     this.watch = null; this.waitT = this.goneT = undefined; g.controls.takeFire(); g.controls.toggled = g.controls.hold = false; g.letGo = true;
-    me.model3.outline('#262a1d', 1.3); me.model3.fineLines(true); g.zoomOf = null; g.wasV = undefined; g.wasLoading = false; g.lands = null; g.struck = null; g.redT = 0; g.showT = 0; g._named(); this._pips(); g.audio.ui();
+    me.model3.outline('#262a1d', 1.3); me.model3.ring(true); me.model3.fineLines(true); g.zoomOf = null; g.wasV = undefined; g.wasLoading = false; g.lands = null; g.struck = null; g.redT = 0; g.showT = 0; g._named(); this._pips(); g.audio.ui();
     g.say(me.spec.name, 'yours now · its crew is out of it');
   }
 

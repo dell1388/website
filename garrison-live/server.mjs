@@ -34,10 +34,12 @@
  *        b { c, i, s, n, d }          the blast of shell s beside tank n
  *        r { c, n, d, e, v, w, j }    I rammed tank n: d for it, e for me
  *        x { c, n, d, by }            tank n of mine burns (or drowned), by's doing
+ *        e { k }                      what my own tanks see of the other side: [tank, how well, bits: 1 sees it, 2 close enough to give it away, 4 a clear line]...
  *        t { n }                      I'm knocked out and want bot n's tank. The first to ask has it
  *        w { n, g }                   tank n is somebody else's to work out now: how its gun and its insides are, for them
  *   out  q { busy, n, now, you, only, rest, left } · old · full · pair { you, key, deck, who, host, map } · again · late · p { left } · end { won, why, all }
  *        go { in, left, all, who, host } · sync { in, left, all, who, host, at }: you are back, and at: where everybody is
+ *        e { v }                      how well my side sees each of the other's five, in thousandths. Nobody hears it of the side he is against
  *        d { who, host }              who: the tank each player is in, or -1; host: the player who works each tank out
  *        s f h b r x w, as above, with o, the player it comes from, and what is left of the tank's health
  */
@@ -63,10 +65,10 @@ const now = () => performance.now() / 1000, loud = process.env.LOUD ? (...a) => 
 /** The tanks and their numbers, read again when a deploy has changed them. */
 const book = { v: 0, at: '' };
 async function read() {
-  const files = ['index.html', '3d/base/content/tanks.js', '3d/quests.js'].map((f) => path.join(GAME, f)), at = files.map((f) => fs.statSync(f).mtimeMs).join();
+  const files = ['index.html', '3d/base/content/tanks.js', '3d/quests.js', '3d/spotting.js'].map((f) => path.join(GAME, f)), at = files.map((f) => fs.statSync(f).mtimeMs).join();
   if (at === book.at) { return book; }
-  const load = (f) => import(`${pathToFileURL(f)}?at=${encodeURIComponent(at)}`), v = +fs.readFileSync(files[0], 'utf8').match(/main\.js\?v=(\d+)/)[1], { PLAYER_TANKS } = await load(files[1]), { TREE } = await load(files[2]);
-  return Object.assign(book, { v, at, tanks: PLAYER_TANKS, tree: TREE });
+  const load = (f) => import(`${pathToFileURL(f)}?at=${encodeURIComponent(at)}`), v = +fs.readFileSync(files[0], 'utf8').match(/main\.js\?v=(\d+)/)[1], { PLAYER_TANKS } = await load(files[1]), { TREE } = await load(files[2]), spotting = await load(files[3]);
+  return Object.assign(book, { v, at, tanks: PLAYER_TANKS, tree: TREE, spotting });
 }
 const tier = (id) => Object.values(book.tree).map((t) => t.indexOf(id)).find((i) => i >= 0) ?? -1;
 
@@ -169,7 +171,7 @@ class Fight {
     const first = randomInt(2); this.phase = 'load'; this.t = TIME.load; this.time = 600; this.left = 0; this.pingT = 0;
     this.players = mixed(conns).map((c, i) => ({ c, i, tank: c.tank, side: (i + first) % 2, n: 0, key: randomBytes(16).toString('hex'), ready: false, here: true, gone: false, patience: TIME.wait }));
     const deck = deal(this.players); fights.add(this);
-    this.falls = 0; this.tanks = deck.flat().map((id) => { const s = book.tanks[id]; return { id, s, rounds: [s.damage, ...(s.also || []).map((r) => r.damage)], hp: s.hp, out: false, damage: 0, kills: 0, x: null, y: 0, row: null, fell: 0, movedAt: 0, host: -1, was: -1, wasT: 0, last: 0, rack: this._most(s), rackAt: now() }; });
+    this.falls = 0; this.tanks = deck.flat().map((id) => { const s = book.tanks[id]; return { id, s, rounds: [s.damage, ...(s.also || []).map((r) => r.damage)], hp: s.hp, out: false, damage: 0, kills: 0, x: null, y: 0, row: null, fell: 0, movedAt: 0, track: new book.spotting.Track(), host: -1, was: -1, wasT: 0, last: 0, rack: this._most(s), rackAt: now() }; });
     this.shots = this.players.map(() => new Map()); this._share(); const map = process.env.MAP || MAPS[randomInt(MAPS.length)];
     for (const p of this.players) { p.c.fight = this; p.c.p = p; p.c.told = undefined; keys.set(p.key, { fight: this, p }); p.c.send({ t: 'pair', you: p.i, key: p.key, deck, who: this.who, host: this.host, map }); }
   }
@@ -242,8 +244,19 @@ class Fight {
     }
     if (moved) { if (this._empty()) { return; } this._deal(); tellQueue(); }
     if (!this.players.some((p) => p.here)) { return; }                                                                           // nobody there to work anything out
-    if (this.phase === 'count') { this.t -= dt; if (this.t <= 0) { this.phase = 'fight'; } return; }
+    this._watch(dt); if (this.phase === 'count') { this.t -= dt; if (this.t <= 0) { this.phase = 'fight'; } return; }
     this.left = Math.max(0, this.left - dt); if (this.left <= 0) { this._timeUp(); }
+  }
+
+  /** How well each side sees each tank of the other: from the best look anybody on it has had just now, by the game's own rules (spotting.js). Only that side is told. */
+  _watch(dt) {
+    const t = now(); this.watchT = (this.watchT || 0) + dt; const again = this.watchT > 0.5; if (again) { this.watchT = 0; }
+    for (const side of [0, 1]) {
+      const mine = this.players.filter((p) => p.here && p.side === side), first = side ? 0 : 5;
+      for (let n = first; n < first + 5; n++) { const tk = this.tanks[n]; if (!tk.out) { tk.track.step(dt, book.spotting.best(mine.filter((p) => p.sights && t - p.sightsAt < 0.6 && p.sights.has(n)).map((p) => p.sights.get(n)))); } }
+      const v = this.tanks.slice(first, first + 5).map((tk) => Math.round(tk.track.v * 1000)), say = v.join(); if (!again && say === (this.told ||= [])[side]) { continue; } this.told[side] = say;
+      const f = pack({ t: 'e', v }); for (const p of mine) { p.c.ws.put(f, true); }
+    }
   }
 
   /* ---------------------------------------------------------------- who has won */
@@ -284,6 +297,10 @@ class Fight {
     if (m.t === 'h' || m.t === 'b') { const s = int(m.s, 0, 1e9), n = int(m.n, 0, 9), d = int(m.d, 0, 20000), i = int(m.i, 0, 1e9); this._hit(m.t, p, clock(c0), i, s, n, d, m.t === 'h' ? struck(m.q) : null); return; }
     if (m.t === 'r') { this._ram(p, clock(c0), int(m.n, 0, 9), int(m.d, 0, 20000), int(m.e, 0, 20000), num(m.v, 0, 400), list(m.w, 2, unit), list(m.j, 2, (v) => num(v, -2000, 2000))); return; }
     if (m.t === 'x') { this._burn(p, clock(c0), int(m.n, 0, 9), int(m.d, 0, 20000), m.by === null ? null : int(m.by, 0, 9)); return; }
+    if (m.t === 'e') {
+      const k = few(m.k, 5, (q) => { const [n, rate, bits] = list(q, 3, (z) => z); return [int(n, 0, 9), { rate: num(rate, 0, 2), sees: !!(int(bits, 0, 7) & 1), reveal: !!(bits & 2), line: !!(bits & 4) }]; }); if (k.some(([n]) => (n < 5) === (p.side === 0))) { throw new Junk('side'); }
+      p.sights = new Map(k); p.sightsAt = now(); return;
+    }
     if (m.t === 't') { this._takes(p, int(m.n, 0, 9)); return; }
     if (m.t === 'w') { const n = int(m.n, 0, 9), g = list(m.g, 10, (v) => num(v, -1, 20000)), t = this.tanks[n]; if (t.was === p.i && now() - t.wasT < 3) { t.was = -1; this.players[t.host]?.c?.send({ t: 'w', n, g }); } return; }
     throw new Junk('unknown');
@@ -304,7 +321,7 @@ class Fight {
     tk.rack = Math.min(this._most(tk.s), tk.rack + (t - tk.rackAt) * this._pace(tk.s)); tk.rackAt = t; if (tk.rack < 1) { return; } tk.rack--;
     if (tk.x !== null && Math.hypot(p[0] * 8 - tk.x, p[2] * 8 - tk.y) > 400) { return; }
     for (const [q, w] of mine) { if (t - w.at > 6) { mine.delete(q); } } if (mine.size > 200 || mine.has(s)) { return; }
-    mine.set(s, { at: t, by: n, damage: tk.rounds[r], hits: 0, more: false, felt: new Set() }); this.tell({ t: 'f', o: o.i, c, s, n, r, p, v }, false, o);
+    tk.track.shot(); mine.set(s, { at: t, by: n, damage: tk.rounds[r], hits: 0, more: false, felt: new Set() }); this.tell({ t: 'f', o: o.i, c, s, n, r, p, v }, false, o);
   }
 
   /** Take `d` off tank `n`, `by`'s doing. What it really took, which is what both are told, or null if it was out already. */
