@@ -198,17 +198,24 @@ const Bodied = (Base) => class extends Base {
   }
 
   /**
+   * A direction (world) as the tank sees it from where it lies on the ground, whatever its springs do: x ahead, y off the ground, z to the
+   * right. A gun without a turret comes to it by turning the hull by atan2(z, x) on that ground, uphill or across it, and rising asin(y):
+   * a compass bearing would leave it beside the mark on any slope, the more so the higher it has to rise.
+   */
+  _onHull(d) { return d.clone().applyQuaternion(this.model3.root.quaternion.clone().invert()); }
+
+  /**
    * Swing the turret and lift the gun toward a direction (world). The turret sits on the hull and its motor turns it at most `rate` rad/s there: while that is enough
    * the gun stays on what it was on, whatever the hull under it did (turned, tipped, was rammed or kicked). A hull that turns toward the aim
    * helps, one that turns away costs, and one that turns faster than the motor drags the gun along.
    */
   swing(d, rate, dt) {
-    const tips = this.model3.d.tips, v = d.clone().transformDirection(this.model3.inv.hull), ask = Math.atan2(v.z, v.x), far = train(this.model, this.spec), want = tips ? 0 : far ? clamp(ask, -far[0], far[1]) : ask, rise = Math.asin(clamp(v.y, -1, 1)) + (tips ? this.lift : 0), up = clamp(rise, tips ? TIPS[0] : DOWN, tips ? TIPS[1] : UP);
+    const tips = this.model3.d.tips, v = tips ? this._onHull(d) : d.clone().transformDirection(this.model3.inv.hull), ask = Math.atan2(v.z, v.x), far = train(this.model, this.spec), want = tips ? 0 : far ? clamp(ask, -far[0], far[1]) : ask, rise = Math.asin(clamp(v.y, -1, 1)), up = clamp(rise, tips ? TIPS[0] : DOWN, tips ? TIPS[1] : UP);
     this.short = Math.abs(rise - up);                                               // by how much the gun can't dip or lift to it
     const was = this.yaw; let on;                                                   // where it stands on the hull; where on it, it would still point the way it did
     if (this.held) {
-      const h = this.held.clone().transformDirection(this.model3.inv.hull), y = Math.atan2(h.z, h.x);
-      on = tips ? 0 : far ? clamp(y, -far[0], far[1]) : y; this.lift = clamp(Math.asin(clamp(h.y, -1, 1)) + (tips ? this.lift : 0), tips ? TIPS[0] : DOWN, tips ? TIPS[1] : UP);
+      const h = tips ? this._onHull(this.held) : this.held.clone().transformDirection(this.model3.inv.hull), y = Math.atan2(h.z, h.x);
+      on = tips ? 0 : far ? clamp(y, -far[0], far[1]) : y; this.lift = clamp(Math.asin(clamp(h.y, -1, 1)), tips ? TIPS[0] : DOWN, tips ? TIPS[1] : UP);
     } else { on = angleDelta(0, was - (this.turnedBy || 0)); if (far) { on = clamp(on, -far[0], far[1]); } }
     const gap = (a, b) => (far ? b - a : angleDelta(a, b)), e = gap(on, want), ease = (Math.abs(e) * 9 + 0.05) * dt, most = rate * dt;
     const to = on + clamp(e, -ease, ease);
@@ -322,10 +329,10 @@ export class Player extends Bodied(Hulled(Tank)) {
 
   get reloadSpan() { return this.wait || super.reloadSpan; }
 
-  /** drive, turn: -1..1. `aim`: the point (m) the gun is wanted on. */
+  /** drive, turn: -1..1. `aim`: the point (m) the gun is wanted on; null: don't turn to it. */
   step(dt, drive, turn, aim) {
     // no turret: with the hands off the tracks the whole tank swings to where you look
-    const lay = this.spec.fixedTurret && !drive && !turn ? angleDelta(this.angle, Math.atan2(aim.z - this.y / M, aim.x - this.x / M)) : null;
+    const to = this.spec.fixedTurret && aim && !drive && !turn ? this._onHull(this.layOn(aim)) : null, lay = to && Math.atan2(to.z, to.x);
     if (lay !== null) { turn = clamp(lay * 5, -1, 1); }
     const v = this.speed / M, hill = this.grade(), deep = this.block.ground.water(this.x / M, this.y / M), top = waded((this.maxSpeed / M) * pace(hill * (drive < 0 ? -1 : 1)), deep); this.wet = Math.min(1, deep / DEEP);
     this.throttle = drive;
@@ -426,6 +433,7 @@ export class Foe extends Bodied(Hulled(Enemy)) {
       const a = t0 + clamp(wants * 40, -1.2, 1.2);
       d = new Vector3(Math.cos(a), 0.01, Math.sin(a));
     }
+    if (this.spec.fixedTurret) { const on = this._onHull(d); this.skew = sees ? angleDelta(angleDelta(this.angle, Math.atan2(d.z, d.x)), Math.atan2(on.z, on.x)) : 0; }          // for its next turn (enemy.js, bots.js), which goes by the compass
     const off = this.swing(d, this.heft[1] * (this.alert > 0 ? 1 : 0.55), dt); this.train(dt);
     if (!shot) { return null; }
     if (off > 0.02 || this.short > 0.02 || !sees || !this.open || this.layT > 0) { this.reload = 0; return null; }                    // not laid yet: hold it

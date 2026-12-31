@@ -394,7 +394,7 @@ export class Enemy extends Tank {
 
     let td;
     if (this.spec.fixedTurret) {
-      td = angleDelta(this.angle, aim);
+      td = angleDelta(this.angle, aim + (this.skew || 0));                                 // skew: 3D only, for a hull on a slope
       this.fixedTurn = clamp(td * 4, -1, 1);
       this.turret = this.angle;
     } else {

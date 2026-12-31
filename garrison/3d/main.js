@@ -275,7 +275,7 @@ class Game {
     for (const k of this.tanks) { k.model3.wind(); }
     this._camera(dt); this._show(dt);
     this.block.trees.draw(this.cam.position, this.seat.model3.root.position);
-    this.block.work(this.seat.x / M, this.seat.y / M, this.state === 'play' && !(this.battle && this.battle.held) ? 3 : 14);
+    this.block.work(this.seat.x / M, this.seat.y / M, this.state !== 'play' || (this.battle && this.battle.held) ? 14 : this.battle && this.battle.phase === 'ready' ? 7 : 3);
     this.fx.lens(innerHeight * this.sharp, this.cam.fov, this.inScope ? Math.min(16, ZOOMS[this.zoom] * 2) : 0, this.scene.fog); this.fx.step(rest ? 0 : dt, this.cam.position);
     this._shadow(); this.snow.step(rest ? 0 : dt, this.cam, innerHeight * this.sharp); this.trails.step(on ? dt : 0, this.shells);
     for (let i = 0; i < this.fx.streaks.length; i++) { const b = this.shells[i], out = b && b.inside <= 0; this.fx.tracer(i, out && (b.at || b.p), out && b.v); }
@@ -460,7 +460,7 @@ class Game {
       if (me.backT <= 0 && !battle) { me.home(); this.look.yaw = this.start.angle; this.look.pitch = -0.06; this.reach = undefined; this.shells = this.shells.filter((b) => b.team !== 'enemy'); }
     } else {
       this._within(me, dt);
-      if (!me.dead) { if (battle && battle.held) { me.step(dt, 0, 0, me.spec.fixedTurret ? { x: me.x / M + Math.cos(me.angle) * 50, z: me.y / M + Math.sin(me.angle) * 50 } : this.layTo); } else { me.step(dt, c.drive, c.turn, this.layTo); } if (battle) { me.calm = 0; } }
+      if (!me.dead) { if (battle && battle.held) { me.step(dt, 0, 0, null); } else { me.step(dt, c.drive, c.turn, this.layTo); } if (battle) { me.calm = 0; } }
       if (me.knock > 1.5) { this._bump(me, me.knock, me.model3.point('body', [me.speed < 0 ? -3.2 : 3.2, 0.8, 0]), false); } me.knock = 0;
       this._dust(me, dt); this._fell(me, true); this._drown(dt); this.stats.px += Math.abs(me.speed) * dt; this.quests.tell('km', (Math.abs(me.speed) * dt) / M / 1000);
       if (Math.abs(me.speed) > 20 || Math.abs(me.turnedBy) > 0.004) { this.marks.tread(me.x / M, me.y / M, me.angle, me.model3.d); }
