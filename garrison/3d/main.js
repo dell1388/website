@@ -64,6 +64,9 @@ const RAM = 1.5;                        // what a crash costs against the main p
 const RIDE = { hold: 26, stiff: 13, bumps: 5, far: 1.1 };
 const SEE = 330;                                                         // m: the haze closes at 340
 
+/** A picture, smaller. */
+const shrunk = (from, w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(from, 0, 0, w, h); return c; };
+
 class Game {
   constructor() {
     const small = matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 500;
@@ -95,7 +98,7 @@ class Game {
 
     this.shells = []; this.flying = []; this.look = { yaw: this.start.angle, pitch: -0.06 }; this.side = { yaw: 0, pitch: 0 }; this.back = clamp(+load('garrison3d.back') || (small ? 9.5 : 10.5), ...BACK); this.zoom = this.opens = ZOOMS.indexOf(matchMedia('(pointer: coarse)').matches ? 4 : 2); this.inScope = false; this.shake = 0; this.sway = { x: [0, 0, 0], v: [0, 0, 0], ride: 0 };
     this.rams = new Rams(RAM); this.aim = new Vector3(); this.layTo = new Vector3(); this.time = 0; const was = loadJSON('garrison3d.score'); this.score = [0, 1].map((i) => (was && was[i] > 0 ? Math.floor(was[i]) : 0)); this.state = 'ready'; this.reachM = small ? 250 : SEE; this.scene.fog.far = this.reachM + 10; this.showT = 0; this.stats = { fired: 0, hit: 0, px: 0, opened: 0, ...loadJSON('garrison3d.stats') }; this.logs = { dealt: [], taken: [] }; this.swapT = 0;
-    this.plan = planOf(this.block, small ? 1.5 : 2); this.map = $('map'); this.map.width = this.map.height = 400; this.chart = $('chart');
+    this.plan = planOf(this.block, small ? 1.5 : 2); this.map = $('map'); this.chart = $('chart');
     this.controls = new Controls(this.view, {
       playing: () => this.state === 'play', pause: () => this.pause(), mute: () => this.mute(), reset: () => { if (this.battle) { this.say('No way back', 'in a 5v5 you fight on from where you are'); return; } this.me.home(); this.look.yaw = this.start.angle; }, chart: () => this.unfold(), loose: (on) => document.body.classList.toggle('loose', on), beasts: () => { if (!this.tree.open) { this.beasts.toggle(!this.beasts.open); } }, tree: () => { if (!this.beasts.open) { this.tree.toggle(); } }, log: () => $('log').classList.toggle('shut'), mend: () => this._mend(), shell: (i) => this._arm(i),
     });
@@ -912,11 +915,11 @@ class Game {
 
   /** Tanks and pads on a map. X, Y: from px to its own. */
   _marks(g, X, Y, u) {
-    const { me } = this;
+    const { me } = this, v = u;
     if (this.battle) { const e = this.block.world.edge; g.save(); g.strokeStyle = '#c8432d'; g.lineWidth = 2 * u; g.setLineDash([7 * u, 5 * u]); g.strokeRect(X(e.x0), Y(e.y0), X(e.x1) - X(e.x0), Y(e.y1) - Y(e.y0)); g.restore(); }
     for (const t of this.battle ? [] : this.pads.list) { g.fillStyle = t.shut ? '#8d8778' : t.accent; g.strokeStyle = '#262a1d'; g.lineWidth = 1.4 * u; g.beginPath(); g.arc(X(t.x), Y(t.y), 4.6 * u, 0, 7); g.fill(); g.stroke(); }
-    const tank = (tk, c) => {
-      g.save(); g.translate(X(tk.x), Y(tk.y)); g.rotate(tk.angle); g.fillStyle = c; g.strokeStyle = '#262a1d'; g.lineWidth = u; g.beginPath(); g.rect(-5.5 * u, -3.4 * u, 11 * u, 6.8 * u); g.fill(); g.stroke(); g.restore();
+    const tank = (tk, c, big = 1) => {
+      const u = v * big; g.save(); g.translate(X(tk.x), Y(tk.y)); g.rotate(tk.angle); g.fillStyle = c; g.strokeStyle = '#262a1d'; g.lineWidth = u; g.beginPath(); g.rect(-5.5 * u, -3.4 * u, 11 * u, 6.8 * u); g.fill(); g.stroke(); g.restore();
       g.lineWidth = 1.8 * u; g.beginPath(); g.moveTo(X(tk.x), Y(tk.y)); g.lineTo(X(tk.x) + Math.cos(tk.turret) * 10 * u, Y(tk.y) + Math.sin(tk.turret) * 10 * u); g.stroke();
     };
     for (const f of this.allies) { if (!f.dead) { tank(f, '#3c8f9c'); } }
@@ -924,15 +927,20 @@ class Game {
       const ago = this.time - f.seenT; if (f.dead || ago > 10) { continue; }
       if (f.visible) { tank(f, '#c8532d'); } else { g.globalAlpha = 1 - ago / 10; g.strokeStyle = '#c8532d'; g.lineWidth = 2 * u; g.beginPath(); g.arc(X(f.seenAt.x), Y(f.seenAt.y), 6 * u, 0, 7); g.stroke(); g.globalAlpha = 1; }
     }
-    if (!me.dead || !this.battle) { tank(me, '#5f6b3c'); }
+    // you, on a light patch so that you find yourself
+    if (!me.dead || !this.battle) { g.fillStyle = 'rgba(255, 252, 238, 0.85)'; g.beginPath(); g.arc(X(me.x), Y(me.y), 9.5 * u, 0, 7); g.fill(); tank(me, '#4f7a1f', 1.3); }
   }
 
-  /** The corner map: ninety metres each way, north up. */
+  /** The corner map: all of whatever map this is, north up. The ground is shrunk to its size once, the marks go on it anew each time. */
   _plan() {
-    const g = this.map.getContext('2d'), p = this.plan, me = this.seat, R = 95, k = 200 / R / 2, cx = clamp(me.x / M, p.ox + R, p.ox + p.width / p.k - R), cz = clamp(me.y / M, p.oz + R, p.oz + p.height / p.k - R);
-    const X = (x) => (x / M - cx + R) * k, Y = (y) => (y / M - cz + R) * k;
-    g.setTransform(2, 0, 0, 2, 0, 0); g.drawImage(p, (cx - R - p.ox) * p.k, (cz - R - p.oz) * p.k, R * 2 * p.k, R * 2 * p.k, 0, 0, 200, 200);
-    this._cone(g, X(me.x), Y(me.y), 62); this._marks(g, X, Y, 1);
+    const c = this.map, p = this.plan, wide = p.width / p.height, touch = document.body.classList.contains('touch'), w = Math.round(touch ? Math.min(clamp(innerWidth * 0.2, 120, 170), Math.max(100, innerHeight * 0.3) * wide) : Math.min(300, innerWidth * 0.3, innerHeight * 0.34 * wide)), h = Math.round(w / wide), W = w * 2, H = h * 2;
+    if (this.planOn?.of !== p || this.planOn.width !== W) {
+      let from = p; for (let k = 0.5; p.width * k > W * 1.2; k /= 2) { from = shrunk(from, Math.round(p.width * k), Math.round(p.height * k)); }          // by halves: a thin street would fall through a bigger step
+      this.planOn = shrunk(from, W, H); this.planOn.of = p; c.width = W; c.height = H; c.style.width = `${w}px`;
+    }
+    const g = c.getContext('2d'), k = (w / p.width) * p.k, X = (x) => (x / M - p.ox) * k, Y = (y) => (y / M - p.oz) * k, me = this.seat, u = touch ? 0.62 : clamp(w / 340, 0.62, 0.85);
+    g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(this.planOn, 0, 0); g.setTransform(2, 0, 0, 2, 0, 0);
+    this._cone(g, X(me.x), Y(me.y), 70 * u); this._marks(g, X, Y, u);
   }
 
   _cone(g, x, y, r) { const half = Math.atan(Math.tan((this.cam.fov * Math.PI) / 360) * this.cam.aspect); g.fillStyle = 'rgba(200,83,45,0.20)'; g.beginPath(); g.moveTo(x, y); g.arc(x, y, r, this.facing - half, this.facing + half); g.fill(); }
