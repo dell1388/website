@@ -70,6 +70,7 @@ Your 21 tanks are a tech tree, three to each of seven nations: `3d/quests.js` ho
 screen. The first of each nation is free, the others take a quest. What a player has unlocked is kept by tank id under
 `garrison3d.tree`, so tanks may move in the tree but should keep their ids. A tank that can't ford the river (`ford`, m) has
 `DROWN` seconds (`3d/main.js`) to get out.
+Promo codes for the box under the tech tree are listed in `3d/codes.js`, as hashes. A tank picked in the tree during a 5v5, or on its end screen, is for the next game.
 The 5v5 (`3d/battle.js`: line-ups, result) is played on a map of its own, the steppe, 800 by 650 m, while the rest of Garrison stands still. `3d/field.js` is its plan (hills, cover, starts; one half is laid
 out and the other is it turned round, all from a fixed seed), `3d/steppe.js` what it looks like and the way there and back; nothing of it is built before somebody starts a fight. Its bots drive the tech
 tree's tanks with the same numbers as the player. How they think is `3d/bots.js`, which says at its top what it does and what it may know (only what each has seen itself): how fast they fire is `PACE`, how each kind

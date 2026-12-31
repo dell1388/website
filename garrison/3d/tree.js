@@ -3,6 +3,7 @@ import { PLAYER_TANKS } from './base/content/tanks.js';
 import { TREE, QUESTS, FREE } from './quests.js';
 import { sheet } from './stats.js';
 import { Stand } from './beasts.js';
+import { redeem } from './codes.js';
 
 const $ = (id) => document.getElementById(id), n = (v, d = 0) => v.toLocaleString('en-US', { maximumFractionDigits: d, minimumFractionDigits: d });
 const make = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) { e.className = cls; } e.append(...kids); return e; };
@@ -22,6 +23,13 @@ export class TreeScreen {
         b.addEventListener('click', () => { this.show(id); this._down(); }); grid.append(b);
       }
     }
+    const form = $('promo'), box = $('promoCode'), said = $('promoSaid'); box.addEventListener('input', () => { said.textContent = ''; });
+    // what you type is for the box alone: it drives, mutes and shuts nothing
+    for (const k of ['keydown', 'keyup']) { box.addEventListener(k, (e) => { if (e.code !== 'Escape') { e.stopPropagation(); } }); }
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault(); let r; try { r = await redeem(box.value, quests); } catch { r = { ok: false, text: "This browser can't check codes." }; }
+      said.textContent = r.text; said.className = r.ok ? 'ok' : 'no'; if (r.ok) { box.value = ''; game.audio.hit(); this.show(this.now); } else { game.audio.denied(); }
+    });
     this.root.querySelectorAll('[data-close]').forEach((e) => e.addEventListener('click', () => this.toggle(false)));
     this.root.addEventListener('click', (e) => { if (e.target === this.root) { this.toggle(false); } });
     this.root.addEventListener('keydown', (e) => this._keys(e)); addEventListener('resize', () => { if (this.open) { this.show(this.now); } });
@@ -32,8 +40,8 @@ export class TreeScreen {
   toggle(on = !this.open, id = null) {
     if (on === this.open || this.g.state === 'left') { return; }
     if (on) { this.g.wasPlaying = this.g.state === 'play'; this.g.pause(); }
-    this.root.classList.toggle('hidden', !on);
-    if (on) { this.show(id || this.quests.now || this.g.me.model); this.cells[this.now].focus({ preventScroll: true }); }
+    this.root.classList.toggle('hidden', !on); $('promoSaid').textContent = $('promoCode').value = '';
+    if (on) { this.show(id || this.quests.now || this.g.own); this.cells[this.now].focus({ preventScroll: true }); }
     this.g.beastsOpen(on);
   }
 
@@ -52,8 +60,8 @@ export class TreeScreen {
     const { quests, g } = this;
     for (const [id, b] of Object.entries(this.cells)) {
       const own = quests.yours(id), now = quests.now === id, q = QUESTS[id], [a, need] = q ? quests.far(id) : [1, 1];
-      b.classList.toggle('own', own); b.classList.toggle('now', now); b.classList.toggle('mine', g.me.model === id); b.classList.toggle('on', id === this.now); b.setAttribute('aria-pressed', String(id === this.now));
-      b.children[1].textContent = g.me.model === id ? 'you drive it' : own ? 'yours' : now ? `researching · ${Math.floor((a / need) * 100)}%` : a ? `locked · ${Math.floor((a / need) * 100)}%` : 'locked';
+      b.classList.toggle('own', own); b.classList.toggle('now', now); b.classList.toggle('mine', g.own === id); b.classList.toggle('on', id === this.now); b.setAttribute('aria-pressed', String(id === this.now));
+      b.children[1].textContent = g.own === id ? (g.battle ? 'your next game' : 'you drive it') : own ? 'yours' : now ? `researching · ${Math.floor((a / need) * 100)}%` : a ? `locked · ${Math.floor((a / need) * 100)}%` : 'locked';
       b.children[2].firstChild.style.width = `${own ? 0 : (a / need) * 100}%`;
     }
   }
@@ -62,7 +70,10 @@ export class TreeScreen {
     this.now = id; this.paint();
     const { quests, g } = this, s = PLAYER_TANKS[id], q = QUESTS[id], own = quests.yours(id), now = quests.now === id, pic = make('canvas', 'beast-pic');
     const go = make('button', 'tree-go'); go.type = 'button'; let quest = null;
-    if (own) { go.textContent = g.me.model === id ? 'YOU DRIVE THIS ONE' : 'DRIVE IT'; go.disabled = g.me.model === id || g.me.dead || !!g.battle; if (g.battle && g.me.model !== id) { go.textContent = 'AFTER THE 5v5'; } go.addEventListener('click', () => { g.drive(id); this.toggle(false); if (g.state !== 'play') { g.play(); } }); } else {
+    if (own && g.battle) {
+      // the one you fight in stays as it is
+      go.textContent = g.own === id ? 'CHOSEN FOR NEXT GAME' : 'CHOOSE FOR NEXT GAME'; go.disabled = g.own === id; go.addEventListener('click', () => { g.choose(id); this.show(id); this.cells[id].focus({ preventScroll: true }); });
+    } else if (own) { go.textContent = g.own === id ? 'YOU DRIVE THIS ONE' : 'DRIVE IT'; go.disabled = g.own === id || g.me.dead; go.addEventListener('click', () => { g.drive(id); this.toggle(false); if (g.state !== 'play') { g.play(); } }); } else {
       const [a, need] = quests.far(id), bar = make('i', 'tree-bar', make('i', '')); bar.firstChild.style.width = `${(a / need) * 100}%`; quest = make('div', 'tree-quest', make('b', '', q.text), bar, make('span', '', tally(quests, id)), ...(q.hint ? [make('small', '', q.hint)] : []));
       go.textContent = now ? 'RESEARCHING' : 'RESEARCH THIS'; go.disabled = now; go.addEventListener('click', () => { quests.pick(id); g.audio.ui(); this.show(id); });
     }
@@ -72,7 +83,7 @@ export class TreeScreen {
 
   /** All its numbers, in groups; beside each how far it is from the tank you drive. */
   _facts(id) {
-    const mine = this.g.me.model, me = mine === id ? null : new Map(sheet(mine).flatMap((q) => q.rows).filter((r) => r.is !== undefined).map((r) => [r.name, r.is])), out = [];
+    const mine = this.g.own, me = mine === id ? null : new Map(sheet(mine).flatMap((q) => q.rows).filter((r) => r.is !== undefined).map((r) => [r.name, r.is])), out = [];
     if (me) { out.push(make('p', 'tree-than', 'Beside a number: how it differs from your ', make('b', '', PLAYER_TANKS[mine].name), '.')); }
     for (const { title, note, shells, rows } of sheet(id)) {
       const part = make('section', 'tree-part', make('h3', '', title)); if (note) { part.append(make('small', '', note)); }
