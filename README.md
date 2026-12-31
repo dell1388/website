@@ -74,9 +74,11 @@ The 5v5 (`3d/battle.js`: line-ups, result) is played on one of two maps, 800 by 
 `3d/winter.js`: snow, a river to ford or bridge, two ridges with passes). One half is laid out and the other is it turned round, all from a fixed seed. `3d/plot.js` is what the plans share, `3d/stage.js` puts a map up and has the way there and back;
 nothing of a map is built before somebody fights on it. Against bots the map is drawn by lot unless the player picks one on the card; against a player the server draws it.
 A third map: a plan and a look like those, one line in `3d/maps.js` and its name in `MAPS` in `garrison-live/server.mjs`.
- Its bots drive the tech
+Its bots drive the tech
 tree's tanks with the same numbers as the player. How they think is `3d/bots.js`, which says at its top what it does and what it may know (only what each has seen itself): how fast they fire is `PACE`, how each kind
 goes about it `KINDS`, the ways they take `ROUTES` in the map's plan; how long a fight lasts is `TIME`. The crews of the rest of Garrison think their old way (`3d/base/entities/enemy.js`).
+
+No way into a 5v5 is open before the page has loaded and the city is built (`Game.open5`), and no battle starts before its map is whole, on the graphics card too (`Game.field5`; against a player both maps before the queue, on a phone, which has room for one, the drawn one before the battle; which says how far it is, and offers another try if it fails).
 
 Knocked out in a 5v5, you look on over a teammate's turret (fire: the next one) and take that tank over with E, or the button on a phone: `Battle.take` puts a new `Player` in the bot's place, with the tank as it is (`Player._relieve`,
 `3d/crews.js`), and leaves your last one behind as a wreck. The battle goes on meanwhile, and you can do it again until nobody is left. `game.me` is always the tank you are in; `battle.mine` is the one you came in.

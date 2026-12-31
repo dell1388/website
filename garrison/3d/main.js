@@ -39,7 +39,7 @@ import { TreeScreen, tally } from './tree.js';
 import { Marks, Trails, Snow } from './trace.js';
 import { SEE, haze, PLAIN } from './far.js';
 import { Battle } from './battle.js';
-import { names } from './stage.js';
+import { names, groundOf, raze } from './stage.js';
 import { MAPS, picked, pick, next } from './maps.js';
 import { Live } from './live.js';
 import { load, save, loadJSON, saveJSON } from './base/core/storage.js';
@@ -110,7 +110,7 @@ class Game {
     this.beasts = new Beasts(this); $('beastsGo').addEventListener('click', (e) => { e.stopPropagation(); this.beasts.toggle(true); }); $('logGo').addEventListener('click', () => $('log').classList.toggle('shut'));
     this.tree = new TreeScreen(this, this.quests); for (const id of ['treeGo', 'tTree', 'quest']) { $(id).addEventListener('click', (e) => { e.stopPropagation(); this.tree.toggle(true); }); } this._quest();
     $('fightGo').addEventListener('click', (e) => { e.stopPropagation(); if (this.battle) { this.leave(); } else { this.fight(); } }); $('again').addEventListener('click', () => { const live = this.battle && this.battle.net; this.leave(); if (live) { this.live.join(); this.play(); } else { this.fight(); } });
-    this.live = new Live(this); $('duelGo').addEventListener('click', (e) => { e.stopPropagation(); this.live.toggle(); if (this.live.waiting) { this.play(); } }); $('enough').addEventListener('click', () => { this.leave(); this.play(); });
+    this.fielded = new Set(); this.live = new Live(this); $('duelGo').addEventListener('click', (e) => { e.stopPropagation(); this.live.toggle(); if (this.live.waiting) { this.play(); } }); $('enough').addEventListener('click', () => { this.leave(); this.play(); }); $('loadBack').addEventListener('click', () => { $('loading').className = ''; });
     for (const k of ['click', 'touchstart']) { $('take').addEventListener(k, (e) => { e.preventDefault(); if (this.battle) { this.battle.ask(); } }, { passive: false }); }
     this._named(); this._maps();
     $('pause').addEventListener('click', () => this.pause()); $('mute').addEventListener('click', () => this.mute());
@@ -138,8 +138,31 @@ class Game {
   /** Whom the picture follows: you, or once you are out of a 5v5 the friend you look on over. */
   get seat() { const b = this.battle; return b && this.me.dead && b.watch ? b.watch : this.me; }
 
+  /** The page is loaded and the city is built. Until then there is no way into anything. */
+  open5() { this.built = true; for (const id of ['go', 'fightGo', 'duelGo', 'treeGo', 'beastsGo']) { $(id).disabled = false; } this._entry(); this.live._paint(); }
+
+  /**
+   * The maps `ids` (maps.js), whole, down to the last stone and with the graphics card told of them, before anybody can move, shoot or be
+   * shot on one; then `then`. Takes a few seconds the first time and nothing after that. A phone keeps only the last one.
+   */
+  async field5(ids, then) {
+    const due = ids.filter((id) => !this.fielded.has(id)); if (!due.length) { then(); return; } if (this.loading || !this.built) { return; }
+    const wait = () => new Promise((r) => (document.hidden ? setTimeout(r) : requestAnimationFrame(() => setTimeout(r)))), box = $('loading'), tell = (k) => { $('loadingHow').textContent = `${Math.round(((due.indexOf(on) + k) / due.length) * 100)}%`; }; let on = due[0];
+    this.play(); this.loading = true; box.className = 'on'; tell(0);
+    try {
+      for (on of due) {
+        await wait(); await wait(); const b = groundOf(this, MAPS[on]), { west, east } = b.starts, all = Math.max(1, b.jobs.length), at = b.world.pxW / 2 / M; tell(0.1);
+        while (b.work(at, at, document.hidden ? 1e9 : 40)) { tell(0.1 + 0.7 * (1 - b.jobs.length / all)); await wait(); }
+        b.world.nav.path(west[2][0] * TILE, west[2][1] * TILE, east[2][0] * TILE, east[2][1] * TILE); tell(0.85); await wait();
+        const hid = b.group.visible; b.group.visible = true; this.gl.compile(this.scene, this.cam); let n = 0; for (const t of b.tiles) { if (t.near) { this.gl.initTexture(t.near.material.map); } if (++n % 8 === 0 && !document.hidden) { tell(0.85 + 0.15 * (n / b.tiles.length)); await wait(); } } b.group.visible = hid;
+        this.fielded.add(on);
+      }
+    } catch (e) { console.error(e); this.loading = false; raze(this, on); box.className = 'on failed'; this.pause(); $('loadAgain').onclick = () => this.field5(ids, then); return; }
+    this.loading = false; this.last = performance.now(); box.className = ''; then();
+  }
+
   /** Into a 5v5, in the tank you are in; and out of it again, to the Motor Pool. */
-  fight() { if (this.battle || this.state === 'left') { return; } this.live.quit(); if (this.me.dead) { this.me.home(); } const map = next(); this.enter(new Battle(this, { map })); this.say('Five against five', `${MAPS[map].name} · last side standing · nothing mends`); }
+  fight(map = next()) { if (this.battle || this.state === 'left') { return; } this.live.quit(); if (!this.fielded.has(map)) { this.field5([map], () => this.fight(map)); return; } if (this.me.dead) { this.me.home(); } this.enter(new Battle(this, { map })); this.say('Five against five', `${MAPS[map].name} · last side standing · nothing mends`); }
   enter(battle) { this.battle = battle; this.fit(); this.gl.compile(this.scene, this.cam); this._entry(); this.welcomed = true; this.play(); }
   leave() { if (this.battle) { this.pause(); this.battle.end(); this._entry(); this.room = 'hub'; } }
   /** Which ground the next 5v5 against bots is on: buttons on the card. */
@@ -147,7 +170,7 @@ class Game {
     const all = [['', 'any'], ...Object.values(MAPS).map((m) => [m.id, m.name.replace('the ', '')])];
     $('maps').replaceChildren(...all.map(([id, name]) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = name.toUpperCase(); b.setAttribute('aria-pressed', `${picked() === id}`); b.addEventListener('click', (e) => { e.stopPropagation(); pick(id); this._maps(); this.audio.ui?.(); }); return b; }));
   }
-  _entry() { $('fightGo').textContent = this.battle ? 'LEAVE THE 5v5' : '5v5'; }
+  _entry() { if (this.built) { $('fightGo').textContent = this.battle ? 'LEAVE THE 5v5' : '5v5'; } }
 
   /** Everything the graphics card has to be told once, told now: else the first look at each thing would hold a picture up. */
   async _warm() {
@@ -216,7 +239,7 @@ class Game {
   /* ------------------------------------------------------------------ start, stop */
 
   play() {
-    if (this.state === 'play' || this.state === 'left' || (this.battle && this.battle.phase === 'done')) { return; }
+    if (!this.built || this.state === 'play' || this.state === 'left' || (this.battle && this.battle.phase === 'done')) { return; }
     this.audio.start(); this.audio.resume(); this.state = 'play'; document.activeElement?.blur?.(); this.controls.grab();
     this.controls.tap = false; document.body.classList.add('playing'); $('go').textContent = 'BACK TO THE TANK'; this.last = performance.now();
     if (!this.welcomed) { this.welcomed = true; this.say('The Motor Pool', 'shoot a tank to take it · stand on a pad to open its page'); this.room = 'hub'; }
@@ -256,7 +279,7 @@ class Game {
 
   frame(t) {
     const ms = t - this.last; this.last = t;
-    if (ms <= 0) { return; }
+    if (ms <= 0 || this.loading) { return; }
     // against a player nothing waits: not for the mouse, nor behind the pause card
     const net = this.battle && this.battle.net && this.battle.phase !== 'done', on = this.state === 'play' || (net && this.state === 'paused'), rest = this.state === 'paused' && !net;
     let dt = Math.min(0.1, ms / 1000);
@@ -275,7 +298,7 @@ class Game {
     for (const k of this.tanks) { k.model3.wind(); }
     this._camera(dt); this._show(dt);
     this.block.trees.draw(this.cam.position, this.seat.model3.root.position);
-    this.block.work(this.seat.x / M, this.seat.y / M, this.state !== 'play' || (this.battle && this.battle.held) ? 14 : this.battle && this.battle.phase === 'ready' ? 7 : 3);
+    this.block.work(this.seat.x / M, this.seat.y / M, this.state === 'play' && !(this.battle && this.battle.held) ? 3 : 14);
     this.fx.lens(innerHeight * this.sharp, this.cam.fov, this.inScope ? Math.min(16, ZOOMS[this.zoom] * 2) : 0, this.scene.fog); this.fx.step(rest ? 0 : dt, this.cam.position);
     this._shadow(); this.snow.step(rest ? 0 : dt, this.cam, innerHeight * this.sharp); this.trails.step(on ? dt : 0, this.shells);
     for (let i = 0; i < this.fx.streaks.length; i++) { const b = this.shells[i], out = b && b.inside <= 0; this.fx.tracer(i, out && (b.at || b.p), out && b.v); }
@@ -295,7 +318,7 @@ class Game {
 
   /** News from the server while no pictures are drawn, as in a tab behind another: the battle goes on all the same. */
   unseen() {
-    const b = this.battle, t = performance.now(), ms = t - this.last; if (!b || !b.net || b.phase === 'done' || ms < 120 || !['play', 'paused'].includes(this.state)) { return; }
+    const b = this.battle, t = performance.now(), ms = t - this.last; if (!b || !b.net || this.loading || b.phase === 'done' || ms < 120 || !['play', 'paused'].includes(this.state)) { return; }
     this.last = t; this.controls.rest(); this._catchUp(ms / 1000); this.fx.step(Math.min(0.1, ms / 1000), this.cam.position); this.trails.step(ms / 1000, this.shells);
   }
 
@@ -983,11 +1006,11 @@ async function start() {
     await Promise.race([document.fonts?.load?.("20px 'Saira Stencil One'"), new Promise((r) => setTimeout(r, 1200))]).catch(() => {});       // the shop signs are lettered in it
     const g = window.__g3 = new Game();
     await g.ready((k) => { wait.textContent = `Building the city… ${Math.round(k * 100)}%`; });
-    wait.remove(); $('go').disabled = false; $('go').textContent = 'TAKE THE TANK';
+    wait.remove(); g.open5(); $('go').textContent = 'TAKE THE TANK';
   } catch (e) {
     console.error(e);
     const able = !!document.createElement('canvas').getContext('webgl2');
-    wait.textContent = able ? `It didn't start: ${e.message}` : 'No 3D graphics (WebGL 2) in this browser. Turning on hardware acceleration in its settings may help; the main page has the flat version.';
+    wait.textContent = able ? `It didn't start: ${e.message}` : 'No 3D graphics (WebGL 2) in this browser. Turning on hardware acceleration in its settings may help; the main page has the flat version.'; window.loadFailed?.(wait.textContent);
   }
 }
 // let the page paint its curtain before the city is built

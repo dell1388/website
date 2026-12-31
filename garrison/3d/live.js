@@ -47,7 +47,8 @@ export class Live {
   toggle() { if (this.old) { location.reload(); return; } if (this.waiting) { this.quit(); this.g.say('Out of the queue', ''); } else { this.join(); } }
 
   /** Into the queue. You can drive round meanwhile. */
-  join() { if (this.state !== 'off' || this.g.battle || this.old) { return; } this.state = 'queue'; this.since = performance.now(); this.tries = 0; this._dial({ t: 'hello', v: VERSION, tank: this.g.me.model }); this._paint(); }
+  join() { if (this.state !== 'off' || this.g.battle || this.old) { return; } const { small, fielded } = this.g, due = small ? [] : Object.keys(MAPS).filter((id) => !fielded.has(id));                     // a phone has room for one map: it waits to hear which
+    if (due.length) { this.g.field5(due, () => this.join()); return; } this.state = 'queue'; this.since = performance.now(); this.tries = 0; this._dial({ t: 'hello', v: VERSION, tank: this.g.me.model }); this._paint(); }
 
   /** Out of it, or done with the fight. */
   quit() { const ws = this.ws; this.ws = null; this.state = 'off'; clearTimeout(this.redial); if (ws) { try { if (ws.readyState === 1) { ws.send('{"t":"leave"}'); } ws.close(); } catch { /* closed already */ } } this._paint(); }
@@ -83,13 +84,15 @@ export class Live {
     if (b?.net) { b.hear(m); g.unseen(); }
   }
 
-  /** Somebody to fight. */
+  /** Somebody to fight. The other side waits until the map is up here too. */
   _found(m) {
-    const { g } = this; if (g.state === 'left') { this.quit(); return; }
-    this.state = 'fight'; this.key = m.key; if (g.tree.open) { g.tree.toggle(false); } if (g.beasts.open) { g.beasts.toggle(false); } g.unfold(false);
+    const { g } = this, map = MAPS[m.map] ? m.map : 'steppe'; if (g.state === 'left') { this.quit(); return; }
+    this.state = 'fight'; this.key = m.key;
+    if (!g.fielded.has(map)) { g.field5([map], () => { if (this.state !== 'fight' || this.key !== m.key) { return; } if (this.ws) { this._found(m); } else { this.state = 'off'; this.join(); } }); return; }
+    if (g.tree.open) { g.tree.toggle(false); } if (g.beasts.open) { g.beasts.toggle(false); } g.unfold(false);
     const own = m.deck[m.side][0], lent = own !== g.me.model; this._lend(own);
     g.enter(new Duel(g, this, m)); this.send({ t: 'ready', time: TIME.fight }); g.audio.fanfare();
-    g.say('Player found', lent ? `${(MAPS[m.map] || MAPS.steppe).name} · both in tanks of one tier: the ${g.me.spec.name} is lent to you` : `${(MAPS[m.map] || MAPS.steppe).name} · each of you leads four · last side standing`); if (document.hidden) { this._title(true); g.pause(); } this._paint();
+    g.say('Player found', lent ? `${MAPS[map].name} · both in tanks of one tier: the ${g.me.spec.name} is lent to you` : `${MAPS[map].name} · each of you leads four · last side standing`); if (document.hidden) { this._title(true); g.pause(); } this._paint();
   }
 
   /** A tank for this fight only; none: back into your own. */
@@ -103,7 +106,7 @@ export class Live {
 
   /** The line under the clock, and the button on the card. */
   _paint() {
-    const el = $('queue'), go = $('duelGo'), b = this.g.battle, held = b?.net && b.wait, text = this.waiting ? `LOOKING FOR A PLAYER · ${minutes((performance.now() - this.since) / 1000)}` : held || '', small = this.waiting ? (!this.up ? 'no line to the queue just now' : this.busy ? `${this.busy} are in a battle now` : 'drive round meanwhile · Esc to leave the queue') : '';
+    if (!this.g.built) { return; } const el = $('queue'), go = $('duelGo'), b = this.g.battle, held = b?.net && b.wait, text = this.waiting ? `LOOKING FOR A PLAYER · ${minutes((performance.now() - this.since) / 1000)}` : held || '', small = this.waiting ? (!this.up ? 'no line to the queue just now' : this.busy ? `${this.busy} are in a battle now` : 'drive round meanwhile · Esc to leave the queue') : '';
     el.classList.toggle('on', !!text); if (el.children[0].textContent !== text) { el.children[0].textContent = text; } if (el.children[1].textContent !== small) { el.children[1].textContent = small; }
     const say = this.old ? 'RELOAD FOR 5v5' : this.waiting ? 'LEAVE THE QUEUE' : '5v5 AGAINST A PLAYER'; if (go.textContent !== say) { go.textContent = say; } go.hidden = !!b;
   }

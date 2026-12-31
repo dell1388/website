@@ -176,11 +176,14 @@ function border(block) {
 /* ------------------------------------------------------------------ there and back */
 
 /** Take a map apart again: a phone has room for one. */
-function raze(g, id) { const b = g.fields[id]; delete g.fields[id]; b.group.traverse((o) => { o.geometry?.dispose(); if (o.material) { o.material.map?.dispose(); o.material.dispose(); } o.dispose?.(); }); g.scene.remove(b.group); }
+export function raze(g, id) { g.fielded.delete(id); const b = g.fields?.[id]; if (!b) { return; } delete g.fields[id]; b.group.traverse((o) => { o.geometry?.dispose(); if (o.material) { o.material.map?.dispose(); o.material.dispose(); } o.dispose?.(); }); g.scene.remove(b.group); }
+
+/** A map, made if it isn't there. A phone has room for one: the other goes. */
+export function groundOf(g, look) { const all = g.fields ||= {}; if (g.small && !all[look.id]) { for (const id in all) { raze(g, id); } } return all[look.id] ||= raise(g.scene, g.small, look); }
 
 /** Out of the city and onto the map `look` is of. `g` is the game. Returns the block it is on from now on. */
 export function enter(g, look) {
-  const all = g.fields ||= {}; if (g.small) { for (const id in all) { if (id !== look.id) { raze(g, id); } } } const b = all[look.id] ||= raise(g.scene, g.small, look), { air } = look;
+  const b = groundOf(g, look), { air } = look;
   g.away = { block: g.block, plan: g.plan, fires: g.fx.fires, hid: g.scene.children.filter((o) => o.visible && (o === g.block.group || o.userData.town)) };
   for (const o of g.away.hid) { o.visible = false; } b.group.visible = true; g.garage.hide();
   g.block = g.fx.block = b; g.fx.fires = b.fires.map((f) => ({ ...f, t: 0, forever: true })); g.plan = b.plan; g.marks.on(b.ground);
