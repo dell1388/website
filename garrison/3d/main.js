@@ -352,7 +352,7 @@ class Game {
     const free = this.controls.down('KeyC') && !this.me.dead, side = this.side;
     if (free) { side.yaw += dx * k; side.pitch = clamp(this.look.pitch + side.pitch - dy * k, -0.75, 0.6) - this.look.pitch; }
     else {
-      this.look.yaw += dx * k; this.look.pitch = clamp(this.look.pitch - dy * k, -0.75, 0.42);
+      this.look.yaw += dx * k; this.look.pitch = clamp(this.look.pitch - dy * k, -0.75, this.inScope ? 0.8 : 0.42);
       if (side.yaw || side.pitch) { side.yaw = angleDelta(0, side.yaw) * Math.exp(-16 * dt); side.pitch *= Math.exp(-16 * dt); if (Math.abs(side.yaw) + Math.abs(side.pitch) < 0.004 || this.controls.scoped) { side.yaw = side.pitch = 0; } }
     }
     if (free !== this.wasFree) { this.wasFree = free; document.body.classList.toggle('free', free); }
@@ -364,7 +364,7 @@ class Game {
       // go on looking at the same spot from the other eye
       this.inScope = scope; document.body.classList.toggle('scoped', scope);
       const from = this._from(), d = this.aim.clone().sub(from).normalize(); this.far = null;
-      this.look.yaw = Math.atan2(d.z, d.x); this.look.pitch = clamp(Math.asin(d.y), -0.75, 0.42);
+      this.look.yaw = Math.atan2(d.z, d.x); this.look.pitch = clamp(Math.asin(d.y), -0.75, scope ? 0.8 : 0.42);
       this.audio.ui();
     }
     this.scopeK = scope;

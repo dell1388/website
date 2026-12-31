@@ -22,6 +22,7 @@
  */
 import { Foe, handling, waded } from './crews.js';
 import { M, ray } from './block.js';
+import { lays } from './laying.js';
 import { PLAYER_TANKS, ROLL } from './base/content/tanks.js';
 import { TILE } from './base/world/world.js';
 import { clamp, angleDelta, TAU } from './base/core/rng.js';
@@ -116,7 +117,7 @@ export class Bot extends Foe {
       let v = Math.min(1.3, hurt / Math.max(1, t.hp)) + 0.12; if (hurt >= t.hp) { v += 0.5; }                                    // one more shell and it's out
       v *= 1.25 - Math.min(1, d / SIGHT) * 0.6; if (age > 1) { v *= 0.35; } if (t.inside && t.inside.lame) { v *= 1.2; }
       if (Math.abs(angleDelta(t.turret, Math.atan2(this.y - t.y, this.x - t.x))) < 0.12 && age < 1) { v *= 1.25; }                 // its gun is on this very tank
-      if (t === this.quarry) { v *= this.seen && !this.open ? 0.5 : 1.3; } if (v > top) { top = v; best = t; }
+      if (t === this.quarry) { v *= this.seen && (!this.open || this.short > 0.02) ? 0.5 : 1.3; } if (v > top) { top = v; best = t; }
     }
     if (best && best !== this.quarry) { this.quarry = best; this.spotAt = 0; this.gridT = 0; this.good = 0; this.dull = 0; this.pick = null; this.spotT = Math.min(this.spotT, 0.2); this.planT = Math.min(this.planT, 0.3); }
     else if (!best && !this.seen) { this.quarry = up[this.turnOf % up.length]; }
@@ -191,13 +192,19 @@ export class Bot extends Foe {
   /** From (x, y, z) to there: nothing in between? */
   _open(ax, ay, az, bx, by, bz) { const d = new Vector3(bx - ax, by - ay, bz - az), l = d.length(); if (l < 1) { return true; } return !ray(this.block, { x: ax, y: ay, z: az }, d.normalize(), l - 0.5); }
 
+  /** Standing at (x, z), nose to it, could the gun dip or lift enough for a point `at` ({ x, y, z })? The hull lies as the hill does. */
+  _bears(x, y, z, at) {
+    const h = this.block.ground.hill, gx = (h(x + 2.5, z) - h(x - 2.5, z)) / 5, gz = (h(x, z + 2.5) - h(x, z - 2.5)) / 5, dx = at.x - x, dy = at.y - y - GUN, dz = at.z - z, [low, high] = lays(this.model);
+    const rise = Math.asin(clamp((dy - dx * gx - dz * gz) / (Math.hypot(dx, dy, dz) * Math.hypot(gx, 1, gz)), -1, 1)); return rise > low + 0.01 && rise < high - 0.01;
+  }
+
   /** What a place is worth. Null if it can't stand there. */
   _rate(x, z) {
     const w = this.world, o = this.over, nav = w.nav, X = x * M, Z = z * M; if (!nav.passable(Math.floor(X / TILE), Math.floor(Z / TILE))) { return null; }
     const y = this.block.ground.height(x, z), go = Math.hypot(X - this.x, Z - this.y) / M, pace = Math.max(3, (this.maxSpeed / M) * 0.75); let s = -Math.min(2.2, (go / pace) * 0.11), shown = 0, hull = false, can = false;
     for (const t of o.threats) {
       const d = Math.hypot(t.x - x, t.z - z); if (d > this.sight3 + 30) { continue; } const big = t === o.main || !t.t, top = this._open(t.x, t.y + EYE, t.z, x, y + TOP, z), low = top && this._open(t.x, t.y + EYE, t.z, x, y + HULL, z);
-      if (big && this._open(x, y + GUN, z, t.x, t.y + 1.3, t.z)) { can = true; }
+      if (big && this._bears(x, y, z, { x: t.x, y: t.y + 1.3, z: t.z }) && this._open(x, y + GUN, z, t.x, t.y + 1.3, t.z)) { can = true; }
       if (!top) { continue; } shown++; if (low) { hull = true; } const k = !t.t ? 0.35 : t === o.main ? 0.55 : 1.15; s -= (low ? 1.15 : 0.4) * k * o.shy * (d < 60 ? 1.15 : 1);
     }
     const q = o.main;
@@ -241,8 +248,8 @@ export class Bot extends Foe {
     if (this.over) { this._weigh(3); } else { this.planT -= dt; if (this.planT <= 0 && (threats.length || this._near(this.legs[this.leg], 42))) { this._survey(); } }
     // a track is off: it can't go anywhere, so it keeps its front to them till that is mended
     const lame = this.inside.lame && threats.length ? { mode: 'hold', face: this._face(Math.atan2(threats[0][1].y - this.y, threats[0][1].x - this.x)) } : null;
-    // about to be loaded with somebody in its sights: without a turret it has to turn to them, and a long shot is better from a halt
-    const halt = sees && this.open && this.due < 0.9 && (this.spec.fixedTurret || (!this.way.slides && this.reloadTime * this.loads > 3 && far(this, player) > 80)) ? { mode: 'hold', face: Math.atan2(player.y - this.y, player.x - this.x) } : null;
+    // about to be loaded with somebody in its sights: without a turret it has to turn to them, and a long shot is better from a halt. If the gun can't dip or lift to them there is no use in that: it has to find another place
+    const halt = sees && this.open && !(this.short > 0.02) && this.due < 0.9 && (this.spec.fixedTurret || (!this.way.slides && this.reloadTime * this.loads > 3 && far(this, player) > 80)) ? { mode: 'hold', face: Math.atan2(player.y - this.y, player.x - this.x) } : null;
     this._applyDrive(dt, lame || halt || (threats.length ? this._fight(dt, threats) : this._march(dt)));
     return this._lay(dt, player, mark, threats);
   }

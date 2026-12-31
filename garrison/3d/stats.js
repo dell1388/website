@@ -11,7 +11,8 @@
 import { Vector3 } from './vendor/three.js';
 import { PLAYER_TANKS, ENEMY_TANKS } from './base/content/tanks.js';
 import { TONS } from './base/entities/ram.js';
-import { AIM, BACK, DOWN, UP, TIPS, handling, train } from './crews.js';
+import { AIM, BACK, handling, train } from './crews.js';
+import { LAYS } from './laying.js';
 import { BREAK, INSIDE } from './modules.js';
 import { KINDS, OVER, rounds, worth, skips } from './shells.js';
 import { DEEP, M } from './block.js';
@@ -41,7 +42,7 @@ const FROM = {
 const kept = {};
 export function sheet(id) {
   if (kept[id]) { return kept[id]; }
-  const s = PLAYER_TANKS[id], h = handling(s, id), all = rounds(s), first = all[0], clip = s.clip, [aim, wide, settle] = AIM[id], arc = train(id, s), tips = !!arc && !arc[0] && !arc[1], inn = INSIDE[id], fire = BREAK.fire[inn.fuel];
+  const s = PLAYER_TANKS[id], h = handling(s, id), all = rounds(s), first = all[0], clip = s.clip, [aim, wide, settle] = AIM[id], arc = train(id, s), tips = !!arc && !arc[0] && !arc[1], inn = INSIDE[id], [down, up, by] = LAYS[id], fire = BREAK.fire[inn.fuel];
   const cycle = clip ? s.reload + (clip.size - 1) * clip.gap : s.reload, shots = clip ? clip.size : 1, top = (h.top / M) * 3.6, hp = Math.round((h.power * TONS[id]) / 10) * 10;
   const row = (name, says, is, o = {}) => ({ name, says, is, ...o }), num = (name, v, unit, o = {}) => row(name, `${n(v, o.digits)}${unit}`, +v.toFixed(o.digits || 0), o);
   const m = new Model(id); m.settle(); const plates = (way, least) => seen(m, FROM[way], least).map((p) => ({ name: cap(p.name), says: `${n(p.mm)} mm`, more: p.skip && OVER * p.mm >= LEAST ? (OVER * p.mm >= MOST ? 'too steep, bounces AP' : `bounces AP from guns up to ${n(OVER * p.mm)} mm`) : p.worth >= p.mm * 1.03 ? `counts as ${n(p.worth)}` : '' }));
@@ -57,7 +58,7 @@ export function sheet(id) {
     ] },
     { title: arc ? 'Gun mount' : 'Turret', rows: [
       row('Swings', swing), ...(tips ? [] : [num(arc ? 'Gun turns' : 'Turret turns', h.traverse * deg, '° a second')]),
-      num('Gun dips', -(tips ? TIPS[0] : DOWN) * deg, '°'), num('Gun lifts', (tips ? TIPS[1] : UP) * deg, '°'),
+      num('Gun dips', -down, '°', { digits: 1, more: by ? [by.side && `${-by.side[2]}° to the sides`, by.back && (by.back[1] ? `${-by.back[1]}° behind` : 'level behind')].filter(Boolean).join(', ') : '' }), num('Gun lifts', up, '°', { digits: 1 }),
     ] },
     { title: 'Armor from the front', note: 'Thickness, and what the slope makes of it for a level AP shell.', rows: plates('front', 0.03) },
     { title: 'From the side', rows: plates('side', 0.25) },

@@ -43,7 +43,7 @@ const past = (x, z) => { if (z > 196) { return false; } let c = false; for (let 
 export const beyond = (x, z) => (past(x, z) ? 1 : -1) * off(CLIFF, x, z, 500);
 /**
  * The two slopes, as the owner asked (December 2026): a straight 20 degrees from the edge of the town up to the foot of the cliff, 92 m, smooth, and nothing on them,
- * no cover, no tree. Both sides look over the roofs from where they start, 47 m up. Level across is as high as most guns lift there, and no gun was changed for it.
+ * no cover, no tree. Both sides look over the roofs from where they start, 47 m up. Many a gun can't lift enough to fire level across from there (laying.js).
  * `foot`: where they begin, [m from the middle, z], the same on both sides: along the town, and then round to the south, where they end in a flank as steep.
  * `ease`: m over which the floor turns into the slope; `most`: m from the foot after which it rises no more, behind the cliff.
  */

@@ -12,11 +12,10 @@ import { Model } from './tanks.js';
 import { M, DEEP, ray } from './block.js';
 import { Modules, BREAK } from './modules.js';
 import { Hulled } from './hulls.js';
+import { lays } from './laying.js';
 import { Vector3 } from './vendor/three.js';
 
 const G = 9.81;
-export const DOWN = (-8 * Math.PI) / 180, UP = (20 * Math.PI) / 180;         // how far a gun dips and lifts
-export const TIPS = [(-10 * Math.PI) / 180, (12 * Math.PI) / 180];           // and the Strv 103, which does it with its suspension: the real one's figures
 
 /** What a hill does: the share of its pull that is felt, and how much pace a slope takes, or gives going down (by its rise over run). */
 const HILL = { pull: 0.55, up: 1.15, down: 0.3 };
@@ -210,18 +209,18 @@ const Bodied = (Base) => class extends Base {
    * helps, one that turns away costs, and one that turns faster than the motor drags the gun along.
    */
   swing(d, rate, dt) {
-    const tips = this.model3.d.tips, v = tips ? this._onHull(d) : d.clone().transformDirection(this.model3.inv.hull), ask = Math.atan2(v.z, v.x), far = train(this.model, this.spec), want = tips ? 0 : far ? clamp(ask, -far[0], far[1]) : ask, rise = Math.asin(clamp(v.y, -1, 1)), up = clamp(rise, tips ? TIPS[0] : DOWN, tips ? TIPS[1] : UP);
-    this.short = Math.abs(rise - up);                                               // by how much the gun can't dip or lift to it
+    const tips = this.model3.d.tips, v = tips ? this._onHull(d) : d.clone().transformDirection(this.model3.inv.hull), ask = Math.atan2(v.z, v.x), far = train(this.model, this.spec), want = tips ? 0 : far ? clamp(ask, -far[0], far[1]) : ask, rise = Math.asin(clamp(v.y, -1, 1)), up = clamp(rise, ...lays(this.model, want));
+    this.short = Math.abs(rise - up);                                               // by how much the gun can't dip or lift to it, once the turret is round
     const was = this.yaw; let on;                                                   // where it stands on the hull; where on it, it would still point the way it did
     if (this.held) {
       const h = tips ? this._onHull(this.held) : this.held.clone().transformDirection(this.model3.inv.hull), y = Math.atan2(h.z, h.x);
-      on = tips ? 0 : far ? clamp(y, -far[0], far[1]) : y; this.lift = clamp(Math.asin(clamp(h.y, -1, 1)), tips ? TIPS[0] : DOWN, tips ? TIPS[1] : UP);
+      on = tips ? 0 : far ? clamp(y, -far[0], far[1]) : y; this.lift = Math.asin(clamp(h.y, -1, 1));
     } else { on = angleDelta(0, was - (this.turnedBy || 0)); if (far) { on = clamp(on, -far[0], far[1]); } }
     const gap = (a, b) => (far ? b - a : angleDelta(a, b)), e = gap(on, want), ease = (Math.abs(e) * 9 + 0.05) * dt, most = rate * dt;
     const to = on + clamp(e, -ease, ease);
     this.yaw = angleDelta(0, was + clamp(gap(was, to), -most, most));
     const swung = clamp(gap(on, this.yaw), -most, most);
-    const s = 0.7 * dt, l = clamp(up - this.lift, -s, s); this.lift += l;
+    const s = 0.7 * dt, ends = lays(this.model, this.yaw), from = clamp(this.lift, ...ends), l = clamp(up - from, -s, s); this.lift = clamp(from + l, ...ends);
     this.steady(dt, Math.hypot(swung, l));
     this.turret = (this.angle + this.yaw + TAU * 2) % TAU;
     return Math.abs(angleDelta(this.yaw, ask));

@@ -91,7 +91,7 @@ server has everybody's health, the kills, the clock and the result, so all scree
 all), and a side with no player left has lost. The kill feed (`_fell` in `battle.js`) shows the same rows everywhere: the server keeps who fell, by whom and how, for those who come back. Whatever is solid on the ground of the 5v5 has to come out the same in every browser: no `Math.random`, no difference for phones. Test: `node garrison-live/test_server.mjs`.
 
 In Garrison no shell skips off a plate it meets at less than 65° from square on (`FLAT`). Solid shot from a gun over three times as wide as a plate is thick never skips off it, and a shell that has skipped off one tank can hit once more
-(`OVER`, `GLANCE`, `3d/shells.js`). A turret's turn rate counts from the hull it sits on (`swing`, `3d/crews.js`).
+(`OVER`, `GLANCE`, `3d/shells.js`). A turret's turn rate counts from the hull it sits on (`swing`, `3d/crews.js`). How far each gun dips and lifts is the real tank's, with its sources (`LAYS`, `3d/laying.js`), less over the engine deck where the barrel would sink into it; a bot looks for places its gun can be laid from (`_bears`, `3d/bots.js`).
 How far everything is drawn, the haze that goes with it and how much open ground lies round a map are in `3d/far.js`, for all maps: 900 m on a computer, 600 on a phone, and
 never under 500 unless a phone can't keep up.
 In a 5v5 loading takes `SLOW` (1.5, `3d/battle.js`) times as long, for you and the bots, on top of a hit ammo rack; the gap between two shells of a clip stays. Outside it is as ever.
