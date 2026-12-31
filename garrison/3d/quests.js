@@ -24,7 +24,7 @@ export const FAST = 40, FAR = 250, SOON = 30;                 // km/h, m, s
 export const QUESTS = {
   is3: { count: 'blocked', need: 3000, text: 'Block 3,000 damage with your armor', unit: 'damage blocked' },
   is7: { count: 'ricochet', need: 15, text: 'Make 15 shells ricochet off you', unit: 'ricochets' },
-  sheridan: { count: 'km', need: 25, text: 'Drive 25 km', unit: 'km driven', digits: 1 },
+  sheridan: { count: 'km', need: 10, text: 'Drive 10 km', unit: 'km driven', digits: 1 },
   hstvl: { count: 'hit', need: 150, text: 'Land 150 hits', unit: 'hits' },
   char25: { count: 'damage', need: 5000, text: 'Deal 5,000 damage in all', unit: 'damage' },
   amx50: { count: 'magazine', need: 3, run: true, text: 'Destroy 3 tanks with one magazine', unit: 'with one magazine', hint: 'Only a tank with an autoloader has one: the AMX-13 or the Char 25t.' },
@@ -45,7 +45,10 @@ export class Quests {
   constructor({ won, moved }) {
     const s = loadJSON(KEY) || {}; this.won = won; this.moved = moved;
     this.open = new Set(Array.isArray(s.open) ? s.open : []); this.have = s.have && typeof s.have === 'object' ? s.have : {}; this.now = QUESTS[s.now] && !this.open.has(s.now) ? s.now : null;
-    this.mag = {}; this.kills = []; this.unsaved = 0;
+    this.mag = {}; this.kills = []; this.unsaved = 0; this.owed = [];
+    // a quest made easier since: whoever has done enough of it already has it, and hears so once under way
+    for (const [id, q] of Object.entries(QUESTS)) { if (!this.open.has(id) && (this.have[id] || 0) >= q.need) { this.open.add(id); this.owed.push(id); if (this.now === id) { this.now = null; } } }
+    if (this.owed.length) { this.save(); }
   }
 
   save() { this.unsaved = 0; saveJSON(KEY, { open: [...this.open], have: this.have, now: this.now }); }
@@ -57,6 +60,7 @@ export class Quests {
 
   /** Something happened: `n` of `what`. */
   tell(what, n = 1) {
+    while (this.owed.length) { this.moved(); this.won(this.owed.pop()); }
     const id = this.now, q = QUESTS[id]; if (!q || q.count !== what || !(n > 0)) { return; }
     const was = this.have[id] || 0, is = q.run ? Math.max(was, n) : was + n; if (is === was) { return; }
     this.have[id] = is;
