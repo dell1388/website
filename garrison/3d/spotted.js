@@ -90,12 +90,26 @@ export class Spotted {
     this.calm = this.swing < SPOT.look.steady.under ? this.calm + dt : 0;
   }
 
-  /** The tank under the crosshair; with the mouse set free, the one under the pointer. */
+  /** The tank under the crosshair; with the mouse set free, the one under the pointer. Failing one in the clear, one behind whatever is there, if it is `known`. */
   _pointed() {
-    const { g } = this; if (!g.controls.loose || !this.at) { return g.over; }
-    const o = g.cam.position, d = new Vector3((this.at[0] / innerWidth) * 2 - 1, 1 - (this.at[1] / innerHeight) * 2, 0.5).unproject(g.cam).sub(o).normalize(), wall = ray(g.block, o, d, g.reachM); let t = wall ? wall.t : g.reachM, hit = null;
-    for (const f of g.crews) { if (!f.near || f === g.seat || !this.shows(f)) { continue; } const h = f.model3.plateAt(o, d); if (h && h.t < t) { t = h.t; hit = f; } } return hit;
+    const { g } = this, free = g.controls.loose && this.at; if (!free && !g.dirNow) { return g.over; }
+    const o = free ? g.cam.position : g._from(), d = free ? new Vector3((this.at[0] / innerWidth) * 2 - 1, 1 - (this.at[1] / innerHeight) * 2, 0.5).unproject(g.cam).sub(o).normalize() : g.dirNow;
+    let hit = g.over; if (free) { const wall = ray(g.block, o, d, g.reachM); hit = this._first(o, d, wall ? wall.t : g.reachM, (f) => this.shows(f)); }
+    return hit && !hit.dead ? hit : this._first(o, d, g.reachM, (f) => this.known(f));
   }
+
+  /** The nearest tank on that line that `may` be found, no farther than `t` m. */
+  _first(o, d, t, may) {
+    const { g } = this, at = new Vector3(); let hit = null;
+    for (const f of g.crews) {
+      if (!f.near || f === g.seat || !may(f)) { continue; } const p = f.model3.root.position, u = at.set(p.x - o.x, p.y + 1.4 - o.y, p.z - o.z).dot(d); if (u < -6 || u > t + 6 || at.addScaledVector(d, -u).length() > 7) { continue; }
+      const h = f.model3.plateAt(o, d); if (h && h.t < t) { t = h.t; hit = f; }
+    }
+    return hit;
+  }
+
+  /** Does your side know where it is, walls or no walls? Its tag hangs over it then, so the line round it gives nothing away. One only half seen (V2) must be in the clear. */
+  known(f) { return !f.dead && (f.ally || f.visible); }
 
   /** Is there anything of it to see? */
   shows(f) { return f.dead || f.ally || (f.lvl || 0) > 0; }
@@ -110,7 +124,7 @@ export class Spotted {
     this.ghosts.paint(g.foes.filter((f) => f.near && !f.dead), hot, dt);
   }
 
-  /** A line round it only while it is pointed at. */
-  _ring(f, on, color) { if (on) { f.model3.outline(color, LINE.px); } f.model3.ring(on); }
+  /** A line round it only while it is pointed at, and then through whatever is in front of it. */
+  _ring(f, on, color) { if (on || f.model3.through) { f.model3.outline(color, LINE.px, on); } f.model3.ring(on); }
   _wreck(f) { f.model3.outline('#262a1d', 1.3); f.model3.ring(!f.far3); }
 }

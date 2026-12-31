@@ -26,7 +26,7 @@ export const SPOT = {
     shot: { more: 0.6, fades: 6 },                                // just fired; s until that is forgotten
     veil: { less: 0.7, trees: 6 },                                // behind leaves; so many trees on the line are all the cover there is
   },
-  /** Closer than R it is seen at once. R = m × B. The owner wrote R = 50 m / B: -1 instead of 1 makes it that. */
+  /** Closer than R it is seen at once. R = m × B, so what is easy to spot shows from farther off: the owner's word (December 2026). */
   reveal: { m: 50, way: 1, to: 0.8 },
   /** Sd, how far off it can be spotted at all: the tank's own `view` × zoom^`zoom` × B, never more than `most` m. */
   far: { zoom: 0.35, most: 340 },

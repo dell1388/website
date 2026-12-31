@@ -8,7 +8,7 @@
  */
 import { Mesher, shade, mix } from './mesh.js';
 import {
-  Group, Mesh, LineSegments, BufferGeometry, Float32BufferAttribute, MeshLambertMaterial, LineBasicMaterial,
+  Group, Mesh, LineSegments, BufferGeometry, Float32BufferAttribute, MeshLambertMaterial, MeshBasicMaterial, BoxGeometry, LineBasicMaterial,
   ShaderMaterial, BackSide, Matrix4, Color, Vector2, Vector3, Quaternion, NotEqualStencilFunc, AlwaysStencilFunc, ReplaceStencilOp,
 } from './vendor/three.js';
 import { gear, gears, shift, tipped, tippedDesign, trackZones, KEYS } from './parts.js';
@@ -121,7 +121,9 @@ export class Model {
     });
     this.gear = new Mesh(d.near.g, this._gearPaint()); this.gear.receiveShadow = true; this.root.add(this.gear);
     this.cast = new Mesh(d.far.g, NOTHING); this.cast.castShadow = true; this.root.add(this.cast);       // its shadow needs no links or bolts
-    this.root.traverse((o) => { if (o.isMesh && o.material !== this.rim && o !== this.cast) { Object.assign(o.material, { stencilWrite: true, stencilRef: ref, stencilFunc: AlwaysStencilFunc, stencilZPass: ReplaceStencilOp }); } });
+    // `whole`: what marks those pixels. `clear`: the same rim, drawn over whatever stands in front
+    this.whole = []; this.through = false; this.clear = Object.assign(this.rim.clone(), { uniforms: this.rim.uniforms, depthTest: false, transparent: true });
+    this.root.traverse((o) => { if (o.isMesh && o.material !== this.rim && o !== this.cast) { this.whole.push(o); Object.assign(o.material, { stencilWrite: true, stencilRef: ref, stencilFunc: AlwaysStencilFunc, stencilZPass: ReplaceStencilOp }); } });
     this.due = [0, 0];
     this.marks = [];
     this.inv = { hull: new Matrix4(), turret: new Matrix4(), gear: new Matrix4() };
@@ -282,10 +284,25 @@ export class Model {
   /** The line round it, on or off. */
   ring(on) { if (this.rimmed !== on) { this.rimmed = on; for (const r of this.rims) { r.visible = on; } } }
 
-  outline(color, px) { this.rim.uniforms.color.value.set(color); this.rim.uniforms.px.value = px; }
+  /** `through`: all the way round, over anything in front of it. Then the tank marks its pixels where it is hidden too, after every other tank has, or the line would fill it. */
+  outline(color, px, through = false) {
+    this.rim.uniforms.color.value.set(color); this.rim.uniforms.px.value = px; if (this.through === through) { return; } this.through = through;
+    for (const o of this.whole) { o.renderOrder = through ? 4 : 0; o.material.stencilZFail = through ? ReplaceStencilOp : KEEP; }
+    for (const r of this.rims) { r.material = through ? this.clear : this.rim; r.renderOrder = through ? 9 : 5; }
+    if (through && !this.under) { this._under(); } if (this.under) { this.under.visible = through; if (through) { this.under.children[0].geometry = smoothed(this.cast.geometry); } }
+  }
+
+  /** What the line needs besides to close at the bottom: a rim round the running gear, and the gaps between the wheels marked as tank. */
+  _under() {
+    const { f, b, hw } = this.d.foot, rim = new Mesh(smoothed(this.cast.geometry), this.clear), fill = new Mesh(new BoxGeometry(Math.max(1, f + b - 2.2), 0.95, hw * 2 - 0.1), new MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false, stencilWrite: true, stencilRef: this.ref, stencilFunc: AlwaysStencilFunc, stencilZPass: ReplaceStencilOp }));
+    fill.position.set((f - b) / 2, 0.6, 0); rim.renderOrder = 9; fill.renderOrder = 4; this.under = new Group(); this.under.add(rim, fill); this.root.add(this.under);
+  }
 }
 
 Model.made = 0;
+const kept = new WeakMap(), smoothed = (g) => { if (!kept.has(g)) { kept.set(g, smooth(g)); } return kept.get(g); };
+/** WebGL's own number for leaving a pixel's mark as it is. */
+const KEEP = 7680;
 
 const NOTHING = new MeshLambertMaterial({ colorWrite: false, depthWrite: false });
 const MARKS = new MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
