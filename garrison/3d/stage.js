@@ -13,7 +13,8 @@
  *   paint(art, k)     the whole ground from above; soil(canvas) makes it a material
  *   beyond(group)     what is drawn past the land; grass(block, small)
  *   chart(block, ...) the big map
- *   air               { haze, ... }: its own light, if it has one. How far you see is the same everywhere (far.js)
+ *   air               { haze, ... }: its own light, if it has one; `flakes: false`: nothing falls there. How far you see is the same everywhere (far.js)
+ *   trees()           kinds of tree only it has, as country.js makes them
  *   river             { water, bed(x, z, over) }, if it has one; `deep`: m, what a crew has to be able to ford to go anywhere in it
  */
 import { makeRng } from './base/core/rng.js';
@@ -136,7 +137,7 @@ function raise(scene, small, look) {
     block.jobs.push(job); q.make = () => { const i = block.jobs.indexOf(job); if (i >= 0) { block.jobs.splice(i, 1); job.run(); } return q.tris; };
   }
   const canvas = look.paint(art, small ? 1.3 : 2.6, trees); land(block, look.soil(canvas), look); look.beyond(group);
-  block.trees = new Trees(trees.map((t) => { const [kind, out, n] = KIND[t.kind]; return { kind, out, x: t.x * M, y: t.z * M, r: t.r * M, n: n(t.n) }; }), ground, group, [], (a) => a.n);
+  block.trees = new Trees(trees.map((t) => { const [kind, out, n] = KIND[t.kind] || [t.kind, undefined, (v) => v]; return { kind, out, x: t.x * M, y: t.z * M, r: t.r * M, n: n(t.n) }; }), ground, group, [], (a) => a.n, look.trees?.());
   block.grass = look.grass(block, small);
   for (const a of art) { if (a.kind === 'wreck' && a.seed < 0.3) { block.fires.push({ x: a.x / M, z: a.y / M, y: ground.height(a.x / M, a.y / M) + 1.2, k: 0.55 }); } }
   block.plan = look.chart(block, canvas, art, trees, small ? 1.5 : 2);
@@ -194,9 +195,9 @@ export function enter(g, look) {
 
 /** Another light, and air of another color; what it was before comes back. */
 function light(g, a) {
-  const { low, high, warm } = g.dome.material.uniforms, was = { haze: g.scene.fog.color.clone(), high: high.value.clone(), warm: warm.value.clone(), sun: g.sun.color.clone(), sunny: g.sun.intensity, over: g.sky.color.clone(), under: g.sky.groundColor.clone(), day: g.sky.intensity, snow: g.fx.snow };
+  const { low, high, warm } = g.dome.material.uniforms, was = { haze: g.scene.fog.color.clone(), high: high.value.clone(), warm: warm.value.clone(), sun: g.sun.color.clone(), sunny: g.sun.intensity, over: g.sky.color.clone(), under: g.sky.groundColor.clone(), day: g.sky.intensity, snow: g.fx.snow, flakes: g.snow.o.visible };
   const haze = new Color(a.haze); g.scene.fog.color.copy(haze); g.scene.background.copy(haze); low.value.copy(haze); high.value.set(a.high); warm.value.set(a.warm);
-  g.sun.color.set(a.sun); g.sun.intensity = a.sunny; g.sky.color.set(a.over); g.sky.groundColor.set(a.under); g.sky.intensity = a.day; g.fx.air(haze); g.fx.white(!!a.snow); g.trails.white(!!a.snow); return was;
+  g.sun.color.set(a.sun); g.sun.intensity = a.sunny; g.sky.color.set(a.over); g.sky.groundColor.set(a.under); g.sky.intensity = a.day; g.fx.air(haze); g.fx.white(!!a.snow); g.trails.white(!!a.snow); g.snow.o.visible = a.flakes !== false; return was;
 }
 
 export function leave(g) {

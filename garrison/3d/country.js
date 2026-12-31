@@ -242,12 +242,12 @@ function kinds() {
 const LOT = 12;                                                                // m: trees are filed by squares of this size
 
 export class Trees {
-  /** `list`: [{ kind, x, y, r, seed, out }] off the map; `out`: 'forest', 'steppe'..., nothing in the city. */
-  constructor(list, ground, group, posts, seedOf) {
-    const mat = new MeshLambertMaterial({ vertexColors: true }), K = kinds(), sets = {};
+  /** `list`: [{ kind, x, y, r, seed, out }] off the map; `out`: 'forest', 'steppe'..., nothing in the city. `more`: kinds of its own, as kinds() makes them. */
+  constructor(list, ground, group, posts, seedOf, more = {}) {
+    const mat = new MeshLambertMaterial({ vertexColors: true }), K = { ...kinds(), ...more }, sets = {};
     for (const name of Object.keys(K)) { const [near, far, tall, thick, big] = K[name]; sets[name] = { near, far, tall, thick, big, all: [] }; }
     list.forEach((a, i) => {
-      const n = seedOf(a) % 1000, pick = a.kind === 'pole' ? 'pole' : a.kind === 'tree' ? (a.out && n % 5 === 0 ? 'birch' : i % 2 ? 'bare2' : 'bare') : a.out === 'forest' ? (n < 110 ? 'fir' : n < 180 ? 'birch' : n % 2 ? 'pine' : 'pine2') : a.out && n < 420 ? 'birch' : 'fir', s = sets[pick];
+      const n = seedOf(a) % 1000, pick = more[a.kind] ? a.kind : a.kind === 'pole' ? 'pole' : a.kind === 'tree' ? (a.out && n % 5 === 0 ? 'birch' : i % 2 ? 'bare2' : 'bare') : a.out === 'forest' ? (n < 110 ? 'fir' : n < 180 ? 'birch' : n % 2 ? 'pine' : 'pine2') : a.out && n < 420 ? 'birch' : 'fir', s = sets[pick];
       const x = a.x / M, z = a.y / M, k = s.big ? (a.r / M / 3.4) * s.big * (a.out === 'forest' ? 0.72 : 1) : pick === 'pole' ? 1 : 0.86 + (n % 37) / 100;
       s.all.push({ s, x, z, y: ground.height(x, z), k, turn: n / 100, fall: 0, v: 0, way: 0, m: new Float32Array(16) });
     });

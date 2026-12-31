@@ -43,7 +43,7 @@ const DOUBT = { wide: 2.2, close: 0.8, plate: 1.6 };
 
 /**
  * How each kind goes about it. `range`: m it likes to fight at. `hold`: s it waits at a lookout before it moves up. `round`: how much it makes of a target's side.
- * `shy`: how much it minds being seen. `slides`: it never stands still while somebody has it in his sights. `plan`: which of the map's ROUTES (field.js, valley.js).
+ * `shy`: how much it minds being seen. `slides`: it never stands still while somebody has it in his sights. `plan`: which of the map's ROUTES (field.js, valley.js, vineyard.js).
  */
 const KINDS = {
   Light: { range: 80, hold: 3, round: 1.5, shy: 0.85, slides: true, plan: 'round' },
@@ -76,9 +76,9 @@ export class Bot extends Foe {
     this.team = side; this.ally = side === 'ally'; this.reload = 0; this.way = way; this.stat = { damage: 0, kills: 0 }; this.left = spec.clip ? spec.clip.size : 0;
     this.quarry = null; this.known = new Map(); this.clock = 0; this.turnOf = n; this.glanceT = Math.random() * 0.15; this.weighT = 0; this.gridT = 0; this.good = 0; this.dull = 0; this.next = null;
     this.spot = null; this.hide = null; this.ducked = false; this.planT = Math.random() * 0.5; this.over = null; this.stayT = 0; this.sure = 0; this.notice = 1;
-    // its plan, from its own end of the field: three to choose from by where it stands, and there it goes on to when it is through
-    const west = this.x < ground.world.pxW / 2, k = west ? 1 : -1, own = ground.routes[way.plan], side3 = clamp(Math.round(((this.y / M - ground.world.pxH / M / 2) * k) / 70), -1, 1) + 1;
-    this.legs = own[side3].map(([x, z]) => ({ x: x * k * M + ground.world.pxW / 2, y: z * k * M + ground.world.pxH / 2 })); this.leg = 0;
+    // its plan, from its own end of the field: three to choose from by where it stands, and there it goes on to when it is through. A map that isn't the same from both ends has a set for each
+    const west = this.x < ground.world.pxW / 2, own = ground.routes[west ? 'west' : 'east'], k = west || own ? 1 : -1, side3 = clamp(Math.round(((this.y / M - ground.world.pxH / M / 2 - (ground.routes.mid || 0)) * k) / (own ? 50 : 70)), -1, 1) + 1;
+    this.legs = (own || ground.routes)[way.plan][side3].map(([x, z]) => ({ x: x * k * M + ground.world.pxW / 2, y: z * k * M + ground.world.pxH / 2 })); this.leg = 0;
   }
 
   /** `rivals` and `friends`: tanks. `field`: all ten. */

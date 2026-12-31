@@ -1,9 +1,10 @@
 /*
  * GROUND FOR A 5v5: WHAT EVERY PLAN NEEDS
  * =======================================
- * The maps of the 5v5 (maps.js) are each laid out in a file of their own (field.js, valley.js). This is what those have in common:
+ * The maps of the 5v5 (maps.js) are each laid out in a file of their own (field.js, valley.js, vineyard.js). This is what those have in common:
  * the land worked out on a net of points, the outlines hulls meet, and putting things down in twos, so that a map turned
- * half round about its middle falls on itself and neither side has the better ground.
+ * half round about its middle falls on itself and neither side has the better ground. A map that isn't the same from both ends says
+ * `twin: false` (vineyard.js): there everything is put down once, where it says, and what is fair is for its plan to see to.
  *
  * Nothing here is left to chance: every machine makes the same map (a seed of its own, no Math.random).
  * A plan counts in metres from the middle, x east and z south. The world it makes counts as every map does: px from the north-west corner, 8 to the metre.
@@ -32,15 +33,15 @@ export const off = (l, x, z, most) => (lineBeyond(l, x * M, z * M) > most * M ? 
 
 /**
  * `raw(x, z)`: m, before slopes are eased; `past`: m of land drawn beyond the edge; `lots`: { x, z, w, d, a } of what wants level ground
- * under it; `steep(x, z)`: how steep it may be there, where that isn't STEEP. Returns height(x, z), m, in metres from the map's corner.
+ * under it; `steep(x, z)`: how steep it may be there, where that isn't STEEP; `twin`: see above. Returns height(x, z), m, in metres from the map's corner.
  */
-export function layLand({ size, past, raw, lots, steep = null }) {
+export function layLand({ size, past, raw, lots, steep = null, twin = true }) {
   const HX = size.w / 2, HZ = size.h / 2, nx = Math.round((size.w / 2 + past) / S) * 2 + 1, nz = Math.round((size.h / 2 + past) / S) * 2 + 1, N = nx * nz, X = -((nx - 1) / 2) * S, Z = -((nz - 1) / 2) * S; let h = new Float32Array(N);
   const at = (i, j) => h[Math.max(0, Math.min(nz - 1, j)) * nx + Math.max(0, Math.min(nx - 1, i))];
   /** The other half is this one turned round, to the last digit. */
-  const mirror = () => { for (let o = 0; o < N / 2; o++) { h[N - 1 - o] = h[o]; } };
-  for (let o = 0; o <= N / 2; o++) { h[o] = raw(X + (o % nx) * S, Z + Math.floor(o / nx) * S); }
-  mirror(); const lim = steep ? new Float32Array(N) : null; if (steep) { for (let o = 0; o <= N / 2; o++) { lim[o] = lim[N - 1 - o] = steep(X + (o % nx) * S, Z + Math.floor(o / nx) * S); } }
+  const mirror = () => { if (!twin) { return; } for (let o = 0; o < N / 2; o++) { h[N - 1 - o] = h[o]; } };
+  const half = twin ? N / 2 : N - 1; for (let o = 0; o <= half; o++) { h[o] = raw(X + (o % nx) * S, Z + Math.floor(o / nx) * S); }
+  mirror(); const lim = steep ? new Float32Array(N) : null; if (steep) { for (let o = 0; o <= half; o++) { lim[o] = steep(X + (o % nx) * S, Z + Math.floor(o / nx) * S); if (twin) { lim[N - 1 - o] = lim[o]; } } }
   const cut = (i, j, di, dj, d) => { const o = j * nx + i, v = at(i + di, j + dj) + d * S * (lim ? lim[o] : STEEP); if (h[o] > v) { h[o] = v; } };
   const slopes = () => { for (let n = 0; n < 2; n++) {
     for (let j = 0; j < nz; j++) { for (let i = 0; i < nx; i++) { cut(i, j, -1, 0, 1); cut(i, j, 0, -1, 1); cut(i, j, -1, -1, 1.414); cut(i, j, 1, -1, 1.414); } }
@@ -80,7 +81,7 @@ export function layLand({ size, past, raw, lots, steep = null }) {
 const LOWS = { lowwall: 1.5, logs: 2.5, bank: 2.5, trunk: 1.4 };
 
 /** An empty map, and the ways to fill it. `starts`: [x, z, facing] of both sides. */
-export function plot({ id, size, tracks, starts, rng }) {
+export function plot({ id, size, tracks, starts, rng, twin = true }) {
   const W = size.w * M / TILE, H = size.h * M / TILE, pxW = size.w * M, pxH = size.h * M, HX = size.w / 2, HZ = size.h / 2;
   const buckets = Array.from({ length: W * H }, () => null), solids = [], art = [], lots = [];
   const edge = { x0: 6, y0: 6, x1: pxW - 6, y1: pxH - 6 };
@@ -99,10 +100,10 @@ export function plot({ id, size, tracks, starts, rng }) {
   };
 
   const px = (x, z) => [(x + HX) * M, (z + HZ) * M];
-  /** Put it down here, and its twin on the other side. w, h: m. `solid`: '' tall, 'low' half cover, null for nothing in the way. */
+  /** Put it down here, and its twin, if it has one, on the other side. w, h: m. `solid`: '' tall, 'low' half cover, null for nothing in the way. */
   const put = (kind, x, z, w, h, a, solid, more = {}, shape = null) => {
     const seed = rng();
-    for (const k of [1, -1]) {
+    for (const k of twin ? [1, -1] : [1]) {
       const [X, Y] = px(x * k, z * k), t = a + (k < 0 ? Math.PI : 0), poly = shape ? shape.map(([u, v]) => [X + u * k * M, Y + v * k * M]) : rectPoly(X, Y, w * M, h * M, t), b = bbox(poly);
       if (solid !== null) { world.addSolid(poly, solid === 'low'); }
       art.push({ kind, x: X, y: Y, w: w * M, h: h * M, r: Math.max(w, h) / 2 * M, a: t, poly, seed, solid, box: { x0: b.x0 - 14, y0: b.y0 - 14, x1: b.x1 + 14, y1: b.y1 + 14 }, ...more });
@@ -119,7 +120,7 @@ export function plot({ id, size, tracks, starts, rng }) {
   };
   return {
     world, art, lots, px, put, fits,
-    lot: (x, z, w, d, a) => { lots.push({ x, z, w, d, a }, { x: -x, z: -z, w, d, a }); },
+    lot: (x, z, w, d, a) => { lots.push({ x, z, w, d, a }); if (twin) { lots.push({ x: -x, z: -z, w, d, a }); } },
     low: (kind, x, z, L, a) => put(kind, x, z, L, LOWS[kind], a, 'low', { tone: 3 }),
     rock: (x, z, r) => { const pts = hull(Array.from({ length: 9 }, (_, i) => { const q = (i / 9) * TAU, k = r * rng.range(0.78, 1.08); return [Math.cos(q) * k, Math.sin(q) * k * 0.86]; })); put('rock', x, z, r * 2, r * 2, 0, '', { r: r * M }, pts); },
     /** Nothing solid within 14 px of there. */

@@ -71,7 +71,7 @@ async function read() {
 const tier = (id) => Object.values(book.tree).map((t) => t.indexOf(id)).find((i) => i >= 0) ?? -1;
 
 /** What is fought on (garrison/3d/maps.js has the same names). Drawn for all; each page makes it from its own files, which are the same: `v` says so. */
-const MAPS = ['steppe', 'valley'];
+const MAPS = ['steppe', 'valley', 'vineyard'];
 
 /** Everybody drives the tier of the lowest tank: a higher one gets its own nation's. Bots have the other seats, from the same list on either side, so the sides are as even as can be. */
 function deal(players) {

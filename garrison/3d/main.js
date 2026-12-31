@@ -13,7 +13,7 @@
  *   crews.js     driving, gun laying, the enemy
  *   shells.js    the kinds of shell, and shell against plate
  *   battle.js    five against five: the bots, the line-ups, who has won    live.js  the same against players: the queue, and the other side's tanks
- *   maps.js      the grounds that is fought on: field.js, steppe.js  the steppe, its plan and its looks    valley.js, winter.js  the valley    plot.js, stage.js  what both are made with
+ *   maps.js      the grounds that is fought on: field.js, steppe.js  the steppe, its plan and its looks    valley.js, winter.js  the valley    vineyard.js, summer.js  the vineyard    plot.js, stage.js  what both are made with
  *   fx.js        smoke, fire, sparks       controls.js   keys, mouse, touch
  *   vendor/three.js   the 3D library, cut down to what is used (see README.md)
  */
