@@ -135,8 +135,8 @@ export const PLAYER_TANKS = {
   },
   amx50: {
     name: 'AMX 50 Surbaissé', nation: 'France', kind: 'Autoloader', role: 'Heavy tank · 120 mm autoloader',
-    tip: 'Four big rounds in one second, then six seconds with nothing. Its armor stops very little.',
-    hp: 2000, speed: 215, turn: 0.95, ford: 1.2, reload: 6, clip: { size: 4, gap: 0.33 }, damage: 500, r: 17, muzzle: 61, shell: 1067,
+    tip: 'Four big rounds in three seconds, then six seconds with nothing. Its armor stops very little.',
+    hp: 2000, speed: 215, turn: 0.95, ford: 1.2, reload: 6, clip: { size: 4, gap: 1 }, damage: 500, r: 17, muzzle: 61, shell: 1067,
     hull: [60, 30, 30], turret: [90, 60, 40], slope: { hull: 50, turret: 48 }, gun: 120, pen: 320, round: 'AP shell',
     also: [{ ammo: 'he', round: 'HE shell', pen: 40, damage: 650, shell: 900 }],
     engine: { cyl: 12, idle: 720, max: 2600, rough: 0.8 },
