@@ -108,7 +108,7 @@ class Game {
     });
     for (const id of ['go', 'curtain']) { $(id).addEventListener('click', (e) => { if (id === 'go' || e.target === $('curtain')) { e.stopPropagation(); this.play(); } }); }
     this.beasts = new Beasts(this); $('beastsGo').addEventListener('click', (e) => { e.stopPropagation(); this.beasts.toggle(true); }); $('logGo').addEventListener('click', () => $('log').classList.toggle('shut'));
-    this.tree = new TreeScreen(this, this.quests); for (const id of ['treeGo', 'tTree', 'quest']) { $(id).addEventListener('click', (e) => { e.stopPropagation(); this.tree.toggle(true); }); } this._quest();
+    this.tree = new TreeScreen(this, this.quests); for (const id of ['treeGo', 'treeEnd', 'tTree', 'quest']) { $(id).addEventListener('click', (e) => { e.stopPropagation(); this.tree.toggle(true); }); } this._quest();
     $('fightGo').addEventListener('click', (e) => { e.stopPropagation(); if (this.battle) { this.leave(); } else { this.fight(); } }); $('again').addEventListener('click', () => { const live = this.battle && this.battle.net; this.leave(); if (live) { this.live.join(); this.play(); } else { this.fight(); } });
     this.fielded = new Set(); this.live = new Live(this); $('duelGo').addEventListener('click', (e) => { e.stopPropagation(); this.live.toggle(); if (this.live.waiting) { this.play(); } }); $('enough').addEventListener('click', () => { this.leave(); this.play(); }); $('loadBack').addEventListener('click', () => { $('loading').className = ''; });
     for (const k of ['click', 'touchstart']) { $('take').addEventListener(k, (e) => { e.preventDefault(); if (this.battle) { this.battle.ask(); } }, { passive: false }); }
@@ -164,7 +164,11 @@ class Game {
   /** Into a 5v5, in the tank you are in; and out of it again, to the Motor Pool. */
   fight(map = next()) { if (this.battle || this.state === 'left') { return; } this.live.quit(); if (!this.fielded.has(map)) { this.field5([map], () => this.fight(map)); return; } if (this.me.dead) { this.me.home(); } this.enter(new Battle(this, { map })); this.say('Five against five', `${MAPS[map].name} · last side standing · nothing mends`); }
   enter(battle) { this.battle = battle; this.fit(); this.gl.compile(this.scene, this.cam); this._entry(); this.welcomed = true; this.play(); }
-  leave() { if (this.battle) { this.pause(); this.battle.end(); this._entry(); this.room = 'hub'; } }
+  leave() { if (this.battle) { this.pause(); this.battle.end(); this._entry(); this.room = 'hub'; const id = this.next; this.next = null; if (id) { this.drive(id); } } }
+  /** Your tank outside a 5v5, whatever you fight in just now: the one you came in, or the one you have chosen since for the next game. */
+  get own() { return (this.battle && (this.next || this._came)) || this.me.model; }
+  get _came() { return this.live.own || this.battle.mine.model; }
+  choose(id) { if (!this.battle || !this.quests.yours(id)) { return; } this.next = id === this._came ? null : id; this.garage.keep(id); this.audio.ui(); }
   /** Which ground the next 5v5 against bots is on: buttons on the card. */
   _maps() {
     const all = [['', 'any'], ...Object.values(MAPS).map((m) => [m.id, m.name.replace('the ', '')])];
@@ -633,7 +637,7 @@ class Game {
   _won(id) { const s = PLAYER_TANKS[id]; this.audio.ui(); this.audio.hit(); this.say(`${s.name} unlocked`, this.small ? 'TREE: drive it, or pick the next one' : 'T: drive it, or pick the next one'); }
 
   /** The line about it on the panel. */
-  _quest() { const id = this.quests.now, el = $('quest'); el.classList.toggle('none', !id); el.innerHTML = '<b></b><span></span><i><i></i></i>'; el.children[0].textContent = id ? PLAYER_TANKS[id].name : 'Tech tree'; el.children[1].textContent = id ? (QUESTS[id].need === 1 ? QUESTS[id].text : tally(this.quests, id)) : 'pick a tank to research'; const [a, b] = id ? this.quests.far(id) : [0, 1]; el.children[2].firstChild.style.width = `${(a / b) * 100}%`; el.title = id ? QUESTS[id].text : ''; }
+  _quest() { const id = this.quests.now, el = $('quest'); el.classList.toggle('none', !id); el.innerHTML = '<b></b><span></span><i><i></i></i>'; el.children[0].textContent = id ? PLAYER_TANKS[id].name : 'Tech tree'; el.children[1].textContent = id ? (QUESTS[id].need === 1 ? QUESTS[id].text : tally(this.quests, id)) : this.quests.all ? 'every tank is yours' : 'pick a tank to research'; const [a, b] = id ? this.quests.far(id) : [0, 1]; el.children[2].firstChild.style.width = `${(a / b) * 100}%`; el.title = id ? QUESTS[id].text : ''; }
 
   /** The name on the panel, and a ring cut into as many pieces as there are rounds in the clip. */
   _named() { $('mine').textContent = this.me.spec.name; $('mine').title = this.me.spec.tip; this._armed(); }

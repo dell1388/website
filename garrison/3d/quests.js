@@ -45,13 +45,17 @@ export class Quests {
   constructor({ won, moved }) {
     const s = loadJSON(KEY) || {}; this.won = won; this.moved = moved;
     this.open = new Set(Array.isArray(s.open) ? s.open : []); this.have = s.have && typeof s.have === 'object' ? s.have : {}; this.now = QUESTS[s.now] && !this.open.has(s.now) ? s.now : null;
+    this.used = new Set(Array.isArray(s.used) ? s.used : []);                    // promo codes (codes.js)
     this.mag = {}; this.kills = []; this.unsaved = 0; this.owed = [];
     // a quest made easier since: whoever has done enough of it already has it, and hears so once under way
     for (const [id, q] of Object.entries(QUESTS)) { if (!this.open.has(id) && (this.have[id] || 0) >= q.need) { this.open.add(id); this.owed.push(id); if (this.now === id) { this.now = null; } } }
     if (this.owed.length) { this.save(); }
   }
 
-  save() { this.unsaved = 0; saveJSON(KEY, { open: [...this.open], have: this.have, now: this.now }); }
+  save() { this.unsaved = 0; saveJSON(KEY, { open: [...this.open], have: this.have, now: this.now, ...(this.used.size ? { used: [...this.used] } : {}) }); }
+  /** All of them, whatever their quests; what was done for those stays noted. Returns how many are new. */
+  unlockAll() { const more = Object.keys(QUESTS).filter((id) => !this.open.has(id)); for (const id of more) { this.open.add(id); } this.owed = []; this.now = null; this.save(); this.moved(); return more.length; }
+  get all() { return Object.keys(QUESTS).every((id) => this.open.has(id)); }
   yours(id) { return FREE.includes(id) || this.open.has(id); }
   /** How far a quest has got: [done, needed]. */
   far(id) { const q = QUESTS[id]; return [Math.min(q.need, this.have[id] || 0), q.need]; }
