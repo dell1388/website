@@ -13,7 +13,8 @@
  * that hits on the screen of whoever fired it has hit. What it does to somebody's health the server says, to both at once.
  */
 import { Vector3 } from './vendor/three.js';
-import { Battle, Bot, TIME } from './battle.js';
+import { Battle, TIME } from './battle.js';
+import { Bot } from './bots.js';
 import { Model } from './tanks.js';
 import { rounds, GLANCE, KINDS } from './shells.js';
 import { BREAK } from './modules.js';

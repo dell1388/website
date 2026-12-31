@@ -75,7 +75,7 @@ const LEVEL = pair([[-110, -214, 64, 1.4, 46]]);
 /** Fields: [x, z, w, h, turn, kind]. 0 stubble, 1 plough, 2 winter wheat. */
 export const FIELDS = pairTurned([
   [-300, -52, 96, 116, 0, 0.05], [-172, -64, 84, 74, 1, 0.12], [-292, -170, 100, 84, 2, -0.1], [-206, 40, 92, 66, 2, -0.18], [-40, -140, 86, 74, 0, 0.2],
-  [92, -268, 84, 88, 0, -0.06], [-84, 278, 84, 70, 1, 0.05], [-318, 236, 120, 100, 1, 0.1], [226, -250, 92, 110, 2, -0.02], [-130, 128, 60, 48, 0, 0.35],
+  [92, -268, 84, 88, 0, -0.06], [-318, 236, 120, 100, 1, 0.1], [-130, 128, 60, 48, 0, 0.35],
 ].map(([x, z, w, h, k, a]) => [x, z, w, h, k, a]));
 
 /** Belts of trees between the fields: down their middle, and how many rows. */
@@ -268,6 +268,7 @@ export function layField() {
   for (let z = -300; z < 0; z += 42) { const p = along(z), x = p.x - Math.sin(p.a) * 8.6, y = p.z + Math.cos(p.a) * 8.6; if (world.trackGap(x, y) < 1) { continue; } for (const k of [1, -1]) { trees.push({ kind: 'pole', x: x * k + HX, z: y * k + HZ, r: 1, n: 100 }); } }
   for (let i = 0; i < 520; i++) {
     const x = rng.range(-HX - 60, HX + 60), z = rng.range(-HZ - 60, 0), out = Math.abs(x) > HX || z < -HZ, yard = Math.hypot(x + 110, z + 214) < 78; if (rng() > (out ? 1 : yard ? 0.9 : 0.2)) { continue; }
+    if (Math.hypot(x + 88, z + 70) < 46) { continue; }                                        // the kurgan is bare
     if (FIELDS.some(([fx, fz, w, h, , a]) => { const dx = x - fx, dz = z - fz; return Math.abs(dx * Math.cos(a) + dz * Math.sin(a)) < w / 2 + 2 && Math.abs(dz * Math.cos(a) - dx * Math.sin(a)) < h / 2 + 2; })) { continue; }
     plant(yard ? 'bare' : rng() < 0.5 ? 'bare' : rng() < 0.6 ? 'birch' : 'fir', x, z, rng.range(2.6, 4.4));
   }
@@ -284,9 +285,30 @@ export function layField() {
 /** From m from the middle to the map's tiles, and the names of places on it. */
 export const tiles = ([x, z]) => [((x + HX) * M) / TILE, ((z + HZ) * M) / TILE];
 /** Ways across for the crews, west to east, in tiles: by the village, over the middle, by the wood. */
-export const LANES = [
-  [[-262, -132], [-160, -180], [-58, -196], [36, -202], [120, -176], [240, -128]],
-  [[-250, -26], [-160, 6], [-60, -8], [0, 0], [60, 8], [160, -6], [250, 26]],
-  [[-240, 128], [-120, 176], [-36, 202], [58, 196], [160, 180], [262, 132]],
-].map((l) => l.map(tiles));
+/**
+ * How the crews of a 5v5 go about it (bots.js), as seen from the west: [x, z] in metres from lookout to lookout, three ways of each
+ * kind for those who start in the north, the middle and the south. The east has the same, turned round.
+ */
+export const ROUTES = {
+  push: [
+    [[-160, -184], [-60, -198], [44, -202], [130, -172], [240, -128]],
+    [[-160, 2], [-52, -10], [24, 4], [100, 22], [240, 10]],
+    [[-130, 156], [-40, 194], [46, 198], [150, 176], [240, 130]],
+  ],
+  middle: [
+    [[-150, -128], [-92, -74], [8, -104], [68, -126], [220, -60]],
+    [[-130, 34], [-34, 22], [32, -12], [130, -34], [240, -6]],
+    [[-68, 126], [8, 104], [90, 74], [150, 128], [240, 60]],
+  ],
+  round: [
+    [[-226, -256], [-30, -286], [116, -286], [250, -226], [326, -60]],
+    [[-276, 130], [-170, 90], [-44, 48], [48, 66], [210, 30]],
+    [[-236, 276], [-64, 280], [120, 276], [262, 216], [326, 60]],
+  ],
+  ridge: [
+    [[-204, -250], [-104, -96], [-26, -240], [68, -126], [200, -120]],
+    [[-226, 8], [-94, -58], [-22, 24], [90, 74], [226, -8]],
+    [[-160, 214], [-68, 126], [26, 106], [150, 128], [204, 200]],
+  ],
+};
 export const PLACES = [['The kurgan', -88, -70], ['The kurgan', 88, 70], ['The village', -110, -196], ['The village', 110, 232], ['The mill', -206, -282], ['The mill', 206, 246], ['The crossing', 0, -4], ['The wood', -172, 226], ['The wood', 172, -226]];

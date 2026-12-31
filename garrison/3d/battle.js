@@ -5,20 +5,16 @@
  * sides drive tanks of the tech tree, all of the tier of yours, with the same numbers as when you drive them. Nothing mends its
  * armor and nobody comes back. While it lasts the rest of Garrison stands still, out of sight, and goes on afterwards where it was.
  *
- *   Bot      a crew that fights either side: the enemy's way of thinking (base/entities/enemy.js), with a choice of whom to go for
- *   Battle   the line-ups, the ground, who has won, and what is said about it
- *
- * main.js has the shells, the hits and the picture; it asks here who is against whom. live.js makes the same battle one between two players.
+ * What the crews of both sides make of it is in bots.js; the line-ups, who has won and what is said about it are here. main.js
+ * has the shells, the hits and the picture; it asks here who is against whom. live.js makes the same battle one between two players.
  */
-import { Foe, handling } from './crews.js';
+import { Bot, PACE } from './bots.js';
 import { Model } from './tanks.js';
 import { TREE, nationOf } from './quests.js';
 import { M } from './block.js';
 import { PLAYER_TANKS } from './base/content/tanks.js';
 import { TILE } from './base/world/world.js';
 import { enter, leave } from './steppe.js';
-import { LANES } from './field.js';
-import { clamp } from './base/core/rng.js';
 import { loadJSON, saveJSON } from './base/core/storage.js';
 
 const $ = (id) => document.getElementById(id);
@@ -27,21 +23,13 @@ const KEY = 'garrison3d.fights';
 /** All in seconds: before the start, the whole of it, how long it goes on once it is decided, and how quiet it may get before crews are told where to look. */
 export const TIME = { ready: 5, fight: 480, over: 3.5, quiet: 30 };
 
-/** By which of the three ways each of a side sets out. */
-const LANE_OF = [0, 0, 1, 2, 2];
-
-/** How each kind goes about it: m it likes to fight at, and whether it slides about while it does. */
-const WAYS = { Light: [45, true], Medium: [60], Autoloader: [60], Heavy: [40], 'Tank destroyer': [120], Sniper: [130], 'Heavy hitter': [90] };
-/** How good the crews are: `spread` stretches the time between shells with the distance (crews.js), `calm` stretches it anyway, `least` s is as fast as any of them fires, `most` times the gun's own pace as slow. A player who aims does better. */
-const HANDS = { spread: 0.035, calm: 2.8, least: 1.9, most: 5 };
 /** Everybody takes this many times as long to load here as outside (the owner, December 2026). Between two shells of one clip it is as ever. */
 export const SLOW = 1.5;
-const SIGHT = 250;                                                           // m
 
 const tierOf = (id) => TREE[nationOf(id)].indexOf(id);
 const mix = (list) => { const a = [...list]; for (let i = a.length - 1; i > 0; i--) { const k = Math.floor(Math.random() * (i + 1)); [a[i], a[k]] = [a[k], a[i]]; } return a; };
 /** What a tank is worth to its side, roughly: what a crew does with it a second, and a little for how long it lasts. As simulated fights had it (December 2026). */
-const worth = (id) => { const s = PLAYER_TANKS[id], pace = s.clip ? (s.clip.size * s.damage) / (s.reload * 1.5 * SLOW + Math.max(HANDS.least, s.clip.gap * 1.5) * (s.clip.size - 1)) : s.damage / (Math.max(HANDS.least, s.reload * HANDS.calm) * SLOW); return pace * s.hp ** 0.3; };
+const worth = (id) => { const s = PLAYER_TANKS[id], pace = s.clip ? (s.clip.size * s.damage) / (s.reload * PACE.clip * SLOW + Math.max(PACE.least, s.clip.gap * 1.5) * (s.clip.size - 1)) : s.damage / (Math.max(PACE.least, s.reload * PACE.calm * 1.15) * SLOW); return pace * s.hp ** 0.3; };
 
 /** Yours, and theirs: all of one tier, nobody twice on a side, and of a handful of ways to deal them the most even. */
 export function lineUp(mine) {
@@ -51,64 +39,6 @@ export function lineUp(mine) {
     if (!best || off < best.off) { best = { us, them, off }; }
   }
   return best;
-}
-
-/* ------------------------------------------------------------------ a crew */
-
-export class Bot extends Foe {
-  /** side: 'ally' or 'enemy'; at: [x, y, facing] and way: points, in tiles; body: the model to use. */
-  constructor(ground, { id, side, n, at, way, body }) {
-    const spec = PLAYER_TANKS[id], h = handling(spec, id), [range, strafe] = WAYS[spec.kind] || WAYS.Medium, tile = ([x, y]) => [x - 0.5, y - 0.5];
-    super(ground, {
-      id: `${side}-${n}`, model: id, spec, body, mode: 'patrol', facing: at[2], route: [at, ...way].map(tile),
-      heft: [h.pivot / 1.9, h.traverse, 3.7 * (h.power / 18) ** 0.4, h.top / spec.speed], ai: { sight: SIGHT * M, range: range * M, retreat: 0.3, spread: HANDS.spread, strafe: !!strafe },
-    });
-    this.team = side; this.ally = side === 'ally'; this.reload = 0;
-    this.quarry = null; this.nextT = Math.random() * 0.1; this.weighT = 0; this.turnOf = n; this.left = spec.clip ? spec.clip.size : 0; this.stat = { damage: 0, kills: 0 };
-  }
-
-  /** `rivals` and `friends`: tanks. `field`: all ten. */
-  join(rivals, friends, field) { this.rivals = rivals; this.friends = friends; this.field = field; this.quarry = rivals[this.turnOf % rivals.length]; }
-
-  /** Whom to go for. While it sees nobody it looks for each of them in turn; when it sees somebody it stays with them, unless another is a good deal nearer. */
-  _choose(dt) {
-    const up = this.rivals.filter((t) => !t.dead), q = this.quarry; if (!up.length) { return; }
-    if (!q.dead && this.seen) {
-      this.weighT -= dt; if (this.weighT > 0) { return; } this.weighT = 1.2;
-      const far = (t) => Math.hypot(t.x - this.x, t.y - this.y), t = up.reduce((a, b) => (far(b) < far(a) ? b : a));
-      if (t !== q && far(t) < far(q) * 0.7) { this.spotAt = 0; if (this._spot(this.world, t)) { this.quarry = t; } this.spotAt = 0; }
-      return;
-    }
-    this.nextT -= dt; if (this.nextT > 0 && !q.dead) { return; } this.nextT = 0.11;
-    this.turnOf = (this.turnOf + 1) % up.length; this.quarry = up[this.turnOf]; this.spotAt = 0; this.lookT = 0;
-  }
-
-  /** Its turn. Returns a shell when it fires. */
-  live(dt) {
-    this._choose(dt);
-    this.calmT = 0;                                                    // no mending
-    const shot = super.live(dt, this.quarry, this.friends, true);
-    this.vx = Math.cos(this.angle) * this.speed; this.vy = Math.sin(this.angle) * this.speed;
-    // it sees somebody, is loaded and still can't get a shot off: come round
-    this.waits = !shot && this.seen && this.reload <= 0 && !(this.layT > 0) ? (this.waits || 0) + dt : 0; if (this.waits > 2) { this.blockT = Math.max(this.blockT || 0, 3); }
-    if (shot) {
-      const { clip } = this.spec; this.layT = clamp(this.layT * HANDS.calm, HANDS.least, Math.max(this.reloadTime, 1.2) * HANDS.most) * this.slower;
-      if (clip) { this.left--; if (this.left > 0) { this.reload = this.layT = Math.max(HANDS.least, clip.gap * 1.5); } else { this.left = clip.size; this.reload = this.layT = this.reloadTime * this.loads * 1.5; } }
-    }
-    return shot;
-  }
-
-  /** Somebody hit it: if it was busy with nobody, that is the one to go for. */
-  rouse(by) { if (this.dead) { return; } if (!this.seen && !by.dead) { this.quarry = by; } super.rouse(by); }
-
-  /** Its own, still in one piece, and every wreck: a shell would stop there. */
-  _inWay(o, d, l) { this.others = this.field.filter((t) => t.dead || t.team === this.team || (this.ally && t.team === 'player')); return super._inWay(o, d, l); }
-
-  /** Hurt, it takes cover once. Then it fights on. */
-  setState(s) { if (this.state === 'retreat' && s !== 'retreat') { this.ai.retreat = 0; } super.setState(s); }
-
-  _leashed() { return false; }
-  comeBack() { return false; }
 }
 
 /* ------------------------------------------------------------------ the fight */
@@ -123,13 +53,9 @@ export class Battle {
     for (const f of g.foes) { f.near = f.visible = false; f.model3.root.visible = false; f.tag.el.style.opacity = f.tag.arrow.style.opacity = 0; }
     g.pads.all.visible = false; g.pads.here = null; g.shells = []; g.fx.douse(); g.logs = { dealt: [], taken: [] }; g._list('dealt'); g._list('taken');
 
-    const deal = plan.us ? plan : lineUp(me.model), west = (side) => (side === 'ally') !== !!plan.flip, lanes = [0, 1, 2], used = new Map();
+    const deal = plan.us ? plan : lineUp(me.model), west = (side) => (side === 'ally') !== !!plan.flip, used = new Map();
     const body = (id) => { const all = (g.bodies ||= {})[id] ||= [], i = used.get(id) || 0; used.set(id, i + 1); if (!all[i]) { all[i] = new Model(id); g.scene.add(all[i].root); } all[i].renew(); return all[i]; };
-    const crew = (id, side, n, spot) => {
-      // out by its own way, back by another
-      const from = west(side) ? WEST : EAST, to = west(side) ? EAST : WEST, way = (l) => (west(side) ? LANES[l] : [...LANES[l]].reverse()), out = LANE_OF[spot], home = mix(lanes.filter((l) => l !== out))[0];
-      return new (side === 'enemy' && plan.Foe ? plan.Foe : Bot)(ground, { id, side, n, at: from[spot], way: [...way(out), to[out * 2], ...[...way(home)].reverse()], body: body(id) });
-    };
+    const crew = (id, side, n, spot) => new (side === 'enemy' && plan.Foe ? plan.Foe : Bot)(ground, { id, side, n, at: (west(side) ? WEST : EAST)[spot], body: body(id) });
     g.allies = deal.us.map((id, i) => crew(id, 'ally', i, [0, 1, 3, 4][i])); g.foes = deal.them.map((id, i) => crew(id, 'enemy', i, plan.spots ? plan.spots[i] : i));
     this.us = [me, ...g.allies]; this.them = [...g.foes]; this.all = [...this.us, ...this.them]; g.tanks = this.all; for (const t of this.all) { t.slower = SLOW; }
     for (const b of g.crews) { b.join(this.against(b), this.beside(b), this.all); Object.assign(b, { tag: g._tag(), eyeT: Math.random() * 0.1, seenT: -99 }); b.tag.name.textContent = b.spec.name; b.tag.el.classList.toggle('ally', b.ally); }
