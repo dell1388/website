@@ -11,6 +11,7 @@ import { makeRng, TAU } from './base/core/rng.js';
 import { STAND, worn, M } from './block.js';
 import { Grass, woods } from './country.js';
 import { Mesher, shade, mix } from './mesh.js';
+import { ROUND } from './far.js';
 import { placed } from './stage.js';
 import { Mesh, MeshLambertMaterial, CanvasTexture, SRGBColorSpace, Matrix4, Quaternion, Vector3 } from './vendor/three.js';
 
@@ -113,7 +114,7 @@ function soil(canvas) {
 
 /** Level ground from there to where the haze closes, and woods on the skyline. */
 function beyond(group) {
-  const m = new Mesher(), rng = makeRng(8), F = { x0: -PAST, z0: -PAST, x1: SIZE.w + PAST, z1: SIZE.h + PAST }, R = 520, y = -1.12, q = (a, b, c, d) => m.quad([a, y, b], [c, y, b], [c, y, d], [a, y, d], [0, 1, 0], PLAIN);
+  const m = new Mesher(), rng = makeRng(8), F = { x0: -PAST, z0: -PAST, x1: SIZE.w + PAST, z1: SIZE.h + PAST }, R = ROUND, y = -1.12, q = (a, b, c, d) => m.quad([a, y, b], [c, y, b], [c, y, d], [a, y, d], [0, 1, 0], PLAIN);
   q(F.x0 - R, F.z0 - R, F.x1 + R, F.z0 + 2); q(F.x0 - R, F.z1 - 2, F.x1 + R, F.z1 + R); q(F.x0 - R, F.z0, F.x0 + 2, F.z1); q(F.x1 - 2, F.z0, F.x1 + R, F.z1);
   const cx = SIZE.w / 2, cz = SIZE.h / 2, rx = (F.x1 - F.x0) / 2, rz = (F.z1 - F.z0) / 2;
   for (let i = 0; i < 260; i++) { const a = (i / 260) * TAU, c = Math.cos(a), s = Math.sin(a), e = Math.min(rx / Math.abs(c || 1e-6), rz / Math.abs(s || 1e-6)) + rng.range(-20, 70); if (Math.sin(a * 5 + 1) + Math.sin(a * 11) < -0.5) { continue; } woods(m, rng, cx + c * e, cz + s * e, 1.7); }
@@ -155,8 +156,7 @@ function chart(block, canvas, art, trees, k) {
   c.k = k; c.ox = 0; c.oz = 0; return c;
 }
 
-/** m the eye reaches here, on a computer, and where the haze begins: further than in the city, there is more to see. A phone keeps what it has. */
 export const steppe = {
-  id: 'steppe', name: 'the steppe', size: SIZE, past: PAST, air: { reach: 420, near: 110 }, lay: layField, own: OWN, reaches: REACHES, more: rails, paint, soil, beyond, chart,
+  id: 'steppe', name: 'the steppe', size: SIZE, past: PAST, lay: layField, own: OWN, reaches: REACHES, more: rails, paint, soil, beyond, chart,
   grass: (block, small) => new Tufts(block.world, block.ground, block.group, small ? 500 : 2000, small ? 30 : 46),
 };

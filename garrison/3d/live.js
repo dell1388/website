@@ -143,8 +143,17 @@ export class Duel extends Battle {
     this.net = true; this.live = live; this.side = side; this.key = 'garrison3d.duels'; this.t = Infinity; this.first = side * 5; this.other = 5 - this.first; this.wait = 'WAITING FOR THE OTHER PLAYER'; this.ticks = 0;
     this.clock = 0; this.past = []; this.play = null; this.least = []; this.news = []; this.due = new Map(); this.ghosts = new Map(); this.n = 0; this.quiet = 0; this.wrecks = [];
     this.us.forEach((t, i) => { t.no = this.first + i; }); this.them.forEach((t, i) => { t.no = this.other + i; t.net = this; t.quarry = game.me; });
-    this.rival = this.them[0]; this.rival.rival = true; this.rival.tag.name.textContent = `${this.rival.spec.name} · player`; this.rival.tag.el.classList.add('rival'); this._pips();
+    this._rides(this.them[0]);
   }
+
+  /** The tank the other player is in. */
+  _rides(t) {
+    if (!t || !t.remote || t === this.rival) { return; } const was = this.rival; if (was) { was.tag.name.textContent = was.spec.name; was.tag.el.classList.remove('rival'); }
+    this.rival = t; t.rival = true; t.tag.name.textContent = `${t.spec.name} · player`; t.tag.el.classList.add('rival'); this._pips();
+  }
+
+  /** Another of your tanks is yours to drive: their crews are after you in it now, and the server hears of it at once. */
+  take(bot) { super.take(bot); for (const t of this.them) { t.quarry = this.g.me; } this._report(); }
 
   tank(no) { return no === null || no === undefined ? null : this.all.find((t) => t.no === no); }
   get held() { return this.phase === 'ready' || this.phase === 'hold'; }
@@ -158,6 +167,9 @@ export class Duel extends Battle {
     if (m.t === 'p') { if (this.phase === 'fight' && Math.abs(this.left - m.left) > 0.4) { this.left = m.left; } return; }
     // in the order they came: what they did when it is shown, what you did at once
     if ('fhbrx'.includes(m.t)) { const by = m.t === 'x' ? m.n : m.t === 'r' ? m.a : m.t === 'f' ? m.n : m.by; this.news.push({ m, theirs: by >= this.other && by < this.other + 5, at: performance.now() }); return; }
+    // who is in which tank. Yours you know best: the server hears of it with every word on where your five are
+    if (m.driven) { this._rides(this.tank(m.driven[1 - this.side])); }
+    if (m.t === 'd') { return; }
     if (m.t === 'go') { this._news(true); this._sync(m.all); this.left = m.left; this.phase = 'ready'; this.t = m.in; this.wait = null; this.lostAt = null; return; }
     if (m.t === 'hold') { this._news(true); this._sync(m.all); this._hold(); this.waitS = m.left; return; }
     if (m.t === 'end') { this._news(true); if (m.all) { this._sync(m.all); } this._ended(m); }
@@ -204,6 +216,7 @@ export class Duel extends Battle {
       const was = Math.ceil(this.t); this.t -= dt; if (this.t <= 0) { this.phase = 'fight'; g.say('Go', this.begun ? 'both of you are back' : 'knock out all five'); this.begun = true; g.audio.fanfare(); } else if (Math.ceil(this.t) !== was) { g.audio.tick(0); }
     } else if (this.phase === 'fight') { this.left = Math.max(0, this.left - dt); this._hush(dt); if (this.left <= 60 && !this.told.minute) { this.told.minute = true; g.say('One minute left', 'the side with more tanks wins'); } } else if (this.phase === 'over') { this.t -= dt; if (this.t <= 0) { this.phase = 'done'; this._result(); return; } }
     if (g.me.dead) { this._watch(dt); }
+    this._prompt();
     if (++this.ticks % EVERY === 0 && !this.over) { this._report(); }
   }
 
@@ -213,7 +226,7 @@ export class Duel extends Battle {
   /** Where your five are. */
   _report() {
     const still = this.held;
-    this.live.send({ t: 's', c: Math.round(this.clock), k: this.us.map((t) => { const i = t.inside, seen = t !== this.g.me && t.seen && t.quarry === this.rival; return [r2(t.x), r2(t.y), r4(t.angle), r4(t.yaw), r4(t.lift), t.dead || (still && t !== this.g.me) ? 0 : r2(t.speed), (i.track[0] > 0 ? BITS.left : 0) | (i.track[1] > 0 ? BITS.right : 0) | (i.rack > 0 ? BITS.rack : 0) | (i.fire > 0 ? BITS.fire : 0) | (seen ? BITS.sees : 0) | (t.reload <= 0.8 ? BITS.loaded : 0)]; }) });
+    this.live.send({ t: 's', c: Math.round(this.clock), d: this.g.me.no - this.first, k: this.us.map((t) => { const i = t.inside, seen = t !== this.g.me && t.seen && t.quarry === this.rival; return [r2(t.x), r2(t.y), r4(t.angle), r4(t.yaw), r4(t.lift), t.dead || (still && t !== this.g.me) ? 0 : r2(t.speed), (i.track[0] > 0 ? BITS.left : 0) | (i.track[1] > 0 ? BITS.right : 0) | (i.rack > 0 ? BITS.rack : 0) | (i.fire > 0 ? BITS.fire : 0) | (seen ? BITS.sees : 0) | (t.reload <= 0.8 ? BITS.loaded : 0)]; }) });
   }
 
   /* ---------------------------------------------------------------- where the others are */
@@ -266,23 +279,23 @@ export class Duel extends Battle {
   fired(b) { b.sid = ++this.n; this.live.send({ t: 'f', c: Math.round(this.clock), s: b.sid, n: b.by.no - this.first, r: Math.max(0, rounds(b.by.spec).findIndex((q) => q.round === b.round && q.ammo === b.ammo)), p: xyz(b.p), v: xyz(b.v) }); }
 
   /** What you did is on its way to the server: remember what it was for when the word comes back. */
-  _stash(d) { const i = ++this.n; this.due.set(i, { cause: this.g.cause, d }); this.g.cause = null; if (this.due.size > 60) { this.due.delete(this.due.keys().next().value); } return i; }
+  _stash(d, tk) { const i = ++this.n; this.due.set(i, { cause: this.g.cause, d, row: this.g.logs.dealt.find((l) => l.tank === tk)?.hits[0] }); this.g.cause = null; if (this.due.size > 60) { this.due.delete(this.due.keys().next().value); } return i; }
 
   /** A shell of yours struck one of theirs. True: the rest is up to the server. */
   struck(tk, hit, b, r, crit) {
     if (this.judging) { return false; } const m = tk.model3, k = hit.plate.skin, inv = m.inv[k], side = hit.plate.thin.find((q) => q.track);
     if (crit.broke.length) { tk.freshT = 0.6; }
     const q = { k, p: xyz(hit.p.clone().applyMatrix4(inv)), n: xyz(hit.plate.n.clone().transformDirection(inv)), d: xyz(hit.d), a: r.result, m: r.name, f: r.face || '', mm: r3(r.mm || 0), sl: r3(r.slant || 0), sp: r3(r.spaced || 0), w: r3(Math.min(1e5, r.worth || 0)), ro: r3(r.roll || 0), th: r.thin.slice(0, 6).map((t) => [t.name, r3(t.mm)]), g: b.glanced ? 1 : 0, o: r.over ? 1 : 0, br: crit.broke.map((w) => (w === 'track' ? (side && side.track < 0 ? 'L' : 'R') : w)) };
-    this.live.send({ t: 'h', c: Math.round(this.clock), i: this._stash(hit.d.clone()), s: b.sid, n: tk.no, d: r.damage, q }); return true;
+    this.live.send({ t: 'h', c: Math.round(this.clock), i: this._stash(hit.d.clone(), tk), s: b.sid, n: tk.no, d: r.damage, q }); return true;
   }
   /** Its blast reached one. */
-  blew(tk, n, b) { if (this.judging) { return false; } this.live.send({ t: 'b', c: Math.round(this.clock), i: this._stash(UP.clone()), s: b.sid, n: tk.no, d: n }); return true; }
+  blew(tk, n, b) { if (this.judging) { return false; } this.live.send({ t: 'b', c: Math.round(this.clock), i: this._stash(UP.clone(), tk), s: b.sid, n: tk.no, d: n }); return true; }
   /** You ran into one: `r` from Rams.meet, `hit` from press. */
   rammed(foe, r, hit) { const a = TONS[this.g.me.model] || 45, b = TONS[foe.model] || 45, j = (hit.closing * M * a) / (a + b); this.live.send({ t: 'r', c: Math.round(this.clock), n: foe.no, d: r.b, e: r.a, v: r3(r.speed), w: [r4(hit.nx), r4(hit.ny)], j: [r2(hit.nx * j), r2(hit.ny * j)] }); return true; }
   /** Fire took `n` off one of yours. */
   burns(tk, n) { if (this.judging) { return false; } if (tk.no >= this.first && tk.no < this.first + 5) { this.live.send({ t: 'x', c: Math.round(this.clock), n: tk.no - this.first, d: n, by: tk.inside.by ? tk.inside.by.no : null }); } return true; }
   /** You drowned. */
-  sank() { const { me } = this.g; if (this.sunk) { return; } this.sunk = true; this.live.send({ t: 'x', c: Math.round(this.clock), n: 0, d: Math.ceil(me.hp), by: null }); }
+  sank() { const { me } = this.g; if (this.sunk === me) { return; } this.sunk = me; this.live.send({ t: 'x', c: Math.round(this.clock), n: me.no - this.first, d: Math.ceil(me.hp), by: null }); }
 
   _judged(f) { this.judging = true; try { f(); } finally { this.judging = false; } }
 
@@ -305,7 +318,7 @@ export class Duel extends Battle {
   /** The server has it: a shell hit. */
   _hit({ i, s, by, n, d, hp, q }) {
     const { g } = this, tk = this.tank(n), from = this.tank(by); if (tk.dead) { return; }
-    if (tk.remote) { const w = this.due.get(i); this.due.delete(i); g.cause = w ? w.cause : null; this._harm(tk, d, w ? w.d : UP.clone(), from, hp); if (from !== g.me) { g.cause = null; } return; }
+    if (tk.remote) { const w = this.due.get(i); this.due.delete(i); g.cause = w ? w.cause : null; this._put(w, tk, d, from, hp); this._harm(tk, d, w ? w.d : UP.clone(), from, hp); if (from !== g.me) { g.cause = null; } return; }
     const m = tk.model3, part = q.k === 'hull' ? m.body : m.turret, b = this.ghosts.get(s) || { ...rounds(from.spec)[0], v: new Vector3(...q.d), by: from, spec: from.spec, team: 'enemy', from: from.model3.point('gun', [0, 0, 0]), ghost: true };
     const p = m.point(q.k === 'hull' ? 'body' : 'turret', q.p), way = new Vector3(...q.d).normalize(), nrm = new Vector3(...q.n).transformDirection(part.matrixWorld), thin = q.th.map(([name, mm]) => ({ name, mm })), broke = q.br.map((w) => (w === 'L' || w === 'R' ? 'track' : w));
     const plate = { skin: q.k, n: nrm, t: 0, name: q.m, face: q.f, mm: q.mm, off: q.sl, thin, deep: 0, back: null }, r = { ...plate, slant: q.sl, spaced: q.sp, worth: q.w, roll: q.ro || undefined, result: q.a, damage: d, over: !!q.o }; b.glanced = q.g ? b.glanced || {} : undefined;
@@ -318,12 +331,17 @@ export class Duel extends Battle {
   _gone(b) { if (this.g.shells.includes(b)) { this.g.trails.end(b); this.g.shells = this.g.shells.filter((q) => q !== b); } }
 
   /** Off its health, as the server has it. */
-  _harm(tk, n, d, by, hp) { if (tk.dead) { return; } this._score(tk, n, by, hp); this.g._harm(tk, n, d, by); if (hp < 1 && by === this.g.me) { const row = this.g.logs.dealt.find((l) => l.tank === tk); if (row && !row.hits[0].dead) { row.hits[0].dead = true; this.g._list('dealt'); } } }
-  _score(tk, n, by, hp) { if (by && this.hostile(by, tk)) { by.stat.damage += Math.min(n, Math.ceil(tk.hp)); if (hp < 1) { by.stat.kills++; } } tk.hp = hp >= 1 ? hp + n : Math.min(tk.hp, Math.max(n, 1)); }
+  _harm(tk, n, d, by, hp) { if (tk.dead) { return; } this._score(tk, n, by, hp); this.g._harm(tk, n, d, by); }
+  /** You were told of your hit when you saw it; the server knows better what it took, and whether that was the end. */
+  _put(w, tk, n, by, hp) {
+    const { g } = this, row = w && w.row, dead = hp < 1; if (!row || by !== g.me || (row.damage === n && !!row.dead === dead)) { return; }
+    row.damage = n; row.dead = dead; g._list('dealt'); if (n) { g._note('note', `${n}${row.blast ? ' · BLAST' : ''}`, dead ? 'dealt kill' : 'dealt'); }
+  }
+  _score(tk, n, by, hp) { if (by && this.hostile(by, tk)) { by.stat.damage += n; if (hp < 1) { by.stat.kills++; } } tk.hp = hp >= 1 ? hp + n : Math.max(n, 1); }
 
   _blast({ i, s, by, n, d, hp }) {
     const { g } = this, tk = this.tank(n), from = this.tank(by), b = this.ghosts.get(s); if (tk.dead) { return; }
-    if (tk.remote) { const w = this.due.get(i); this.due.delete(i); g.cause = w ? w.cause : null; this._harm(tk, d, UP.clone(), from, hp); if (from !== g.me) { g.cause = null; } return; }
+    if (tk.remote) { const w = this.due.get(i); this.due.delete(i); g.cause = w ? w.cause : null; this._put(w, tk, d, from, hp); this._harm(tk, d, UP.clone(), from, hp); if (from !== g.me) { g.cause = null; } return; }
     if (tk === g.me) { g._log('taken', from, from.spec.name, { blast: true, damage: d, dead: hp < 1, thin: [], ...(b ? { gun: `${b.spec.gun} mm ${KINDS[b.ammo].name} ${b.round}`, far: Math.hypot(tk.x / M - b.from.x, tk.y / M - b.from.z) } : {}) }); g._note('ouch', `${d} · BLAST`, 'taken'); } else { tk.rouse(from); }
     this._harm(tk, d, UP.clone(), from, hp);
   }
@@ -347,5 +365,5 @@ export class Duel extends Battle {
 
   paint() { if (this.t === Infinity || this.phase === 'hold') { const el = $('clock'); if (el.textContent !== '…') { el.textContent = '…'; } return; } super.paint(); }
 
-  end() { if (this.live.state === 'fight') { this.live.quit(); } this.live._lend(); super.end(); this.live._paint(); }
+  end() { if (this.live.state === 'fight') { this.live.quit(); } this._own(); this.live._lend(); super.end(); this.live._paint(); }
 }

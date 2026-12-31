@@ -13,7 +13,7 @@
  *   paint(art, k)     the whole ground from above; soil(canvas) makes it a material
  *   beyond(group)     what is drawn past the land; grass(block, small)
  *   chart(block, ...) the big map
- *   air               { reach, near, haze, ... }: how far you see, and in what light
+ *   air               { haze, ... }: its own light, if it has one. How far you see is the same everywhere (far.js)
  *   river             { water, bed(x, z, over) }, if it has one; `deep`: m, what a crew has to be able to ford to go anywhere in it
  */
 import { makeRng } from './base/core/rng.js';
@@ -181,11 +181,11 @@ function raze(g, id) { const b = g.fields[id]; delete g.fields[id]; b.group.trav
 /** Out of the city and onto the map `look` is of. `g` is the game. Returns the block it is on from now on. */
 export function enter(g, look) {
   const all = g.fields ||= {}; if (g.small) { for (const id in all) { if (id !== look.id) { raze(g, id); } } } const b = all[look.id] ||= raise(g.scene, g.small, look), { air } = look;
-  g.away = { block: g.block, plan: g.plan, fires: g.fx.fires, reach: g.reachM, near: g.scene.fog.near, hid: g.scene.children.filter((o) => o.visible && (o === g.block.group || o.userData.town)) };
+  g.away = { block: g.block, plan: g.plan, fires: g.fx.fires, hid: g.scene.children.filter((o) => o.visible && (o === g.block.group || o.userData.town)) };
   for (const o of g.away.hid) { o.visible = false; } b.group.visible = true; g.garage.hide();
   g.block = g.fx.block = b; g.fx.fires = b.fires.map((f) => ({ ...f, t: 0, forever: true })); g.plan = b.plan; g.marks.on(b.ground);
-  if (!g.small && g.reachM >= 330) { g.reachM = air.reach; g.scene.fog.near = air.near; g.scene.fog.far = air.reach + 10; } g.showT = 0;
-  if (air.haze) { g.away.air = light(g, air); if (air.sky) { g.dome.add(b.sky ||= air.sky()); } }
+  g.showT = 0;
+  if (air) { g.away.air = light(g, air); if (air.sky) { g.dome.add(b.sky ||= air.sky()); } }
   return b;
 }
 
@@ -200,8 +200,7 @@ export function leave(g) {
   const w = g.away; if (!w) { return; } g.away = null; const { sky } = g.block; g.block.group.visible = false; for (const o of w.hid) { o.visible = true; }
   if (w.air) { light(g, w.air); if (sky) { g.dome.remove(sky); } }
   g.block = g.fx.block = w.block; g.fx.fires = w.fires; g.plan = w.plan; g.marks.on(w.block.ground);
-  // if this machine had to see less far out there, it does here too
-  g.reachM = Math.min(w.reach, g.reachM); g.scene.fog.near = w.near; g.scene.fog.far = g.reachM + 10; g.showT = 0;
+  g.showT = 0;
 }
 
 /** Names on the big map. X, Y: from px to its own. */

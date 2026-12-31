@@ -38,7 +38,7 @@ export function peak(ground, edge) {
   const g = new BufferGeometry(); g.setAttribute('position', new Float32BufferAttribute(pos, 3)); g.setAttribute('color', new Float32BufferAttribute(col, 3)); g.computeVertexNormals();
   const mat = new MeshLambertMaterial({ vertexColors: true });
   // the haze takes it later than the ground before it, but wholly by the time the eye reaches no further
-  mat.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <fog_fragment>', '#ifdef USE_FOG\ngl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, smoothstep(90.0, 680.0, vFogDepth));\n#endif'); };
+  mat.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <fog_fragment>', '#ifdef USE_FOG\ngl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, smoothstep(fogNear, fogFar * 1.6, vFogDepth));\n#endif'); };
   const m = new Mesh(g, mat); m.receiveShadow = false; m.castShadow = false; m.matrixAutoUpdate = false;
   return m;
 }

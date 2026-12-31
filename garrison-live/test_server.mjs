@@ -24,9 +24,11 @@ const five = (x, y, f = 0) => [0, 1, 2, 3, 4].map((i) => [x + i * 50, y, 0, 0, 0
 async function fight(ta = 't3457', tb = 't3457', time = 300) {
   const from = () => `10.0.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}`, a = new P(from()), b = new P(from()); await a.queue(ta); await a.hear('q'); await b.queue(tb); const [pa, pb] = [await a.hear('pair'), await b.hear('pair')]; assert.equal(pa.side + pb.side, 1); assert.deepEqual(pa.deck, pb.deck); assert.equal(pa.map, pb.map); assert.match(pa.map, /^(steppe|valley)$/);
   const [w, e] = pa.side ? [b, a] : [a, b]; w.key = (pa.side ? pb : pa).key; e.key = (pa.side ? pa : pb).key; w.deck = pa.deck; assert.notEqual(w.key, e.key);
-  w.at = [1000, 1000]; e.at = [1200, 1000]; for (const p of [w, e]) { p.c = 0; p.beat = setInterval(() => { if (p.w.readyState === 1) { p.say({ t: 's', c: p.c += 50, k: five(...p.at) }); } }, 50); p.say({ t: 'ready', time }); }
+  w.at = [1000, 1000]; e.at = [1200, 1000]; for (const p of [w, e]) { p.c = 0; p.beat = setInterval(() => { if (p.w.readyState === 1) { p.say({ t: 's', c: p.c += 50, d: p.d || 0, k: five(...p.at) }); } }, 50); p.say({ t: 'ready', time }); }
   assert.equal((await w.hear('go')).in, 5); await e.hear('go'); return [w, e];
 }
+/** What finished somebody. */
+const q0 = (got) => got.filter((m) => m.t === 'x' && m.out);
 const over = (...l) => l.forEach((p) => { clearInterval(p.beat); p.w.close(); });
 const Q = { k: 'hull', p: [0, 1, 0], n: [1, 0, 0], d: [-1, 0, 0], a: 'through', m: 'Upper front', f: 'front', mm: 50, sl: 0.5, sp: 0, w: 60, ro: 150, th: [], g: 0, o: 0, br: [] };
 const fired = (s, n = 0, r = 0, x = 125) => ({ t: 'f', c: 1, s, n, r, p: [x, 1.5, 125], v: [900, 0, 0] }), hit = (s, n, d, q = {}) => ({ t: 'h', c: 1, i: s, s, n, d, q: { ...Q, ...q } });
@@ -68,14 +70,24 @@ const all = [
     await wait(5200); const d = 220; let left = 1050 + 0; w.say(fired(1)).say(hit(1, 5, d)); const [x, y] = [await w.hear('h'), await e.hear('h')]; assert.deepEqual(x, y); assert.equal(x.hp, left -= d); assert.equal((await e.hear('f')).s, 1);
     w.say(hit(1, 5, d)).say(hit(99, 5, d)).say(hit(1, 1, d)); w.say(fired(2, 1)).say(hit(2, 6, 0, { a: 'ricochet' })).say(hit(2, 7, 60)).say(hit(2, 8, 60)); await wait(300); assert.equal(e.got.filter((m) => m.t === 'h').length, 2);          // twice, unknown shell, own side: nothing; a ricochet once more
     for (let n = 0; n < 5; n++) { for (let i = 0; i < 9; i++) { w.say({ t: 'x', c: 1, n: 0, d: 0, by: null }); } e.say({ t: 'x', c: 1, n, d: 5000, by: n % 2 ? 2 : null }); } const [p, q] = [await w.hear('end'), await e.hear('end')]; assert.deepEqual(p, q); assert.equal(p.won, 0); assert.equal(p.why, 'out'); assert.equal(p.all.filter((t) => t[1]).length, 5); assert.equal(p.all[2][3], 2);
+    const last = q0(e.got); assert.equal(last.length, 5); assert.ok(last.every((m) => m.d > 0 && m.d < 5000)); assert.equal(p.all[2][2], last.filter((m) => m.by === 2).reduce((s, m) => s + m.d, 0));          // a blow counts for no more than what was left
   }); over(w, e); },
   async () => { const [w, e] = await fight(); await run('no gun fires quicker or hits harder than it can', async () => {
     await wait(5200); for (let s = 1; s < 20; s++) { w.say(fired(s)); } await wait(300); const n = e.got.filter((m) => m.t === 'f').length; assert.ok(n >= 1 && n <= 3, `${n} shells`); w.say(hit(1, 5, 5000)); assert.equal(await w.gone(), 1008); await e.hear('hold');
   }); over(w, e); },
   async () => { const [w, e] = await fight(); await run('nobody leaps across the map', async () => { await wait(500); w.at = [9000, 9000]; assert.equal(await w.gone(), 1008); }); over(w, e); },
   async () => { const [w, e] = await fight(); await run('a crash counts once, whoever says so', async () => { await wait(5200); const r = { t: 'r', c: 1, n: 5, d: 100, e: 50, v: 40, w: [1, 0], j: [10, 0] }; w.say(r); e.say({ ...r, n: 0, d: 50, e: 100 }); await wait(400); assert.equal(w.got.filter((m) => m.t === 'r').length, 1); assert.equal(e.got.filter((m) => m.t === 'r').length, 1); }); over(w, e); },
+  async () => { const [w, e] = await fight(); await run('knocked out, a player goes on in a teammate, and both hear of it', async () => {
+    const at = async (p, seats) => { await wait(200); const l = p.got.filter((m) => m.t === 'd'); assert.deepEqual(l.length ? l.pop().driven : [0, 5], seats); }, out = (p, n) => p.say({ t: 'x', c: 1, n, d: 9000, by: null });
+    await wait(5200); w.d = 2; await at(e, [0, 5]);                                                                             // its own tank is still going
+    out(w, 0); await at(e, [2, 5]); await at(w, [2, 5]); w.d = 3; await at(e, [2, 5]);                                         // one, and no hopping about
+    w.d = 2; const r = { t: 'r', c: 1, n: 5, d: 100, e: 50, v: 40, w: [1, 0], j: [10, 0] }; w.say(r); assert.equal((await e.hear('r')).a, 2);
+    out(w, 2); out(w, 3); w.d = 3; await at(e, [2, 5]); w.d = 4; await at(e, [4, 5]);                                           // 3 was knocked out in that moment
+    out(e, 0); e.d = 1; out(w, 4); w.d = 1; await at(e, [1, 6]); await at(w, [1, 6]);                                          // both at once
+    clearInterval(w.beat); w.w.close(); assert.deepEqual((await e.hear('hold')).driven, [1, 6]);
+  }); over(w, e); },
   async () => { const [w, e] = await fight(); await run('a lost line stops the clock, and back it goes on', async () => {
-    await wait(5600); clearInterval(w.beat); w.w.close(); const h = await e.hear('hold'); assert.ok(h.left > 20); const p = e.got.filter((m) => m.t === 'p').pop().left; await wait(1200); const w2 = new P(); await w2.open; w2.say({ t: 'back', key: w.key }); await w2.hear('hold'); w2.beat = setInterval(() => w2.w.readyState === 1 && w2.say({ t: 's', c: w.c += 50, k: five(1000, 1000) }), 50);
+    await wait(5600); clearInterval(w.beat); w.w.close(); const h = await e.hear('hold'); assert.ok(h.left > 20); const p = e.got.filter((m) => m.t === 'p').pop().left; await wait(1200); const w2 = new P(); await w2.open; w2.say({ t: 'back', key: w.key }); await w2.hear('hold'); w2.beat = setInterval(() => w2.w.readyState === 1 && w2.say({ t: 's', c: w.c += 50, d: 0, k: five(1000, 1000) }), 50);
     const g = await w2.hear('go'); assert.equal(g.in, 3); assert.ok(p - g.left < 0.5, `${p} ${g.left}`); await e.hear('go'); const bad = new P(); await bad.open; bad.say({ t: 'back', key: 'x' }); assert.equal((await bad.hear('end')).why, 'over'); w2.say({ t: 'leave' }); const end = await e.hear('end'); assert.equal(end.why, 'left'); assert.equal(end.won, 1); over(w2);
   }); over(w, e); },
   async () => { const [w, e] = await fight(); await run('silence is a lost line too; gone for good, the other wins', async () => { await wait(5200); clearInterval(e.beat); await w.hear('hold', 5000); const end = await w.hear('end', 30000); assert.equal(end.why, 'lost'); assert.equal(end.won, 0); }); over(w, e); },

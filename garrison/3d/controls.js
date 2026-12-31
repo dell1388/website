@@ -22,6 +22,7 @@ export class Controls {
       if (e.code === 'KeyT') { on.tree(); }
       if (e.code === 'KeyH' && on.playing()) { on.log(); }
       if (e.code === 'KeyF' && on.playing()) { on.mend(); }
+      if (e.code === 'KeyE' && on.playing()) { on.take(); }
       if (/^Digit[1-4]$/.test(e.code) && on.playing()) { on.shell(+e.code[5] - 1); }
       if (e.code === 'KeyQ' && on.playing()) { on.shell(-1); }
       if (e.code === 'KeyM') { on.mute(); }

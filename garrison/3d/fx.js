@@ -1,7 +1,7 @@
 /** Smoke, fire, sparks, flying masonry and tracers. Two clouds of points and a few pools: nothing is made while you play. */
 import {
   Points, BufferGeometry, BufferAttribute, ShaderMaterial, InstancedMesh, Mesh, BoxGeometry, CylinderGeometry, MeshLambertMaterial, MeshBasicMaterial, PointLight,
-  AdditiveBlending, NormalBlending, DynamicDrawUsage, CanvasTexture, Color, Vector3, Matrix4, Quaternion, Euler,
+  AdditiveBlending, NormalBlending, DynamicDrawUsage, CanvasTexture, Color, Vector2, Vector3, Matrix4, Quaternion, Euler,
 } from './vendor/three.js';
 
 const R = (a, b) => a + Math.random() * (b - a);
@@ -23,13 +23,13 @@ class Cloud {
     const g = this.g = new BufferGeometry(), at = (k, s) => { const b = new BufferAttribute(new Float32Array(n * s), s); b.setUsage(DynamicDrawUsage); g.setAttribute(k, b); return b; };
     this.pos = at('position', 3); this.col = at('tint', 4); this.dim = at('dim', 2);
     this.mat = new ShaderMaterial({
-      transparent: true, depthWrite: false, blending, uniforms: { map: { value: picture }, scale: { value: 800 }, clear: { value: 3 }, fogC: { value: new Color(fog) } },
+      transparent: true, depthWrite: false, blending, uniforms: { map: { value: picture }, scale: { value: 800 }, clear: { value: 3 }, fogC: { value: new Color(fog) }, fogR: { value: new Vector2(60, 380) } },
       vertexShader: `attribute vec4 tint; attribute vec2 dim; varying vec4 vC; varying float vR, vD; uniform float scale, clear;
         void main(){ vec4 p = modelViewMatrix * vec4(position, 1.0); vD = -p.z; gl_Position = projectionMatrix * p; gl_PointSize = min(900.0, dim.x * scale / max(0.3, -p.z)); vC = tint; vR = dim.y;
         vC.a *= smoothstep(clear * 0.5 - 0.9, clear, vD); if (vC.a < 0.004) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); } }`,
-      fragmentShader: `uniform sampler2D map; uniform vec3 fogC; varying vec4 vC; varying float vR, vD;
+      fragmentShader: `uniform sampler2D map; uniform vec3 fogC; uniform vec2 fogR; varying vec4 vC; varying float vR, vD;
         void main(){ vec2 u = gl_PointCoord - 0.5; float c = cos(vR), s = sin(vR); u = mat2(c, -s, s, c) * u + 0.5; float a = texture2D(map, u).a * vC.a;
-        if (a < 0.004) discard; gl_FragColor = vec4(mix(vC.rgb, fogC, ${blending === NormalBlending ? 'clamp((vD - 60.0) / 320.0, 0.0, 0.8)' : '0.0'}), a);
+        if (a < 0.004) discard; gl_FragColor = vec4(mix(vC.rgb, fogC, ${blending === NormalBlending ? 'clamp((vD - fogR.x) / (fogR.y - fogR.x), 0.0, 0.8)' : '0.0'}), a);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
         }`,
@@ -78,7 +78,7 @@ export class Fx {
 
   /** Height of the picture in pixels and the field of view: points are sized by them. */
   /** `clear`: m before the eye that smoke and flame keep out of, more through a strong sight or your own gun's would fill it. */
-  lens(h, fov, clear = 0) { const k = h / (2 * Math.tan((fov * Math.PI) / 360)); for (const q of [this.smoke, this.glow]) { q.mat.uniforms.clear.value = Math.max(3, clear); } this.smoke.mat.uniforms.scale.value = k; this.glow.mat.uniforms.scale.value = k; }
+  lens(h, fov, clear, fog) { this.far = fog.far; this.smoke.mat.uniforms.fogR.value.set(fog.near, fog.far); const k = h / (2 * Math.tan((fov * Math.PI) / 360)); for (const q of [this.smoke, this.glow]) { q.mat.uniforms.clear.value = Math.max(3, clear); } this.smoke.mat.uniforms.scale.value = k; this.glow.mat.uniforms.scale.value = k; }
 
   /** Air of another color; and dust that is snow. */
   air(c) { for (const q of [this.smoke, this.glow]) { q.mat.uniforms.fogC.value.copy(c); } }
@@ -175,9 +175,9 @@ export class Fx {
       const p = f.at ? f.at() : f, d = Math.hypot(p.x - eye.x, p.z - eye.z);
       f.t -= dt;
       if (f.t > 0) { continue; }
-      if (d > 300) { f.t = 1; continue; }
-      f.t = d > 90 ? 0.34 : f.every;
-      const k = f.k, far = d > 90 ? 1.5 : 1;
+      if (d > this.far) { f.t = 1; continue; }
+      f.t = d > 300 ? 0.8 : d > 90 ? 0.34 : f.every;                    // from far off fewer puffs, and bigger ones
+      const k = f.k, far = d > 300 ? 2.2 : d > 90 ? 1.5 : 1;
       this.smoke.add({ x: p.x + R(-0.5, 0.5) * k, y: p.y + 0.8, z: p.z + R(-0.5, 0.5) * k, vx: 0.9 + R(-0.4, 0.4), vy: R(2, 3.4), vz: 0.4 + R(-0.4, 0.4), drag: 0.12, rise: 0.12, size: 1.1 * k * far, grow: 1.5 * k * far, life: R(3.5, 6), c: [0.13, 0.12, 0.11], to: [0.36, 0.34, 0.32], a: 0.42 });
       if (d < 120) { this.glow.add({ x: p.x + R(-0.7, 0.7) * k, y: p.y + R(0.1, 0.5), z: p.z + R(-0.7, 0.7) * k, vx: 0.2, vy: R(1.5, 3), vz: 0.1, drag: 0.6, size: R(1.3, 2.4) * k, grow: -0.7, life: R(0.4, 0.9), c: [1, 0.62, 0.2], to: [0.9, 0.2, 0.02], a: 1, quick: true }); }
     }

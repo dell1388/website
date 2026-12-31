@@ -10,6 +10,7 @@ import { makeRng, TAU } from './base/core/rng.js';
 import { STAND, worn, M } from './block.js';
 import { Grass } from './country.js';
 import { Mesher, shade, mix, rgb } from './mesh.js';
+import { ROUND } from './far.js';
 import { placed } from './stage.js';
 import { Group, Mesh, MeshLambertMaterial, MeshBasicMaterial, CanvasTexture, SRGBColorSpace, BufferGeometry, Float32BufferAttribute, Matrix4, Quaternion, Vector3 } from './vendor/three.js';
 
@@ -122,10 +123,13 @@ function paint(art, k, trees) {
   for (const t of trees) { if (t.kind === 'fir') { blot(t.x - HX, t.z - HZ, t.r * 0.85, '112,108,98', 0.42); } }
   // the river: gravel and mud along the banks, dark under the water
   g.lineCap = 'round'; g.lineJoin = 'round'; for (const [w, s] of [[RIVER.hw * 2 + 5, 'rgba(176,180,180,0.5)'], [RIVER.hw * 2 + 1, 'rgba(120,116,108,0.75)'], [RIVER.hw * 2 - 4, '#6a675f'], [RIVER.hw * 2 - 10, '#4f5250']]) { g.lineWidth = w; g.strokeStyle = s; trace(g, RIVER.line); }
+  // nobody has driven on past the edge, up the mountain
+  g.save(); g.beginPath(); g.rect(-HX - 8, -HZ - 8, SIZE.w + 16, SIZE.h + 16); g.clip();
   for (const t of TRACKS) {
     g.strokeStyle = 'rgba(172,166,156,0.6)'; g.lineWidth = t.hw * 2 + 1.8; trace(g, t.line); g.strokeStyle = '#a9a196'; g.lineWidth = t.hw * 2 - 0.2; trace(g, t.line);
     g.strokeStyle = 'rgba(104,92,78,0.72)'; g.lineWidth = 0.8; for (const s of [-1.15, 1.15]) { g.beginPath(); for (const p of t.line) { g.lineTo(p.x / M - Math.sin(p.a) * s, p.y / M + Math.cos(p.a) * s); } g.stroke(); }
   }
+  g.restore(); for (const t of TRACKS) { for (const p of t.line) { const x = p.x / M, y = p.y / M; if (Math.abs(x) > HX + 5 && Math.abs(x) < HX + 14) { blot(x, y, 9, '214,219,224', 1); } } }
   for (const a of art) {
     const x = a.x / M - HX, z = a.y / M - HZ;
     if (a.kind === 'crater') { blot(x, z, (a.r / M) * 2.6, '88,78,66', 0.55); blot(x, z, (a.r / M) * 1.5, '58,50,42', 0.85); } else if (a.kind === 'wreck') { blot(x, z, 7, '52,46,40', 0.85); } else if (a.kind === 'house' || a.kind === 'chapel' || a.kind === 'sawmill') { blot(x, z, Math.max(a.w, a.h) / M * 0.95, '140,130,114', 0.5); } else if (a.kind === 'crag') { blot(x, z, 11, '142,142,142', 0.42); } else if (a.kind === 'rock' || a.solid === 'low') { blot(x, z, 5, '130,126,118', 0.4); }
@@ -142,7 +146,8 @@ function soil(canvas) {
       float comb = vn(vec2(uv.x * 0.55 + uv.y * 0.2, uv.y * 2.1 - uv.x * 0.7)), k = 0.92 + 0.09 * big + 0.07 * mid + (comb - 0.5) * 0.13 * clamp(1.0 - w * 1.4, 0.0, 1.0) + (vn(uv * 6.0) - 0.5) * 0.10 * near + (vn(uv * 26.0) - 0.5) * 0.10 * close;
       diffuseColor.rgb *= k * vec3(0.93, 0.955, 1.0);
       // bare rock where it is too steep for snow to lie
-      float bare = smoothstep(0.80, 0.70, up + (vn(uv * 0.21) - 0.5) * 0.16 + (vn(vec2(uv.x * 0.7 + uv.y * 0.3, vWp.y * 0.8)) - 0.5) * 0.12) * step(0.5, vWp.y);
+      float steep = smoothstep(0.90, 0.78, up), lie = up + steep * ((vn(uv * 0.043 + 5.0) - 0.5) * 0.42 + (vn(uv * 0.17) - 0.5) * 0.24 + (vn(vec2(uv.x * 0.5 + uv.y * 0.3, vWp.y * 0.7)) - 0.5) * 0.26);
+      float bare = smoothstep(0.77, 0.67, lie) * step(0.5, vWp.y);
       float band = vn(vec2((uv.x + uv.y) * 0.05, vWp.y * 0.42 + vn(uv * 0.05) * 3.0)), rock = 0.72 + 0.42 * band + (vn(uv * 0.9) - 0.5) * 0.3 * clamp(1.0 - w * 0.6, 0.0, 1.0);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.185, 0.185, 0.195) * rock, bare * 0.94); }`);
 }
@@ -172,7 +177,7 @@ function beyond(group) {
   for (const side of [-1, 1]) { let was = null; for (let i = 0; i < line.length - 1; i++) { for (let q = 0; q < 4; q++) { const u = q / 4, p = line[i], o = line[i + 1], s = (p.s + (o.s - p.s) * u) / M, x = (p.x + (o.x - p.x) * u) / M + HX, z = (p.y + (o.y - p.y) * u) / M + HZ, a = p.a, at = (d) => [x - Math.sin(a) * d * side, WATER + 0.04, z + Math.cos(a) * d * side], now = [at(hw + 0.6), at(hw - shelf(s, side))]; if (was) { m.quad(was[0], now[0], now[1], was[1], [0, 1, 0], SNOW, SNOW, ICE, ICE); } was = now; } } }
   const ice = new Mesh(m.geometry(), new MeshLambertMaterial({ vertexColors: true })); ice.receiveShadow = true; group.add(ice);
   // the valley floor outside, where the river comes in and goes out
-  const e = new Mesher(), F = { x0: -PAST, z0: -PAST, x1: SIZE.w + PAST, z1: SIZE.h + PAST }, R = 520, y = -0.6, flat = (a, b, c, d) => e.quad([a, y, b], [c, y, b], [c, y, d], [a, y, d], [0, 1, 0], '#cfd5da'); flat(F.x0 - R, F.z0 - R, F.x1 + R, F.z0 + 2); flat(F.x0 - R, F.z1 - 2, F.x1 + R, F.z1 + R); flat(F.x0 - R, F.z0, F.x0 + 2, F.z1); flat(F.x1 - 2, F.z0, F.x1 + R, F.z1); group.add(new Mesh(e.geometry(), new MeshLambertMaterial({ vertexColors: true })));
+  const e = new Mesher(), F = { x0: -PAST, z0: -PAST, x1: SIZE.w + PAST, z1: SIZE.h + PAST }, R = ROUND, y = -0.6, flat = (a, b, c, d) => e.quad([a, y, b], [c, y, b], [c, y, d], [a, y, d], [0, 1, 0], '#cfd5da'); flat(F.x0 - R, F.z0 - R, F.x1 + R, F.z0 + 2); flat(F.x0 - R, F.z1 - 2, F.x1 + R, F.z1 + R); flat(F.x0 - R, F.z0, F.x0 + 2, F.z1); flat(F.x1 - 2, F.z0, F.x1 + R, F.z1); group.add(new Mesh(e.geometry(), new MeshLambertMaterial({ vertexColors: true })));
 }
 
 /** Mountains on the skyline, three ranges deep, each paler than the one before it. They go with the eye, like the sky: too far off to come any nearer. */
@@ -220,7 +225,7 @@ function chart(block, canvas, art, trees, k) {
   c.k = k; c.ox = 0; c.oz = 0; return c;
 }
 
-const AIR = { reach: 420, near: 90, haze: '#bfc9d2', high: '#6f8ba6', warm: '#ffe9cc', sun: '#ffe9d0', sunny: 2.75, over: '#b9cde0', under: '#a7b2bd', day: 1.7, snow: true, sky: skyline };
+const AIR = { haze: '#bfc9d2', high: '#6f8ba6', warm: '#ffe9cc', sun: '#ffe9d0', sunny: 2.75, over: '#b9cde0', under: '#a7b2bd', day: 1.7, snow: true, sky: skyline };
 
 export const valley = {
   id: 'valley', name: 'the valley', size: SIZE, past: PAST, air: AIR, lay: layValley, own: OWN, reaches: { crag: 1.5, bridge: 2, timber: 1, chapel: 3, sawmill: 1.5, house: 3, stone: 1.5 }, more: () => [], rock, paint, soil, beyond, chart,
