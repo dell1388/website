@@ -195,8 +195,8 @@ class Game {
 
   play() {
     if (this.state === 'play' || this.state === 'left' || (this.battle && this.battle.phase === 'done')) { return; }
-    this.audio.start(); this.audio.resume(); this.controls.grab();
-    this.controls.tap = false; this.state = 'play'; document.body.classList.add('playing'); $('go').textContent = 'BACK TO THE TANK'; this.last = performance.now();
+    this.audio.start(); this.audio.resume(); this.state = 'play'; document.activeElement?.blur?.(); this.controls.grab();
+    this.controls.tap = false; document.body.classList.add('playing'); $('go').textContent = 'BACK TO THE TANK'; this.last = performance.now();
     if (!this.welcomed) { this.welcomed = true; this.say('The Motor Pool', 'shoot a tank to take it · stand on a pad to open its page'); this.room = 'hub'; }
   }
 
@@ -236,7 +236,9 @@ class Game {
     const ms = t - this.last; this.last = t;
     if (ms <= 0) { return; }
     let dt = Math.min(0.1, ms / 1000);
-    if (this.state === 'play') {
+    const still = this.state === 'play' && this.controls.still(); if (still && !this.stillT) { this.stillT = t; } else if (!still) { this.stillT = 0; }
+    if (still && t - this.stillT > 400 && this.stillT > 0) { this.stillT = -1; this.say('One moment', 'the browser is giving the mouse back'); }
+    if (this.state === 'play' && !still) {
       this._look(dt);
       // whole ticks only; what is left over says how far between the last two of them this picture is
       this.spare = (this.spare || 0) + dt; let n = 0;

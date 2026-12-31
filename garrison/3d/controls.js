@@ -1,15 +1,17 @@
 /** Keys, mouse and touch, boiled down to: drive, turn, look, fire, scope, map. */
 import { clamp } from './base/core/rng.js';
 
+const PATIENCE = 2200;                                                  // ms to go on asking for the mouse
+
 export class Controls {
   constructor(view, on) {
     this.view = view; this.on = on;
     this.keys = new Set(); this.look = [0, 0]; this.wheel = 0;
     this.firing = false; this.hold = false; this.toggled = false;
-    this.stick = [0, 0]; this.touch = false; this.locked = false; this.drag = null; this.noLock = false; this.loose = false;
+    this.stick = [0, 0]; this.touch = false; this.locked = false; this.drag = null; this.noLock = false; this.loose = false; this.raw = true; this.had = false; this.waiting = false; this.asking = null;
     const keys = { KeyW: 1, KeyA: 1, KeyS: 1, KeyD: 1, ArrowUp: 1, ArrowDown: 1, ArrowLeft: 1, ArrowRight: 1, Space: 1, ShiftLeft: 1, ShiftRight: 1, Tab: 1 };
     addEventListener('keydown', (e) => {
-      if (e.ctrlKey || e.metaKey || e.altKey) { return; }
+      if (e.ctrlKey || e.metaKey || e.altKey) { if (on.playing() && (e.key === 'Alt' || /^Key[ASDF]$/.test(e.code))) { e.preventDefault(); } return; }       // not the browser's menu, or its save, bookmark and search, by a slip while driving
       if (keys[e.code] && on.playing()) { e.preventDefault(); }
       if (e.repeat) { return; }
       this.keys.add(e.code); if (e.code === 'Space') { this.tap = true; }
@@ -27,11 +29,15 @@ export class Controls {
       if ((e.code === 'Escape' || e.code === 'KeyP') && !this.locked) { on.pause(); }
     });
     addEventListener('keyup', (e) => { this.keys.delete(e.code); if (e.code === 'KeyX' && this.loose) { this.take(); } });
-    addEventListener('blur', () => { this.keys.clear(); this.firing = this.hold = false; if (this.loose) { this.setLoose(false); on.pause(); } });
+    addEventListener('blur', () => { this.keys.clear(); this.firing = this.hold = false; if (!this.touch && on.playing()) { this.setLoose(false); on.pause(); } });
+    // while you play the mouse is the gun's: no menu, no selecting, dragging or scrolling by the middle button, and its side buttons don't leave the page
+    const mute = (e) => { if (on.playing()) { e.preventDefault(); } }; for (const k of ['contextmenu', 'selectstart', 'dragstart', 'auxclick']) { document.addEventListener(k, mute); }
+    for (const k of ['mousedown', 'mouseup', 'pointerdown', 'pointerup']) { document.addEventListener(k, (e) => { if (e.button === 1 || e.button > 2) { mute(e); } }); }
 
     view.addEventListener('mousedown', (e) => {
       if (this.touch || !on.playing() || this.loose) { return; }
-      if (!this.locked && !this.noLock) { this.grab(); }
+      if (!this.locked && !this.noLock) { this.grab(); return; }                          // this click only takes the mouse
+      if (this.noLock) { this._ask(); }                  // perhaps it does by now
       if (e.button === 0) { this.firing = this.tap = true; }
       if (e.button === 2) { this.hold = true; }
     });
@@ -45,31 +51,47 @@ export class Controls {
     view.addEventListener('wheel', (e) => { e.preventDefault(); this.wheel += Math.sign(e.deltaY); }, { passive: false });
     document.addEventListener('pointerlockchange', () => {
       const was = this.locked; this.locked = document.pointerLockElement === view;
+      if (this.locked) { this.asking = null; this.waiting = this.noLock = false; this.had = true; this.look = [0, 0]; if (!on.playing() || this.loose) { this.locked = false; document.exitPointerLock(); } return; }
       if (was && !this.locked && !this.loose) { this.firing = this.hold = false; on.pause(); }
     });
-    document.addEventListener('pointerlockerror', () => { if (!this.back) { this.noLock = true; } });
+    document.addEventListener('pointerlockerror', () => { setTimeout(() => this.no?.()); });                       // after the promise, where there is one: that one says why
     this._touches();
   }
 
-  /** Take the mouse. Where a browser won't give it, plain movement and the screen's edges steer instead. */
+  /**
+   * Take the mouse, for as long as you play. A browser may refuse for a second or so after Esc: it is asked again until it gives in, and the game stands still
+   * meanwhile (`still`). One that has given it before and now won't stops the game; one that never does gets plain movement and the screen's edges to steer by.
+   */
   grab() {
-    if (this.touch) { return; }
-    try { const p = this.view.requestPointerLock?.(); p?.catch?.(() => { this.noLock = !this.locked; }); if (!this.view.requestPointerLock) { this.noLock = true; } } catch (e) { this.noLock = true; }
+    if (this.touch || this.locked) { return; }
+    if (!this.view.requestPointerLock) { this.noLock = true; return; }
+    if (!this.waiting) { this.waiting = true; this.since = performance.now(); } this._ask();
   }
 
-  release() { this.setLoose(false); if (document.pointerLockElement) { document.exitPointerLock(); } }
+  _ask() {
+    if (this.asking) { return; } const mine = this.asking = {};
+    const no = this.no = (e) => {
+      if (this.asking !== mine) { return; } this.asking = null; const plain = this.raw && e?.name === 'NotSupportedError'; if (plain) { this.raw = false; }
+      if (!this.waiting) { return; } if (plain) { this._ask(); return; }                    // no raw movement here: the plain kind, then
+      if (performance.now() - this.since < PATIENCE) { setTimeout(() => { if (this.waiting) { this._ask(); } }, 110); return; }
+      this.waiting = false; if (this.had) { this.on.pause(); } else { this.noLock = true; }
+    };
+    // `unadjustedMovement`: as the hand moves it, without the pointer's acceleration
+    try { const p = this.view.requestPointerLock(this.raw ? { unadjustedMovement: true } : undefined); if (p && p.then) { p.then(() => { if (this.asking === mine) { this.asking = null; } }, no); } else { setTimeout(no, 600); } } catch (e) { no(e); }
+  }
+
+  /** Every frame of play. True: the mouse isn't in the game's hands yet, stand still. */
+  still() { if (this.touch || this.locked || this.noLock || this.loose) { return false; } if (!this.waiting) { this.grab(); } return this.waiting; }
+
+  release() { this.setLoose(false); this.waiting = false; if (document.pointerLockElement) { document.exitPointerLock(); } }
 
   setLoose(on) { if (this.loose !== on) { this.loose = on; this.last = this.edge = null; this.on.loose(on); } }
 
   /** The pointer is yours for as long as the key is down. The game goes on. */
-  free() { this.setLoose(true); this.firing = this.hold = false; this.look = [0, 0]; if (document.pointerLockElement) { document.exitPointerLock(); } }
+  free() { this.setLoose(true); this.waiting = false; this.firing = this.hold = false; this.look = [0, 0]; if (document.pointerLockElement) { document.exitPointerLock(); } }
 
-  /** And back into the game. A browser may refuse for a moment after letting go: ask again, and after that the next click takes it. */
-  take(tries = 12) {
-    this.setLoose(false); if (this.touch || this.noLock || this.locked || !this.on.playing()) { this.back = false; return; }
-    this.back = true; const again = () => { if (!this.back) { return; } if (tries > 1 && !this.loose) { setTimeout(() => { if (!this.loose) { this.take(tries - 1); } }, 130); } else { this.back = false; } };
-    try { const p = this.view.requestPointerLock(); if (p && p.then) { p.then(() => { this.back = false; }, again); } else { setTimeout(() => { if (this.locked) { this.back = false; } else { again(); } }, 60); } } catch (e) { again(); }
-  }
+  /** And back into the game. */
+  take() { this.setLoose(false); if (this.on.playing() && !this.noLock) { this.grab(); } }
 
   _touches() {
     const pad = document.getElementById('pad'), nub = document.getElementById('nub'), fire = document.getElementById('tFire'), scope = document.getElementById('tScope');
