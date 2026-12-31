@@ -232,7 +232,7 @@ export class Audio {
     const tracks = amp(0, this.mix), links = loop(this._links(), filter('lowpass', 2200, 0.5, tracks));
     // a gas turbine has no beat at all: a roar, and two whistles that take their time to wind up
     const jet = amp(0, this.mix), roar = filter('bandpass', 420, 0.55, amp(1, jet)); loop(this.brown, amp(2.4, roar)); loop(this.white, amp(0.35, roar));
-    const whine = [1, 1.51].map((k) => { const o = c.createOscillator(); o.type = 'sine'; o.connect(amp(k === 1 ? 0.13 : 0.05, jet)); o.start(); return [o, k]; });
+    const whine = [1, 1.51].map((k) => { const o = c.createOscillator(); o.type = 'sine'; o.connect(amp(k === 1 ? 0.07 : 0.027, jet)); o.start(); return [o, k]; });
     this.engine = { gain, tone, low, high, works, hiss, tracks, links, jet, roar, whine, kind: '', runs: [] };
   }
 
@@ -271,7 +271,7 @@ export class Audio {
     set(e.links.playbackRate, 0.4 + speed01 * 1.9); set(e.tracks.gain, speed01 * (0.03 + speed01 * 0.05));
     const spool = 0.3 + revs * 0.65;
     for (const [o, k] of e.whine) { set(o.frequency, (700 + spool * 1900) * k, 0.55); }
-    set(e.roar.frequency, 260 + spool * 560, 0.4); set(e.jet.gain, jet * (0.08 + spool * 0.21), 0.35);
+    set(e.roar.frequency, 260 + spool * 560, 0.4); set(e.jet.gain, jet * (0.012 + spool * 0.16), 0.35);     // steady, so it is kept under the pistons, which beat
     if (t > this.nextRumble) {
       if (this.nextRumble) { this._farGuns(t); }
       this.nextRumble = t + 5 + Math.random() * 11;
@@ -328,7 +328,7 @@ export class Audio {
   /** Your gun: `spec.voice` if the tank has one of its own, or the voice for its caliber. */
   fire(spec) {
     if (!this.ctx) { return; }
-    this._shot(this.ctx.currentTime, voice(spec), 1);
+    this._shot(this.ctx.currentTime, voice(spec), spec.loud || 1);
   }
 
   /** Someone else's gun, `d` px away: later, duller and more echo the farther off it is. */
@@ -338,7 +338,7 @@ export class Audio {
     const dull = this.ctx.createBiquadFilter(); dull.type = 'lowpass'; dull.frequency.value = 300 + 4200 * near * near;
     dull.connect(this.blast);
     const s = this.ctx.createGain(); s.gain.value = 0.5 - near * 0.35; dull.connect(s); s.connect(this.echo);
-    this._shot(t, voice(spec), 0.66 * near, { out: dull, air: near * near });
+    this._shot(t, voice(spec), 0.66 * near * (spec.loud || 1), { out: dull, air: near * near });
   }
 
   /** A tank going up: two blasts, a long roll, bits raining after. */

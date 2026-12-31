@@ -13,6 +13,7 @@
  *   engine   { cyl, idle, max, rough }: cylinders, revs a minute, how uneven it runs (core/audio.js)
  *   turbine  a gas turbine instead: a roar and a whistle
  *   voice    a gun sound of its own (core/audio.js VOICES); otherwise the caliber picks one
+ *   loud     how loud the gun is, 1 if not given: less for one that fires so fast that its shots pile up
  *   hull, turret   [front, sides, rear] plate in mm; no `turret` means there isn't one; on a tank with fixedTurret it is the casemate
  *   slope    { hull, turret }: degrees the front plate leans back from upright
  *   gun      caliber, mm (how it sounds)   pen   mm of plate it goes through
@@ -124,7 +125,7 @@ export const PLAYER_TANKS = {
     name: 'HSTV-L', nation: 'USA', kind: 'Light', role: 'Light tank · 75 mm autocannon',
     tip: 'Very fast, never stops firing, made of foil. Get round behind them.',
     cls: 'light', camo: 0.23, view: 170,
-    hp: 1500, speed: 370, turn: 1.6, ford: 1.07, reload: 0.35, damage: 300, r: 15, muzzle: 44, shell: 1463, traverse: 9, turbine: true,
+    hp: 1500, speed: 370, turn: 1.6, ford: 1.07, reload: 0.35, damage: 300, r: 15, muzzle: 44, shell: 1463, traverse: 9, turbine: true, loud: 0.3,
     hull: [38, 38, 25], turret: [25, 25, 25], slope: { hull: 80 }, gun: 75, pen: 273, round: 'XM885', ammo: 'apfsds',
     also: [{ ammo: 'he', round: 'XM884', pen: 18, damage: 330, shell: 750 }],
   },
