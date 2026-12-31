@@ -4,12 +4,12 @@
  * The third place where the 5v5 is fought, the largest, 880 by 680 m, in high summer: a gulch with an old town on its floor. Each side starts on
  * the slope of its own, one facing the other, and goes down into the town or round it. This file is its plan; summer.js puts it up.
  *
- *   the slopes      in the west and in the east, vines in tiers down them and terrace walls between. The starts lie half way down, and the
- *                   town hides them from each other
+ *   the slopes      in the west and in the east, bare and smooth from the cliffs down to the first houses. The starts lie half way down: from there
+ *                   the two sides see each other over the roofs and are in range at once
  *   the cliffs      a wall of rock along the top of both slopes and across the north: nobody gets up there, and there the map ends
  *   the old town    on the level floor of the gulch: four-cornered more or less, and nobody ever planned it. Crooked lanes that don't meet where
- *                   you would expect, a market square with a bell tower, two small yards. Its houses stand two to four storeys high
- *   the brook       dry in summer: from the north down past the town's west side and out in the south, a bed to drive along unseen
+ *                   you would expect, a market square with a bell tower, two small yards. Its houses stand two and three storeys high
+ *   the brook       dry in summer: from below the town out in the south, a bed to drive along unseen
  *   the church      on a hill of its own, south of the town: it looks down into the lanes and over all the open ground
  *   the open south  wide country on both sides of that hill: a wine farm and folds in the west, olive groves, an old press and a ruined watchtower in the east
  *
@@ -31,8 +31,8 @@ export const PAST = 190;
 
 /** Where the five of each side stand before the start: [x, z, facing]. The middle one is yours. */
 const STARTS = [
-  [-312, -196, 0.12], [-319, -160, 0.06], [-323, -124, 0], [-323, -92, -0.06], [-320, -60, -0.12],
-  [310, -198, Math.PI - 0.12], [319, -162, Math.PI - 0.06], [322, -126, Math.PI], [322, -93, Math.PI + 0.06], [320, -61, Math.PI + 0.12],
+  [-265, -196, 0.12], [-272, -160, 0.06], [-276, -124, 0], [-276, -92, -0.06], [-273, -60, -0.12],
+  [264, -198, Math.PI - 0.12], [272, -162, Math.PI - 0.06], [275, -126, Math.PI], [275, -93, Math.PI + 0.06], [273, -61, Math.PI + 0.12],
 ];
 
 /** The foot of the cliffs, from the south-west round the north to the south-east. It runs on past the edge of the map at either end. */
@@ -41,13 +41,17 @@ export const CLIFF = line([[-660, 190], [-560, 130], [-486, 96], [-440, 66], [-4
 const LID = [...CLIFF.map((p) => [p.x / M, p.y / M]), [900, 196], [900, -900], [-900, -900], [-900, 190]], LX = Float64Array.from(LID, (p) => p[0]), LZ = Float64Array.from(LID, (p) => p[1]);
 const past = (x, z) => { if (z > 196) { return false; } let c = false; for (let i = 0, j = LX.length - 1; i < LX.length; j = i++) { const a = LZ[i], b = LZ[j]; if (a > z !== b > z && x < ((LX[j] - LX[i]) * (z - a)) / (b - a) + LX[i]) { c = !c; } } return c; };
 export const beyond = (x, z) => (past(x, z) ? 1 : -1) * off(CLIFF, x, z, 500);
-/** How high the slope below it is, m, from one end of the cliff to the other: [m along, m]. Next to nothing in the north. */
-const RISE = (() => { const at = (x, z) => nearLine(CLIFF, x * M, z * M).s / M; return [[0, 7], [at(-440, 66), 9], [at(-408, -30), 14], [at(-396, -206), 14], [at(-322, -286), 6], [at(-186, -291), 1.5], [at(178, -303), 1.5], [at(316, -276), 6], [at(392, -190), 14], [at(402, -12), 14], [at(440, 72), 9], [CLIFF.total / M, 7]]; })();
-const rise = (s) => { let i = 1; while (i < RISE.length - 1 && RISE[i][0] < s) { i++; } const [a, p] = RISE[i - 1], [b, q] = RISE[i]; return p + (q - p) * soft(s, a, b); };
-const FOOT = 138;
+/**
+ * The two slopes, as the owner asked (December 2026): from the cliff down to the edge of the town in one smooth run, and nothing on them, no cover, no tree.
+ * Both sides look over the roofs and can fire on each other from where they start. m from the middle where it begins and where it is at its highest; m high.
+ */
+export const SLOPE = { foot: 146, top: 400, high: 30, south: 36 };
+/** Is this on one of them? Nothing is put there but the roads. */
+export const bare = (x, z) => z < SLOPE.south && Math.abs(x) >= 138;
+const climb = (x) => { const u = Math.max(0, Math.min(1, (Math.abs(x) - SLOPE.foot) / (SLOPE.top - SLOPE.foot))), e = 0.25; return SLOPE.high * (u < e ? (u * u) / (2 * e) : u - e / 2) / (1 - e / 2); };
 
-/** The dry brook: down its middle; `hw`: m from there to the top of its bank; m deep. */
-export const BROOK = { line: line([[-196, -296], [-186, -262], [-170, -204], [-178, -140], [-160, -76], [-150, -14], [-124, 46], [-98, 96], [-104, 152], [-84, 214], [-40, 262], [-22, 330], [6, 420], [10, 600]], 40), hw: 9, deep: 1.6 };
+/** The dry brook, from a spring below the town: down its middle; `hw`: m from there to the top of its bank; m deep. */
+export const BROOK = { line: line([[-134, 44], [-118, 64], [-98, 96], [-104, 152], [-84, 214], [-40, 262], [-22, 330], [6, 420], [10, 600]], 40), hw: 9, deep: 1.6 };
 
 /** The town: about where its last houses stand. */
 export const TOWN = [[-134, -214], [-92, -236], [-20, -228], [52, -240], [126, -226], [140, -168], [132, -96], [142, -44], [92, -24], [30, -32], [-30, -20], [-96, -28], [-132, -52], [-124, -120]];
@@ -81,24 +85,22 @@ export const TRACKS = [
 /** [x, z, half length, half width, height, which way it lies]: flat on top, running out softly; below zero, a hollow. */
 const HILLS = [
   [10, 134, 104, 84, 18, 0.15], [-22, 122, 13, 11, -1.8, 0],                                                                        // the church's hill, and a dip in its shoulder
-  [-236, -40, 32, 46, 4.2, 0.2], [-232, -198, 34, 24, 3.6, 0.6], [214, -44, 30, 42, 4, -0.25], [220, -196, 38, 22, 3.8, -0.5], [196, 6, 40, 20, 3.4, 0.2],       // on the floor of the gulch: something to drive behind
   [-330, 232, 70, 58, 9, 0.4], [-176, 268, 62, 34, 7.5, -0.2], [-200, 146, 36, 24, 4.5, 0.4], [-372, 122, 46, 40, 6, 0], [-108, 312, 44, 28, 5.5, 0.1],          // the south-west
   [336, 262, 60, 50, 10.5, -0.5], [176, 292, 66, 34, 7, 0.15], [232, 126, 44, 30, 6, -0.4], [380, 150, 40, 50, 6, 0.1], [90, 300, 34, 26, 5, 0],               // the south-east
   [-560, 330, 110, 150, 17, 0.2], [570, 340, 110, 160, 20, -0.2], [-180, 500, 200, 76, 15, 0.1], [220, 510, 220, 80, 18, -0.08],                            // past the edge, to look at
 ];
 
-/** Vines. Tiers along the slopes: [from, to: m along the cliff from its western end; from, to: m below it]. And fields: [x, z, w, d, the way the rows run]. Nothing stops there. */
 const mark = (x, z) => nearLine(CLIFF, x * M, z * M).s / M;
-export const TIERS = [[-419, 40, -412, -2], [-409, -8, -410, -48], [-410, -58, -409, -104], [-405, -140, -399, -186], [-396, -200, -376, -246], [392, -190, 372, -232], [405, -136, 396, -178], [407, -64, 406, -106], [402, -6, 405, -54], [430, 58, 404, 8]].flatMap(([a, b, c, d], i) => [[9, 28], [40, 50], [70, 92], [102, 124]].filter((_, k) => (i * 7 + k * 3) % 8 !== 0).map(([p, q]) => { const s = mark(a, b), t = mark(c, d); return [Math.min(s, t), Math.max(s, t), p, q]; }));
-export const VINES = [[-322, 236, 92, 50, 0.4], [-178, 274, 82, 38, -0.2], [-204, 138, 46, 30, 0.4], [-214, 32, 60, 30, 0.35], [334, 72, 50, 58, 0.1], [186, 296, 80, 30, 0.15], [-376, 300, 60, 44, -0.2]];
+/** Fields of vines: [x, z, w, d, the way the rows run]. Nothing stops there. */
+export const VINES = [[-322, 236, 92, 50, 0.4], [-178, 274, 82, 38, -0.2], [-204, 138, 46, 30, 0.4], [334, 72, 50, 58, 0.1], [186, 296, 80, 30, 0.15], [-376, 300, 60, 44, -0.2]];
 /** Woods and groves: [x, z, half length, half width, turn, kind]. */
-const GROVES = [[258, 172, 46, 26, -0.4, 'olive'], [344, 292, 44, 26, -0.5, 'olive'], [206, 98, 26, 15, 0.1, 'olive'], [-396, 208, 26, 40, 0.1, 'pine'], [-128, 300, 32, 16, 0.1, 'olive'], [116, 268, 24, 20, 0.2, 'pine'], [400, 210, 22, 44, 0, 'pine'], [-250, -254, 30, 14, 0.4, 'pine'], [236, -262, 34, 14, -0.1, 'pine'], [-226, -6, 16, 14, 0, 'olive'], [-60, 176, 16, 20, 0.2, 'pine'], [-360, 40, 14, 20, 0.2, 'pine'], [364, 6, 14, 18, 0.2, 'pine'], [188, -78, 12, 20, 0.2, 'olive'], [-206, -92, 11, 18, 0.1, 'olive']];
+const GROVES = [[258, 172, 46, 26, -0.4, 'olive'], [344, 292, 44, 26, -0.5, 'olive'], [206, 98, 26, 15, 0.1, 'olive'], [-396, 208, 26, 40, 0.1, 'pine'], [-128, 300, 32, 16, 0.1, 'olive'], [116, 268, 24, 20, 0.2, 'pine'], [400, 210, 22, 44, 0, 'pine'], [-60, 176, 16, 20, 0.2, 'pine'], [-360, 40, 14, 20, 0.2, 'pine']];
 
 /** Buildings by hand: [kind, x, z, w, d, turn]. */
 const HOUSES = [
   ['church', 14, 122, 12, 25, 0.35],
   ['farm', -226, 178, 26, 11, 0.12], ['farm', -248, 158, 11, 18, 0.12], ['barn', -196, 197, 14, 9, 0.12], ['press', 196, 206, 16, 10, -0.35], ['barn', 178, 186, 11, 8.5, -0.35],                // the wine farm; the olive press
-  ['barn', -196, -160, 13, 9, 0.25], ['barn', 190, -152, 12, 9, -0.2], ['barn', -192, 58, 12, 9, -0.1], ['barn', 246, 24, 13, 9, 0.15], ['barn', -62, 52, 11, 8.5, 0.4], ['barn', 112, 20, 12, 9, -0.2],
+  ['barn', -192, 58, 12, 9, -0.1], ['barn', -62, 52, 11, 8.5, 0.4], ['barn', 112, 20, 12, 9, -0.2],
 ];
 /** What is left of the watchtower: [x, z, radius]. */
 export const RUIN = [340, 250, 5];
@@ -106,9 +108,8 @@ export const RUIN = [340, 250, 5];
 const COVER = [
   // round the church
   ['lowwall', -4, 98, 12, 0.2], ['lowwall', -14, 142, 12, 1.4], ['lowwall', 30, 158, 11, 2.9], ['lowwall', 46, 108, 12, 1.1], ['lowwall', -48, 118, 12, 1.5], ['lowwall', -8, 178, 12, 0.2], ['lowwall', 78, 150, 12, 1.7], ['lowwall', 14, 76, 12, 3.0], ['lowwall', 60, 182, 12, 2.6], ['lowwall', -44, 154, 11, 1.2],
-  // before the town, west and east
-  ['lowwall', -204, -96, 12, 1.5], ['lowwall', -210, -148, 12, 1.65], ['lowwall', -238, -70, 12, 1.4], ['lowwall', -252, -172, 12, 1.8], ['logs', -226, -112, 9, 1.4], ['bank', -200, -28, 11, 1.4], ['lowwall', -262, -14, 12, 1.2], ['lowwall', -212, -224, 11, 1.9], ['bank', -150, -136, 11, 1.5], ['lowwall', -148, -42, 12, 1.3], ['bank', -152, -206, 11, 1.7], ['lowwall', -240, -128, 11, 1.55], ['lowwall', -118, 6, 11, 0.9],
-  ['lowwall', 192, -98, 12, 1.6], ['lowwall', 198, -142, 12, 1.5], ['lowwall', 176, -168, 11, 1.7], ['lowwall', 236, -78, 12, 1.7], ['lowwall', 246, -164, 12, 1.35], ['logs', 222, -108, 9, 1.8], ['bank', 184, -40, 11, 1.7], ['lowwall', 168, -20, 11, 1.4], ['lowwall', 254, -22, 12, 1.9], ['lowwall', 206, -226, 11, 1.2], ['bank', 166, -216, 11, 1.6],
+  // below the town
+  ['lowwall', -118, 6, 11, 0.9],
   // the open south
   ['lowwall', -262, 130, 12, 0.2], ['lowwall', -180, 122, 12, 1.0], ['bank', -146, 186, 11, 1.5], ['lowwall', -220, 246, 12, 0.3], ['lowwall', -146, 246, 11, 1.4], ['lowwall', -306, 196, 12, 1.0], ['logs', -128, 124, 9, 0.7], ['bank', -338, 150, 11, 1.4], ['bank', -60, 246, 11, 0.4],
   ['lowwall', 134, 130, 12, 1.4], ['lowwall', 226, 156, 12, 2.7], ['bank', 146, 244, 11, 0.9], ['lowwall', 206, 262, 12, 2.9], ['lowwall', 300, 236, 12, 2.0], ['lowwall', 296, 118, 12, 1.4], ['logs', 116, 168, 9, 2.2], ['bank', 90, 250, 11, 2.6], ['lowwall', 268, 84, 12, 0.5],
@@ -116,12 +117,12 @@ const COVER = [
 /** In the lanes: carts and crates somebody left there: [x, z, facing]. */
 const CARTS = [[16, -96, 0.5], [-16, -118, 1.3], [92, -186, 0.2], [-86, -68, 0.9], [-74, -186, 0.3], [30, -186, 0.5], [-18, -206, 1.7]];
 /** What was left here by the last ones: [x, z, facing]. */
-const WRECKS = [[-166, -92, 0.4], [168, -128, 2.6], [-66, 28, 1.0], [84, 60, 2.2], [-262, 96, 0.3], [150, 190, 1.2], [20, 262, 3.0], [-140, -238, 0.2], [146, -246, 2.9]];
+const WRECKS = [[-66, 28, 1.0], [84, 60, 2.2], [-262, 96, 0.3], [150, 190, 1.2], [20, 262, 3.0]];
 /** Boulders: [x, z, radius m]. */
-const ROCKS = [[-286, -66, 3], [-280, -186, 3.2], [284, -62, 3], [274, -196, 3.2], [-156, 20, 2.8], [146, -4, 2.8], [-120, 236, 3.2], [-318, 292, 3.4], [218, 190, 2.8], [300, 296, 3.2], [58, 262, 3], [-70, 118, 2.8], [96, 118, 3], [-386, 90, 3], [380, 108, 3.2], [-54, -276, 3], [82, -280, 3], [-404, 262, 3], [404, 290, 3]];
+const ROCKS = [[-120, 236, 3.2], [-318, 292, 3.4], [218, 190, 2.8], [300, 296, 3.2], [58, 262, 3], [-70, 118, 2.8], [96, 118, 3], [-386, 90, 3], [380, 108, 3.2], [-54, -276, 3], [82, -280, 3], [-404, 262, 3], [404, 290, 3]];
 
 /** Names on the big map. */
-export const PLACES = [['The market', 0, -84], ['The church', 14, 146], ['The wine farm', -226, 210], ['The press', 200, 226], ['The watchtower', 340, 270], ['The brook', -148, 0]];
+export const PLACES = [['The market', 0, -84], ['The church', 14, 146], ['The wine farm', -226, 210], ['The press', 200, 226], ['The watchtower', 340, 270], ['The brook', -104, 196]];
 
 /**
  * How the crews go about it (bots.js): [x, z] in metres from lookout to lookout, three ways of each kind for those who start in the north, the middle
@@ -149,12 +150,13 @@ const ROUTES = {
 function raw() {
   const hills = HILLS.map(([x, z, l, w, a, r]) => [x, z, l, w, a, Math.cos(r), Math.sin(r), Math.max(l, w)]), box = bbox(TOWN);
   return (x, z) => {
-    let y = 1.2 + (noise(x / 74 + 3, z / 74) - 0.5) * 2.6 + (noise(x / 31, z / 31 + 8) - 0.5) * 1.1;
-    const n = nearLine(CLIFF, x * M, z * M), out = past(x, z) ? n.d / M : -n.d / M, h = rise(n.s / M), top = h * (out > 0 ? 1 : 1 - soft(-out, 8, FOOT)); y += top;
+    const south = soft(z, SLOPE.south - 16, SLOPE.south + 84), even = soft(Math.abs(x), 136, 190) * (1 - south);                      // no bump on the slopes: a hull would hide behind it
+    let y = 1.2 + ((noise(x / 74 + 3, z / 74) - 0.5) * 2.6 + (noise(x / 31, z / 31 + 8) - 0.5) * 1.1) * (1 - even);
+    const n = nearLine(CLIFF, x * M, z * M), out = past(x, z) ? n.d / M : -n.d / M; y += climb(x) * (1 - south) + 8 * (out > 0 ? 1 : 1 - soft(-out, 8, 138)) * south;
     for (const [cx, cz, l, w, a, c, s, R] of hills) { const ex = x - cx, ez = z - cz; if (ex > R || ex < -R || ez > R || ez < -R) { continue; } const u = (ex * c + ez * s) / l, v = (ez * c - ex * s) / w, d = u * u + v * v; if (d < 1) { y += a * (1 - d) * (1 - d); } }
     // the town lies level, at the bottom of it all
     const e = Math.max(box.x0 - x, x - box.x1, 0), f = Math.max(box.y0 - z, z - box.y1, 0); y = 0.6 + (y - 0.6) * soft(Math.hypot(e, f), 4, 52);
-    const b = off(BROOK.line, x, z, 30); if (b < 24 && out < 0) { y -= BROOK.deep * (1 - soft(b, 2.5, BROOK.hw + 1.5)) * soft(-out, 2, 20); }
+    const b = off(BROOK.line, x, z, 30); if (b < 24 && out < 0) { y -= BROOK.deep * (1 - soft(b, 2.5, BROOK.hw + 1.5)) * soft(-out, 2, 20) * soft(z, 40, 84); }
     if (out > 0) { const g = 1 - Math.abs(noise(x / 60 + 5, z / 60) * 2 - 1); y += 15 * soft(out, 0, 13) + (9 + 16 * g) * soft(out, 12, 120); }
     return -1 + (y + 1) * soft(Math.min(HX + PAST - Math.abs(x), HZ + PAST - Math.abs(z)), 4, 70);
   };
@@ -191,7 +193,7 @@ export function layVineyard() {
     if (!inside(TOWN, x, z) || open(x, z) || lane(x, z) < Math.min(w, d) / 2 - 1) { return false; } const c = Math.cos(a), s = Math.sin(a); for (const u of [-1, -0.5, 0, 0.5, 1]) { for (const v of [-1, 0, 1]) { const X = x + (u * w * c - v * d * s) / 2, Z = z + (u * w * s + v * d * c) / 2; if (lane(X, Z) < 0.2 || open(X, Z) || !inside(TOWN, X, Z)) { return false; } } }
     // against its neighbours or a tank's width off: nothing to get wedged in
     const p = rectPoly(...px(x, z), w * M, d * M, a); if (near(p, 0.15 * M) || near(p, 5.6 * M) !== near(p, 1.4 * M) || !fits(x, z, w, d, a, { gap: 0.15, road: 1 })) { return false; }
-    put('casa', x, z, w, d, a, '', { floors: d < 7 || w < 7 ? 2 : rng.pick([2, 3, 3, 3, 4, 4]), tone: Math.floor(rng() * 7) }); built.push(world.solids[world.solids.length - 1]); rows.push({ x, z, w, d, a }); return true;
+    put('casa', x, z, w, d, a, '', { floors: d < 7 || w < 7 ? 2 : rng.pick([2, 2, 3, 3, 3, 3]), tone: Math.floor(rng() * 7) }); built.push(world.solids[world.solids.length - 1]); rows.push({ x, z, w, d, a }); return true;
   };
   for (const s of LANES) { for (const side of rng() < 0.5 ? [-1, 1] : [1, -1]) { for (let m = 2; m < s.line.total / M - 2;) {
     let done = 0; for (let t = 0; t < 9 && !done; t++) {
@@ -211,16 +213,14 @@ export function layVineyard() {
   for (const [kind, x, z, w, d, a] of HOUSES) { put(kind, x, z, w, d, a, ''); lot(x, z, w, d, a); }
   { const [x, z, r] = RUIN; put('ruin', x, z, r * 2, r * 2, 0, '', { r: r * M }, Array.from({ length: 10 }, (_, i) => [Math.cos((i / 10) * TAU) * r, Math.sin((i / 10) * TAU) * r])); lot(x, z, r * 2, r * 2, 0); }
   for (const [k, x, z, l, a] of COVER) { low(k, x, z, l, a); }
-  // terrace walls across the slopes, with gaps to drive through: cover on the way down
-  for (const [m, step, shift] of [[33, 34, 0], [84, 31, 12], [112, 35, 4]]) { for (const [a, b] of [[mark(-440, 66), mark(-346, -272)], [mark(340, -262), mark(440, 72)]]) { for (let s = a + shift; s < b; s += step + rng.range(-4, 4)) { const p = pointAt(CLIFF, s * M), x = p.x / M - Math.sin(p.a) * m, z = p.y / M + Math.cos(p.a) * m, l = rng.range(10, 13); if (fits(x, z, l, 1.5, p.a, { gap: 9, road: 2, start: 10 })) { low('lowwall', x, z, l, p.a); } } } }
   for (const [x, z, a] of WRECKS) { put('wreck', x, z, 6.8, 3.5, a, ''); }
   for (const [x, z, r] of ROCKS) { rock(x, z, r); }
   for (let i = 0; i < 1100; i++) {
-    const x = rng.range(-HX + 16, HX - 16), z = rng.range(16 - HZ, HZ - 14), a = rng() * Math.PI, l = rng.range(8, 11), roll = rng(); if (inside(TOWN, x, z) || off(BROOK.line, x, z, 20) < 14 || !fits(x, z, l, 3, a, { gap: 27, road: 3 })) { continue; }
+    const x = rng.range(-HX + 16, HX - 16), z = rng.range(16 - HZ, HZ - 14), a = rng() * Math.PI, l = rng.range(8, 11), roll = rng(); if (bare(x, z) || inside(TOWN, x, z) || off(BROOK.line, x, z, 20) < 14 || !fits(x, z, l, 3, a, { gap: 27, road: 3 })) { continue; }
     if (roll < 0.28) { rock(x, z, rng.range(2.2, 3.4)); } else { low(roll < 0.72 ? 'lowwall' : roll < 0.86 ? 'logs' : 'trunk', x, z, l, a); }
   }
   for (let i = 0; i < 90; i++) {
-    const x = rng.range(-HX, HX), z = rng.range(-HZ, HZ), r = 1.1 + rng() ** 2 * 2; if (inside(TOWN, x, z) || beyond(x, z) > -14 || off(BROOK.line, x, z, 20) < 12 || world.trackGap(x, z) < r + 1) { continue; }
+    const x = rng.range(-HX, HX), z = rng.range(-HZ, HZ), r = 1.1 + rng() ** 2 * 2; if (bare(x, z) || inside(TOWN, x, z) || beyond(x, z) > -14 || off(BROOK.line, x, z, 20) < 12 || world.trackGap(x, z) < r + 1) { continue; }
     const [X, Y] = px(x, z), g = r * M + 16; if (world.solids.some((s) => X > s.x0 - g && X < s.x1 + g && Y > s.y0 - g && Y < s.y1 + g)) { continue; } put('crater', x, z, r * 2, r * 2, 0, null, { r: r * M });
   }
 
@@ -228,9 +228,8 @@ export function layVineyard() {
   const height = layLand({ size: SIZE, past: PAST, raw: raw(), lots, twin: false, steep: (x, z) => (past(x, z) ? 1.7 : STEEP) }); face(height);
   const plant = (kind, x, z, r) => {
     const n = Math.floor(rng() * 1000), b = beyond(x, z); if ((b > -5 && b < 9) || world.trackGap(x, z) < r * 0.4 + 0.7 || off(BROOK.line, x, z, 20) < 7 || STARTS.some(([sx, sz]) => Math.hypot(sx - x, sz - z) < 11)) { return; }
-    if (b < 0 && (!clear(x, z) || (inside(TOWN, x, z) && lane(x, z) < 1.5))) { return; } trees.push({ kind, x: x + HX, z: z + HZ, r, n });
+    if (b < 0 && (bare(x, z) || !clear(x, z) || (inside(TOWN, x, z) && lane(x, z) < 1.5))) { return; } trees.push({ kind, x: x + HX, z: z + HZ, r, n });
   };
-  for (const l of [HIGH_W, HIGH_E]) { const q = line(l, 50); for (let s = 16; s < q.total / M - 12; s += 9.5) { const c = pointAt(q, s * M); for (const k of [-1, 1]) { plant('cypress', c.x / M - Math.sin(c.a) * k * 5.4, c.y / M + Math.cos(c.a) * k * 5.4, 1.8); } } }
   for (const [x, z] of [[-6, 108], [2, 144], [34, 128], [36, 112], [24, 144], [-8, 126], [-262, 176], [-244, 190], [-206, 162], [216, 196], [206, 226], [328, 262], [354, 244]]) { plant('cypress', x, z, 2); }
   for (const [cx, cz, l, w, a, kind] of GROVES) { const c = Math.cos(a), s = Math.sin(a), step = kind === 'pine' ? 6 : 8.5; for (let u = -l; u <= l; u += step) { for (let v = -w; v <= w; v += step) { if ((u / l) ** 2 + (v / w) ** 2 > 1) { continue; } const du = u + rng.range(-1.2, 1.2), dv = v + rng.range(-1.2, 1.2); plant(kind, cx + du * c - dv * s, cz + du * s + dv * c, rng.range(2.7, 3.7)); } } }
   for (let i = 0; i < 260; i++) { const x = rng.range(-HX, HX), z = rng.range(-HZ, HZ); if (beyond(x, z) < 0) { plant(rng() < 0.55 ? 'olive' : rng() < 0.5 ? 'pine' : 'cypress', x, z, rng.range(2.5, 3.7)); } }

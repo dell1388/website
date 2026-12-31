@@ -5,9 +5,9 @@
  *
  * August, late in the afternoon: dry grass, white dust on the roads, no water in the brook.
  */
-import { layVineyard, beyond as pastCliff, SIZE, PAST, TRACKS, LANES, SQUARES, TOWN, TIERS, VINES, BROOK, CLIFF } from './vineyard.js';
+import { layVineyard, beyond as pastCliff, SIZE, PAST, TRACKS, LANES, SQUARES, TOWN, VINES, BROOK, CLIFF } from './vineyard.js';
 import { noise } from './valley.js';
-import { nearLine, pointAt } from './base/world/geom.js';
+import { nearLine } from './base/world/geom.js';
 import { makeRng, TAU } from './base/core/rng.js';
 import { STAND, worn, M } from './block.js';
 import { Grass, woods } from './country.js';
@@ -169,7 +169,6 @@ const rows = [];                                                                
 for (const [x, z, w, d, a] of VINES) { rows.push({ x, z, w, d, c: Math.cos(a), s: Math.sin(a) }); }
 /** Which row of vines (x, z) is in: { v: m from its middle, a: which way it runs, u: m along it }, or null. Metres from the middle. */
 function vine(x, z) {
-  const n = nearLine(CLIFF, x * M, z * M), d = n.d / M, s = n.s / M; for (const [a, b, p, q] of TIERS) { if (s > a && s < b && d > p && d < q) { const k = (d - p) % 3; return { v: k - 1.5, a: n.a, u: s }; } }
   for (const f of rows) { const dx = x - f.x, dz = z - f.z, u = dx * f.c + dz * f.s, v = dz * f.c - dx * f.s; if (Math.abs(u) < f.w / 2 && Math.abs(v) < f.d / 2) { return { v: ((v + f.d / 2) % 3) - 1.5, a: Math.atan2(f.s, f.c), u }; } }
   return null;
 }
@@ -206,8 +205,6 @@ const inTown = (x, z) => { let c = false; for (let i = 0, j = TOWN.length - 1; i
 /* ------------------------------------------------------------------ how it is painted */
 
 const trace = (g, l) => { g.beginPath(); for (const p of l) { g.lineTo(p.x / M, p.y / M); } g.stroke(); };
-/** Down the slope from the cliff: a line s0 to s1 m along it, d m below it. */
-const along = (s0, s1, d) => { const out = []; for (let s = s0; s <= s1; s += 3) { const p = pointAt(CLIFF, s * M); out.push([p.x / M - Math.sin(p.a) * d, p.y / M + Math.cos(p.a) * d]); } return out; };
 
 /** The whole ground from above, `k` px to the metre. What is finer than that the shader adds. */
 function paint(art, k, list) {
@@ -216,8 +213,7 @@ function paint(art, k, list) {
   g.fillStyle = '#b09c62'; g.fillRect(-HX - PAST, -HZ - PAST, W, H);
   const blot = (x, y, r, t, a) => { const q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, `rgba(${t},${a})`); q.addColorStop(1, `rgba(${t},0)`); g.fillStyle = q; g.fillRect(x - r, y - r, r * 2, r * 2); };
   for (let i = 0; i < 1100; i++) { blot(rng.range(-HX - PAST, HX + PAST), rng.range(-HZ - PAST, HZ + PAST), rng.range(8, 46), rng.pick(['143,136,78', '190,170,110', '128,130,72', '176,152,92', '160,146,86']), 0.5); }
-  g.lineCap = 'butt'; g.lineJoin = 'round'; const row = (l, w, s) => { g.lineWidth = w; g.strokeStyle = s; g.beginPath(); for (const [x, y] of l) { g.lineTo(x, y); } g.stroke(); };
-  for (const [a, b, p, q] of TIERS) { row(along(a, b, (p + q) / 2), q - p, 'rgba(150,118,76,0.75)'); for (let d = p + 1.5; d < q; d += 3) { row(along(a, b, d), 1.35, 'rgba(86,98,48,0.92)'); } }
+  g.lineCap = 'butt'; g.lineJoin = 'round';
   for (const f of rows) { g.save(); g.transform(f.c, f.s, -f.s, f.c, f.x, f.z); g.fillStyle = 'rgba(150,118,76,0.75)'; g.fillRect(-f.w / 2, -f.d / 2, f.w, f.d); g.fillStyle = 'rgba(86,98,48,0.92)'; for (let v = -f.d / 2 + 1.5; v < f.d / 2; v += 3) { g.fillRect(-f.w / 2, v - 0.68, f.w, 1.35); } g.restore(); }
   // the brook: gravel, and green along its banks where there is some water left below
   g.lineCap = 'round'; for (const [w, s] of [[26, 'rgba(110,120,64,0.35)'], [21, 'rgba(112,118,66,0.45)'], [15, 'rgba(168,154,120,0.8)'], [9, '#b9ac8c'], [4, 'rgba(146,134,108,0.8)']]) { g.lineWidth = w; g.strokeStyle = s; trace(g, BROOK.line); }
@@ -288,6 +284,6 @@ const AIR = { haze: '#d3cdb6', high: '#5d8fc0', warm: '#ffe6b8', sun: '#ffe3b0',
 const growth = (...all) => ({ show(x, z) { for (const g of all) { g.show(x, z); } }, off() { for (const g of all) { g.off(); } } });
 
 export const vineyard = {
-  id: 'vineyard', name: 'the vineyard', size: SIZE, past: PAST, air: AIR, lay: layVineyard, own: OWN, reaches: { cliff: 2, casa: 1.2, church: 2, farm: 1, barn: 1, press: 2, belfry: 1, hall: 1, ruin: 4, cart: 1.5, well: 1 }, more: () => [], rock, trees, paint, soil, beyond, chart,
+  id: 'vineyard', name: 'the vineyard', size: SIZE, past: PAST, air: AIR, sight: 640, lay: layVineyard, own: OWN, reaches: { cliff: 2, casa: 1.2, church: 2, farm: 1, barn: 1, press: 2, belfry: 1, hall: 1, ruin: 4, cart: 1.5, well: 1 }, more: () => [], rock, trees, paint, soil, beyond, chart,
   grass: (block, small) => growth(new Tufts(block.world, block.ground, block.group, small ? 400 : 1700, small ? 28 : 44), new Vines(block.world, block.ground, block.group, small ? 420 : 2600, small ? 44 : 100)),
 };

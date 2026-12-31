@@ -73,7 +73,7 @@ screen. The first of each nation is free, the others take a quest. What a player
 Promo codes for the box under the tech tree are listed in `3d/codes.js`, as hashes. A tank picked in the tree during a 5v5, or on its end screen, is for the next game.
 The 5v5 (`3d/battle.js`: line-ups, result) is played on one of three maps, 800 by 650 m and up, while the rest of Garrison stands still: the steppe (`3d/field.js` is its plan, `3d/steppe.js` what it looks like), the valley (`3d/valley.js`,
 `3d/winter.js`: snow, a river to ford or bridge, two ridges with passes), where one half is laid out and the other is it turned round, and the vineyard (`3d/vineyard.js`, `3d/summer.js`: 880 by 680 m, an old town
-between two slopes under cliffs, a church on its hill, open country in the south), which isn't the same from both ends (`twin: false`): its sides were evened out in battles between bots. All from a fixed seed. `3d/plot.js` is what the plans share, `3d/stage.js` puts a map up and has the way there and back;
+between two bare slopes under cliffs, from where the sides are in range of each other at once, a church on its hill, open country in the south), which isn't the same from both ends (`twin: false`): its sides were evened out in battles between bots. All from a fixed seed. `3d/plot.js` is what the plans share, `3d/stage.js` puts a map up and has the way there and back;
 nothing of a map is built before somebody fights on it. Against bots the map is drawn by lot unless the player picks one on the card; against a player the server draws it.
 Another map: a plan and a look like those, one line in `3d/maps.js` and its name in `MAPS` in `garrison-live/server.mjs`.
 Its bots drive the tech

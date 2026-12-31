@@ -29,7 +29,7 @@ import { clearLine } from './base/entities/enemy.js';
 import { rounds, odds, SWAP } from './shells.js';
 import { Vector3 } from './vendor/three.js';
 
-/** m a crew sees. A phone's haze closes just past that. */
+/** m a crew sees. Where the map says otherwise it's that: in the vineyard the two sides are in range from the start, as the owner asked, so there it sees as far as that. */
 export const SIGHT = 250;
 /**
  * How long a crew takes from one shell to the next, times what the gun needs (`clip`: to fill a clip): no longer than you, as the owner
@@ -67,13 +67,13 @@ const far = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) / M;
 export class Bot extends Foe {
   /** side: 'ally' or 'enemy'; n: its number; at: [x, y, facing] in tiles; body: the model to use. */
   constructor(ground, { id, side, n, at, body }) {
-    const spec = PLAYER_TANKS[id], h = handling(spec, id), way = KINDS[spec.kind] || KINDS.Medium;
+    const spec = PLAYER_TANKS[id], h = handling(spec, id), way = KINDS[spec.kind] || KINDS.Medium, sight = ground.ground.sight || SIGHT;
     super(ground, {
       id: `${side}-${n}`, model: id, spec, body, mode: 'patrol', facing: at[2], route: [[at[0] - 0.5, at[1] - 0.5]],
-      heft: [h.pivot / 1.9, h.traverse, 3.7 * (h.power / 18) ** 0.4, h.top / spec.speed], ai: { sight: SIGHT * M, range: way.range * M, retreat: 0, spread: 0 },
+      heft: [h.pivot / 1.9, h.traverse, 3.7 * (h.power / 18) ** 0.4, h.top / spec.speed], ai: { sight: sight * M, range: way.range * M, retreat: 0, spread: 0 },
     });
     this.dry = this.maxSpeed; if (ground.ground.deep) { this.wades = (spec.ford || 0) >= ground.ground.deep; }                    // a river it can stand in anywhere, or one it keeps to the fords of
-    this.team = side; this.ally = side === 'ally'; this.reload = 0; this.way = way; this.stat = { damage: 0, kills: 0 }; this.left = spec.clip ? spec.clip.size : 0;
+    this.sight3 = sight; this.team = side; this.ally = side === 'ally'; this.reload = 0; this.way = way; this.stat = { damage: 0, kills: 0 }; this.left = spec.clip ? spec.clip.size : 0;
     this.quarry = null; this.known = new Map(); this.clock = 0; this.turnOf = n; this.glanceT = Math.random() * 0.15; this.weighT = 0; this.gridT = 0; this.good = 0; this.dull = 0; this.next = null;
     this.spot = null; this.hide = null; this.ducked = false; this.planT = Math.random() * 0.5; this.over = null; this.stayT = 0; this.sure = 0; this.notice = 1;
     // its plan, from its own end of the field: three to choose from by where it stands, and there it goes on to when it is through. A map that isn't the same from both ends has a set for each
@@ -196,7 +196,7 @@ export class Bot extends Foe {
     const w = this.world, o = this.over, nav = w.nav, X = x * M, Z = z * M; if (!nav.passable(Math.floor(X / TILE), Math.floor(Z / TILE))) { return null; }
     const y = this.block.ground.height(x, z), go = Math.hypot(X - this.x, Z - this.y) / M, pace = Math.max(3, (this.maxSpeed / M) * 0.75); let s = -Math.min(2.2, (go / pace) * 0.11), shown = 0, hull = false, can = false;
     for (const t of o.threats) {
-      const d = Math.hypot(t.x - x, t.z - z); if (d > SIGHT + 30) { continue; } const big = t === o.main || !t.t, top = this._open(t.x, t.y + EYE, t.z, x, y + TOP, z), low = top && this._open(t.x, t.y + EYE, t.z, x, y + HULL, z);
+      const d = Math.hypot(t.x - x, t.z - z); if (d > this.sight3 + 30) { continue; } const big = t === o.main || !t.t, top = this._open(t.x, t.y + EYE, t.z, x, y + TOP, z), low = top && this._open(t.x, t.y + EYE, t.z, x, y + HULL, z);
       if (big && this._open(x, y + GUN, z, t.x, t.y + 1.3, t.z)) { can = true; }
       if (!top) { continue; } shown++; if (low) { hull = true; } const k = !t.t ? 0.35 : t === o.main ? 0.55 : 1.15; s -= (low ? 1.15 : 0.4) * k * o.shy * (d < 60 ? 1.15 : 1);
     }

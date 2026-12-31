@@ -16,6 +16,7 @@
  *   air               { haze, ... }: its own light, if it has one; `flakes: false`: nothing falls there. How far you see is the same everywhere (far.js)
  *   trees()           kinds of tree only it has, as country.js makes them
  *   river             { water, bed(x, z, over) }, if it has one; `deep`: m, what a crew has to be able to ford to go anywhere in it
+ *   sight             m its crews see, if that isn't what bots.js says
  */
 import { makeRng } from './base/core/rng.js';
 import { STAND, FINE, REACH, masonry, M } from './block.js';
@@ -38,7 +39,7 @@ function terrain(hill, art, look) {
   }
   const bed = river ? (x, z, over) => river.bed(x - HX, z - HZ, over) : () => 0, top = river ? river.water : -99;
   const g = {
-    hill, top, deep: look.deep,
+    hill, top, deep: look.deep, sight: look.sight,
     river: bed, water: river ? (x, z) => Math.max(0, top - bed(x, z)) : () => 0,
     height: (x, z) => hill(x, z) + g.dent(x, z), land: river ? (x, z) => hill(x, z) + (bed(x, z, false) || g.dent(x, z)) : (x, z) => hill(x, z) + g.dent(x, z),
     /** What a shell meets: the ground, or the water. The land is level where there is any, so one height does for all of it. */
