@@ -4,7 +4,7 @@
  * How a bot thinks when it fights beside you or against you. The crews of the rest of Garrison (base/entities/enemy.js) keep
  * their own, simpler way; what a crew does with its hands, driving, laying the gun and seeing, is the same for both (crews.js).
  *
- *   it knows     only the tanks it has seen itself, where they were when it last did, and who hit it. Nobody tells it anything. That one
+ *   it knows     only the tanks it has spotted itself, where they were when it last did, where it half saw something, and who hit it. Nobody tells it anything. That one
  *                of its own is in a fight it can see, like you can
  *   where to     it looks over some sixty places round about, a few at a time, and takes the best: one it can hit its target from, that
  *                shows its turret and not its hull, that nobody else covers, at the distance its gun likes, on the side of a tank it can't
@@ -28,17 +28,22 @@ import { TILE } from './base/world/world.js';
 import { clamp, angleDelta, TAU } from './base/core/rng.js';
 import { clearLine } from './base/entities/enemy.js';
 import { rounds, odds, SWAP } from './shells.js';
+import { SPOT } from './spotting.js';
 import { Vector3 } from './vendor/three.js';
 
-/** m a crew sees. Where the map says otherwise it's that: in the vineyard the two sides are in range from the start, as the owner asked, so there it sees as far as that. */
-export const SIGHT = 250;
+/*
+ * How far a crew sees is not in here: it spots by the same rules as you, with the view range of its tank (spotting.js, Spotted.watch), on every map, as
+ * the owner asked (December 2026: "decrease the bots spotting").
+ */
+/** m: from here on it makes no difference how much farther off a target is. */
+const LONG = 250;
 /**
  * How long a crew takes from one shell to the next, times what the gun needs (`clip`: to fill a clip): no longer than you, as the owner
  * asked (December 2026: "if they have acquired a target when they load, they should fire as quickly as possible"). `least`: s, for the quickest.
  */
 export const PACE = { calm: 1, clip: 1, least: 0.2 };
-/** s from first seeing a tank to the first shell at it: so much, more by the distance (s at the end of its sight), and for one it had in sight a moment ago. */
-const NOTICE = { fresh: 0.5, far: 0.8, known: 0.15 };
+/** s from spotting a tank to the first shell at it, and for one it had in sight a moment ago. That it takes longer to spot the farther off it is comes before that. */
+const NOTICE = { fresh: 0.5, known: 0.15 };
 /** It fires unless the circle is wider than this, m, or no plate gives; and then it waits no longer than so many s. */
 const DOUBT = { wide: 2.2, close: 0.8, plate: 1.6 };
 
@@ -51,8 +56,8 @@ const KINDS = {
   Medium: { range: 90, hold: 3, round: 1.0, shy: 0.8, plan: 'middle' },
   Autoloader: { range: 95, hold: 3, round: 0.9, shy: 0.95, plan: 'middle' },
   Heavy: { range: 65, hold: 2, round: 0.5, shy: 0.5, plan: 'push' },
-  'Tank destroyer': { range: 150, hold: 8, round: 0.3, shy: 1.2, plan: 'ridge' },
-  Sniper: { range: 165, hold: 9, round: 0.3, shy: 1.25, plan: 'ridge' },
+  'Tank destroyer': { range: 110, hold: 8, round: 0.3, shy: 1.2, plan: 'ridge' },
+  Sniper: { range: 115, hold: 9, round: 0.3, shy: 1.25, plan: 'ridge' },
   'Heavy hitter': { range: 75, hold: 5, round: 0.5, shy: 1.1, plan: 'middle' },
 };
 /** Noses like a pike's: turned aslant they only show a flat side. */
@@ -68,13 +73,13 @@ const far = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) / M;
 export class Bot extends Foe {
   /** side: 'ally' or 'enemy'; n: its number; at: [x, y, facing] in tiles; body: the model to use. */
   constructor(ground, { id, side, n, at, body }) {
-    const spec = PLAYER_TANKS[id], h = handling(spec, id), way = KINDS[spec.kind] || KINDS.Medium, sight = ground.ground.sight || SIGHT;
+    const spec = PLAYER_TANKS[id], h = handling(spec, id), way = KINDS[spec.kind] || KINDS.Medium;
     super(ground, {
       id: `${side}-${n}`, model: id, spec, body, mode: 'patrol', facing: at[2], route: [[at[0] - 0.5, at[1] - 0.5]],
-      heft: [h.pivot / 1.9, h.traverse, 3.7 * (h.power / 18) ** 0.4, h.top / spec.speed], ai: { sight: sight * M, range: way.range * M, retreat: 0, spread: 0 },
+      heft: [h.pivot / 1.9, h.traverse, 3.7 * (h.power / 18) ** 0.4, h.top / spec.speed], ai: { sight: spec.view * M, range: way.range * M, retreat: 0, spread: 0 },
     });
     this.dry = this.maxSpeed; if (ground.ground.deep) { this.wades = (spec.ford || 0) >= ground.ground.deep; }                    // a river it can stand in anywhere, or one it keeps to the fords of
-    this.sight3 = sight; this.team = side; this.ally = side === 'ally'; this.reload = 0; this.way = way; this.stat = { damage: 0, kills: 0 }; this.left = spec.clip ? spec.clip.size : 0;
+    this.sight3 = spec.view; this.team = side; this.ally = side === 'ally'; this.reload = 0; this.way = way; this.stat = { damage: 0, kills: 0 }; this.left = spec.clip ? spec.clip.size : 0;
     this.quarry = null; this.known = new Map(); this.clock = 0; this.turnOf = n; this.glanceT = Math.random() * 0.15; this.weighT = 0; this.gridT = 0; this.good = 0; this.dull = 0; this.next = null;
     this.spot = null; this.hide = null; this.ducked = false; this.planT = Math.random() * 0.5; this.over = null; this.stayT = 0; this.sure = 0; this.notice = 1;
     // its plan, from its own end of the field: three to choose from by where it stands, and there it goes on to when it is through. A map that isn't the same from both ends has a set for each
@@ -99,9 +104,9 @@ export class Bot extends Foe {
   /** Everybody it reckons with, the freshest first. */
   _threats() { const l = []; for (const [t, k] of this.known) { if (t.dead || this.clock - k.at > MEMORY) { this.known.delete(t); } else { l.push([t, k]); } } return l.sort((a, b) => b[1].at - a[1].at); }
 
-  /** A quick look at one of them: is anything of it in sight? */
+  /** One of them that it has spotted: is anything of it in sight just now? */
   _glimpse(t) {
-    const m = this.model3, eye = m.point('turret', [0, m.d.roof - m.d.ring[1] + 0.2, 0]), l = this.reach(t) / M, d = far(this, t); if (d > l) { return false; }
+    if (!this.spies(t)) { return false; } const m = this.model3, eye = m.point('turret', [0, m.d.roof - m.d.ring[1] + 0.2, 0]), d = far(this, t);
     for (const p of [t.model3.point('turret', [0, 0.45, 0]), t.model3.point('body', [0.3, 1.2, 0])]) { const v = p.sub(eye), n = v.length(); v.normalize(); if (d > 45 && this.block.trees.veil(eye, v, n) >= VEIL) { return false; } if (!ray(this.block, eye, v, n - 0.8)) { return true; } }
     return false;
   }
@@ -109,13 +114,17 @@ export class Bot extends Foe {
   /** Looks round, one of them at a time, and decides whom to go for. */
   _choose(dt) {
     const up = this.rivals.filter((t) => !t.dead); if (!up.length) { return; }
-    this.glanceT -= dt; if (this.glanceT <= 0) { this.glanceT = 0.1; this.turnOf = (this.turnOf + 1) % up.length; const t = up[this.turnOf]; if (t !== this.quarry && this._glimpse(t)) { const fresh = !this.known.has(t); this._note(t, true); if (fresh) { this.planT = Math.min(this.planT, 0.15); } } }
+    this.glanceT -= dt; if (this.glanceT <= 0) {
+      this.glanceT = 0.1; this.turnOf = (this.turnOf + 1) % up.length; const t = up[this.turnOf], v = this.spied && this.spied.get(t), sees = t !== this.quarry && this._glimpse(t);
+      // one it only half sees, or the flash of its gun: something is there
+      if (sees || (v && v.line && v.v >= SPOT.levels[1])) { const fresh = !this.known.has(t); this._note(t, sees); if (fresh) { this.planT = Math.min(this.planT, 0.15); } }
+    }
     this.weighT -= dt; if (this.weighT > 0 && !this.quarry.dead) { return; } this.weighT = this.due < 0.4 && !(this.seen && this.open) ? 0.15 : 0.6;                          // loaded and nothing to shoot at: is there somebody else?
     let best = null, top = -1;
     for (const t of up) {
       const k = this.known.get(t); if (!k) { continue; } const age = this.clock - (k.seen ?? -99), d = Math.hypot(k.x - this.x, k.y - this.y) / M, hurt = this.damage * (t === this.quarry && this.seen ? Math.max(0.12, this.good) : this._guess(t, k));
       let v = Math.min(1.3, hurt / Math.max(1, t.hp)) + 0.12; if (hurt >= t.hp) { v += 0.5; }                                    // one more shell and it's out
-      v *= 1.25 - Math.min(1, d / SIGHT) * 0.6; if (age > 1) { v *= 0.35; } if (t.inside && t.inside.lame) { v *= 1.2; }
+      v *= 1.25 - Math.min(1, d / LONG) * 0.6; if (age > 1) { v *= 0.35; } if (t.inside && t.inside.lame) { v *= 1.2; }
       if (Math.abs(angleDelta(t.turret, Math.atan2(this.y - t.y, this.x - t.x))) < 0.12 && age < 1) { v *= 1.25; }                 // its gun is on this very tank
       if (t === this.quarry) { v *= this.seen && (!this.open || this.short > 0.02) ? 0.5 : 1.3; } if (v > top) { top = v; best = t; }
     }
@@ -204,14 +213,14 @@ export class Bot extends Foe {
     const y = this.block.ground.height(x, z), go = Math.hypot(X - this.x, Z - this.y) / M, pace = Math.max(3, (this.maxSpeed / M) * 0.75); let s = -Math.min(2.2, (go / pace) * 0.11), shown = 0, hull = false, can = false;
     for (const t of o.threats) {
       const d = Math.hypot(t.x - x, t.z - z); if (d > this.sight3 + 30) { continue; } const big = t === o.main || !t.t, top = this._open(t.x, t.y + EYE, t.z, x, y + TOP, z), low = top && this._open(t.x, t.y + EYE, t.z, x, y + HULL, z);
-      if (big && this._bears(x, y, z, { x: t.x, y: t.y + 1.3, z: t.z }) && this._open(x, y + GUN, z, t.x, t.y + 1.3, t.z)) { can = true; }
+      if (big && d < this.sight3 && this._bears(x, y, z, { x: t.x, y: t.y + 1.3, z: t.z }) && this._open(x, y + GUN, z, t.x, t.y + 1.3, t.z)) { can = true; }
       if (!top) { continue; } shown++; if (low) { hull = true; } const k = !t.t ? 0.35 : t === o.main ? 0.55 : 1.15; s -= (low ? 1.15 : 0.4) * k * o.shy * (d < 60 ? 1.15 : 1);
     }
     const q = o.main;
     if (q) {
       const d = Math.hypot(q.x - x, q.z - z), like = this.way.range; s -= (Math.abs(d - like) / like) * (d < like ? 0.75 : 0.95); if (can) { s += 2.1; if (!hull) { s += 0.9; } }
       // its side is worth more than its front, all the more if the front turns every shell away
-      if (d < SIGHT) { const a = angleDelta(q.angle, Math.atan2(z - q.z, x - q.x)); s += o.round * (1 - Math.cos(a)) * 0.45 * (can ? 1 : 0.5); }
+      if (d < LONG) { const a = angleDelta(q.angle, Math.atan2(z - q.z, x - q.x)); s += o.round * (1 - Math.cos(a)) * 0.45 * (can ? 1 : 0.5); }
     } else { if (can) { s += 0.7; if (!hull) { s += 0.8; } } const g = this.legs[this.leg]; s -= Math.hypot(g.x / M - x, g.y / M - z) * 0.03; }
     for (const f of o.up) {
       const p = f.spot || f, d = Math.min(Math.hypot(p.x / M - x, p.y / M - z), Math.hypot(f.x / M - x, f.y / M - z)); if (d < 11) { s -= 2; } else if (d < 26) { s -= 0.5; }
@@ -296,7 +305,7 @@ export class Bot extends Foe {
   /** Nobody about: on along its plan, from lookout to lookout. */
   _march(dt) {
     // one of its own is fighting not far off: over there
-    const f = this.friends.find((q) => q !== this && !q.dead && q.seen && q.quarry && !q.quarry.dead && far(q, this) < 190 && far(q, this) > 45); if (f && this.way.range < 150) { const a = Math.atan2(f.y - f.quarry.y, f.x - f.quarry.x) + (this.turnOf % 2 ? 0.7 : -0.7); return { x: clamp(f.x + Math.cos(a) * 160, 200, this.world.pxW - 200), y: clamp(f.y + Math.sin(a) * 160, 200, this.world.pxH - 200), mode: 'go', speed: 0.95 }; }
+    const f = this.friends.find((q) => q !== this && !q.dead && q.seen && q.quarry && !q.quarry.dead && far(q, this) < 190 && far(q, this) > 45); if (f && this.way.plan !== 'ridge') { const a = Math.atan2(f.y - f.quarry.y, f.x - f.quarry.x) + (this.turnOf % 2 ? 0.7 : -0.7); return { x: clamp(f.x + Math.cos(a) * 160, 200, this.world.pxW - 200), y: clamp(f.y + Math.sin(a) * 160, 200, this.world.pxH - 200), mode: 'go', speed: 0.95 }; }
     const leg = this.legs[this.leg]; if (!this._near(leg, 42)) { this.spot = this.hide = null; return { ...leg, mode: 'go', speed: 0.95 }; }
     const to = this.spot || leg, next = this.legs[(this.leg + 1) % this.legs.length], face = Math.atan2(next.y - this.y, next.x - this.x), arrived = Math.hypot(to.x - this.x, to.y - this.y) < 4 * M; if (arrived || this._near(leg, 6)) { this.stayT += dt; }
     if (this.stayT > this.way.hold || (this.farT = (this.farT || 0) + dt) > this.way.hold + 25) { this.stayT = this.farT = 0; this.spot = this.hide = null; this.leg = (this.leg + 1) % this.legs.length; }
@@ -320,7 +329,7 @@ export class Bot extends Foe {
   live(dt) {
     this._choose(dt); this.maxSpeed = waded(this.dry / M, this.block.ground.water(this.x / M, this.y / M)) * M;                    // slower in water, as you are
     // how soon it can be on this one: at once if it knew where to lay the gun, back from behind a hill
-    const k = this.known.get(this.quarry); if (!this.seen) { this.notice = k && this.clock - (k.seen ?? -99) < 14 ? NOTICE.known : NOTICE.fresh + NOTICE.far * Math.min(1, far(this, this.quarry) / SIGHT); } this.sawAt = this.time3 || 0;                // (on its very first tick there is no time yet, and who has somebody in sight right then waits no longer for it)
+    const k = this.known.get(this.quarry); if (!this.seen) { this.notice = k && this.clock - (k.seen ?? -99) < 14 ? NOTICE.known : NOTICE.fresh; } this.sawAt = this.time3 || 0;                // (on its very first tick there is no time yet, and who has somebody in sight right then waits no longer for it)
     const shot = super.live(dt, this.quarry, this.friends, true); this.calmT = 0;                                                  // no mending
     this.vx = Math.cos(this.angle) * this.speed; this.vy = Math.sin(this.angle) * this.speed;
     this._free(dt);

@@ -14,6 +14,7 @@ import { Modules, BREAK } from './modules.js';
 import { Hulled } from './hulls.js';
 import { lays } from './laying.js';
 import { AIM, SPREAD, G, STOP } from './gunnery.js';
+import { SPOT } from './spotting.js';
 import { Vector3 } from './vendor/three.js';
 
 /** What a hill does: the share of its pull that is felt, and how much pace a slope takes, or gives going down (by its rise over run). */
@@ -467,6 +468,9 @@ export class Foe extends Bodied(Hulled(Enemy)) {
     return player.model3.point(...(this.pick || ['body', [0, 1.15, 0]]));
   }
 
+  /** Has it made `t` out for what it is (V3, by the rules you spot by: Spotted.watch), or been hit by it a moment ago? */
+  spies(t) { return (this.rousedT > 0 && this.rousedBy === t) || ((this.spied && this.spied.get(t)?.v) || 0) >= SPOT.levels[2]; }
+
   /**
    * What it can see of you, over the walls, through the windows and past the corners as they really stand: from the
    * hatch, and then whether the gun, which sits lower, has a way there too that no hull stands in. In place of the
@@ -476,7 +480,7 @@ export class Foe extends Bodied(Hulled(Enemy)) {
     if (this.time3 < (this.spotAt || 0)) { return this.mark3 && this.pick ? this._at(player) : null; }
     this.spotAt = this.time3 + 0.12;
     const m = player.model3, eye = this.model3.point('turret', [0, this.model3.d.roof - this.model3.d.ring[1] + 0.2, 0]), gun = this.model3.point('gun', [0, 0, 0]), reach = this.reach(player) / M;
-    this.mark3 = null; this.open = false; this.pick = null;
+    this.mark3 = null; this.open = false; this.pick = null; if (!this.spies(player)) { return null; }
     // a wood between you is as good as a wall
     const w = m.point('body', [0, 1.6, 0]).sub(eye), deep = w.length(); if (deep > 45 && deep < reach && this.block.trees.veil(eye, w.normalize(), deep) >= VEIL) { return null; }
     for (const q of m.d.armor.turret.length ? MARKS : LOW) {

@@ -107,8 +107,8 @@ numbers). Every figure of it is in `SPOT` there, apart from each tank's own `cam
 `3d/ghosts.js` draws a tank that is only half seen. In a battle between players each browser says what its own tanks see and the server keeps the number for each side, by the same file, and tells only that side. `calculator: true` brings back
 the words and colors that said whether a shell would go through. Test: `node garrison-live/test_spotting.mjs`.
 
-How the crews see you is something else, and is as it was: a crew, in the 5v5 or not, is aware of a tank that is inside its radius (`sight`, `3d/base/entities/enemy.js`; `SIGHT` in the 5v5) with no wall, hill or
-thick wood between, or that has hit it, from however far off. It tells nobody.
+How the crews see, you and each other, goes by the same rules and figures (`watch`, `3d/spotted.js`): the view range of their own tank, camouflage, walls, hills and leaves. But each keeps to what it has spotted itself, it tells nobody, and it
+only fires at a tank it has made out for what it is (V3), or that has hit it, from however far off. A half-seen one, or the flash of a gun, it goes to look at. Outside the 5v5 a crew has a limit of its own besides (`sight`, `3d/base/entities/enemy.js`).
 Hills are in `3d/hills.js`, the forest's mountain (`MOUNTAIN`) with them; its crags past the map's edge are `3d/peak.js`. Crews may be
 moved freely in `ENEMIES`, but `clearings` in the same file holds the ground the ruins were laid out round: changing that moves houses.
 Changed anything in `garrison/3d/`? Run `node ops/bump-garrison.mjs`: it puts every file, new ones too, in the import map one version up.

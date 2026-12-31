@@ -284,6 +284,6 @@ const AIR = { haze: '#d3cdb6', high: '#5d8fc0', warm: '#ffe6b8', sun: '#ffe3b0',
 const growth = (...all) => ({ show(x, z) { for (const g of all) { g.show(x, z); } }, off() { for (const g of all) { g.off(); } } });
 
 export const vineyard = {
-  id: 'vineyard', name: 'the vineyard', size: SIZE, past: PAST, air: AIR, sight: 640, lay: layVineyard, own: OWN, reaches: { cliff: 2, casa: 1.2, church: 2, farm: 1, barn: 1, press: 2, belfry: 1, hall: 1, ruin: 4, cart: 1.5, well: 1 }, more: () => [], rock, trees, paint, soil, beyond, chart,
+  id: 'vineyard', name: 'the vineyard', size: SIZE, past: PAST, air: AIR, lay: layVineyard, own: OWN, reaches: { cliff: 2, casa: 1.2, church: 2, farm: 1, barn: 1, press: 2, belfry: 1, hall: 1, ruin: 4, cart: 1.5, well: 1 }, more: () => [], rock, trees, paint, soil, beyond, chart,
   grass: (block, small) => growth(new Tufts(block.world, block.ground, block.group, small ? 400 : 1700, small ? 28 : 44), new Vines(block.world, block.ground, block.group, small ? 420 : 2600, small ? 44 : 100)),
 };

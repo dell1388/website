@@ -5,6 +5,9 @@
  * rules in spotting.js. Alone, V is kept here; in a battle between players what was seen goes to the server, which keeps V for the whole side and
  * says what it is (live.js). Then each picture: what is drawn of it (ghosts.js for a tank that is only half seen), and which has a line round it.
  *
+ * And the other way round, by the same rules: what each crew makes of the tanks it is up against (watch). That is its own alone, nobody tells it: a
+ * tank is only fired at by a crew that has itself seen it for what it is (V3), or that it has just hit.
+ *
  * Left on each tank: `v`; `lvl`, 0 to 4; `visible`, seen for what it is (V3 and up); `hpSeen`, the share of its health your side last saw; `seenT`, `seenAt`.
  */
 import { Vector3 } from './vendor/three.js';
@@ -25,20 +28,30 @@ export class Spotted {
   }
 
   /** As if it had never been seen: it is another tank now. */
-  forget(f) { f.track = new Track(); f.v = f.vTo = 0; f.lvl = 0; f.visible = false; f.hpSeen = null; f.eyes = new Map(); f.seenT = -99; }
-  _known(f) { if (!f.track) { this.forget(f); f.restT = 0; } return f; }
+  forget(f) { f.track = new Track(); f.v = f.vTo = 0; f.lvl = 0; f.visible = false; f.hpSeen = null; f.eyes = new Map(); f.seenT = -99; if (f.spied) { f.spied.clear(); } }
+  _known(f) { if (!f.track) { this.forget(f); } return f; }
 
   /** A gun has gone off. */
   fired(tk) { tk.firedAt = this.g.time; if (tk.track) { tk.track.shot(); } }
 
   /* ---------------------------------------------------------------- a tick */
 
+  /** What the crew `by` makes of those it is up against: a V for each, in `by.spied`. A crew outside the 5v5 has a limit of its own besides (`ai.sight`). */
+  watch(by, dt) {
+    const { g } = this, all = by.spied ||= new Map();
+    for (const t of by.rivals || [g.me]) {
+      if (t.dead) { all.delete(t); continue; } let k = all.get(t); if (!k) { all.set(t, k = new Track()); }
+      if (t.firedAt !== k.shotAt) { k.shotAt = t.firedAt; if (g.time - t.firedAt < 0.1) { k.shot(); } }
+      const q = !by.rivals && Math.hypot(t.x - by.x, t.y - by.y) > by.ai.sight ? undefined : this._look(by, t); k.line = !!(q && q.line); k.step(dt, q);
+    }
+  }
+
   step(dt) {
     const { g } = this, { me, battle, time } = g, net = battle && battle.net, own = this._eye(), crews = g.allies.filter((a) => !a.dead && !a.remote), said = [];
     this.notes = this.notes.filter((q) => time - q.t < SPOT.look.alert.for);
+    for (const t of g.tanks) { t.restT = Math.abs(t.speed) < 3 ? (t.restT || 0) + dt : 0; }
     for (const f of g.foes) {
       this._known(f); if (f.dead) { continue; }
-      f.restT = Math.abs(f.speed) < 3 ? f.restT + dt : 0;
       const heard = !me.dead && Math.abs(f.speed) > 8 && Math.hypot(f.x - me.x, f.y - me.y) / M < SPOT.look.alert.hears; if (heard) { this._note(f); }
       const looks = crews.map((a) => this._look(a, f)); if (own) { looks.push(this._look(me, f, own)); }
       const q = best(looks);
@@ -60,7 +73,7 @@ export class Spotted {
     const { g } = this, none = { rate: 0, sees: false, reveal: false, line: false }, m = f.model3, spec = by.spec, mid = m.root.position, eye = own ? own.p : null, x = mid.x - (eye ? eye.x : by.x / M), z = mid.z - (eye ? eye.z : by.y / M), d = Math.hypot(x, z, eye ? mid.y + 1.3 - eye.y : 0), fresh = g.time - (f.firedAt ?? -99);
     // too far for anything but a flash: no need to look past the houses
     if (d > g.reachM || (d > SPOT.far.most && fresh > SPOT.flash.for)) { return none; }
-    let q = f.eyes.get(by); if (!q) { f.eyes.set(by, q = { due: g.time + Math.random() * 0.1, share: 0, veil: 0, area: 0 }); this._past(q, by, f, eye); }
+    const eyes = f.eyes ||= new Map(); let q = eyes.get(by); if (!q) { eyes.set(by, q = { due: g.time + Math.random() * 0.1, share: 0, veil: 0, area: 0 }); this._past(q, by, f, eye); }
     if (g.time >= q.due || (f.firedAt > q.at)) { q.due = g.time + (own ? EVERY.you : EVERY.crew); this._past(q, by, f, eye); }
     if (!q.share) { return none; }
     const b = observability({ camo: f.spec.camo || 0, area: q.area * q.share, run: Math.abs(f.speed) / f.maxSpeed, still: f.restT, shot: fresh, veil: q.veil });

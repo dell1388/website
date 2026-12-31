@@ -162,7 +162,7 @@ export class Battle {
     for (const l of [this.us, this.all]) { l[l.indexOf(bot)] = me; } g.allies[g.allies.indexOf(bot)] = was; g.me = me;
     Object.assign(was, { tag: bot.tag, ally: true, near: true }); bot.tag.el.style.opacity = bot.tag.arrow.style.opacity = 0;
     // to everybody else nothing has changed: it is the same tank
-    for (const b of g.crews) { if (b.quarry === bot) { b.quarry = me; } const k = b.known && b.known.get(bot); if (k) { b.known.delete(bot); b.known.set(me, k); } }
+    for (const b of g.crews) { if (b.quarry === bot) { b.quarry = me; } const k = b.known && b.known.get(bot); if (k) { b.known.delete(bot); b.known.set(me, k); } const v = b.spied && b.spied.get(bot); if (v) { b.spied.delete(bot); b.spied.set(me, v); } }
     for (const s of g.shells) { if (s.by === bot) { s.by = me; } }
     this.watch = null; this.waitT = this.goneT = undefined; g.controls.takeFire(); g.controls.toggled = g.controls.hold = false; g.letGo = true;
     me.model3.outline('#262a1d', 1.3); me.model3.ring(true); me.model3.fineLines(true); g.zoomOf = null; g.wasV = undefined; g.wasLoading = false; g.lands = null; g.struck = null; g.redT = 0; g.showT = 0; g._named(); this._pips(); g.audio.ui();

@@ -12,7 +12,7 @@
  *
  * Only sums: nothing of the page or the 3D library in here, since the server of the battles between players does them too (garrison-live/server.mjs
  * keeps V there, one for each side). Who looks at what, with walls and trees between, is in spotted.js.
- * How the enemy's crews and the bots see is something else and hasn't changed: base/entities/enemy.js and bots.js.
+ * The crews, bots or not, go by the same rules for whom they may fire at, each by what it has seen itself.
  */
 export const SPOT = {
   /** Where V1, V2, V3 and V4 begin. */

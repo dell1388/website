@@ -579,7 +579,7 @@ class Game {
       if (foe.backT <= 0 && !foe.comeBack(me, (q) => this._hidden(q))) { foe.backT = 1; } else if (!foe.dead) { this.spots.forget(foe); }
     } else {
       this._within(foe, dt); if (foe.dead) { return; }
-      const held = this.battle && this.battle.held && !foe.remote; if (held) { foe.reload = Math.max(0, foe.reload - dt); foe.pose(dt); } const shot = this.battle ? (held ? null : foe.live(dt)) : foe.live(dt, me, this.foes, foe.near);
+      const held = this.battle && this.battle.held && !foe.remote; if (!held && !foe.remote && !foe.dummy) { this.spots.watch(foe, dt); } if (held) { foe.reload = Math.max(0, foe.reload - dt); foe.pose(dt); } const shot = this.battle ? (held ? null : foe.live(dt)) : foe.live(dt, me, this.foes, foe.near);
       if (shot) { this.shells.push(shot); this.spots.fired(foe); if (this.battle && this.battle.net) { this.battle.fired(shot); } fx.muzzle(shot.tip, shot.v.clone().normalize(), shot.gun); this.audio.enemyFire(foe.spec, this._px(shot.p)); this.shake += clamp(0.8 - this._px(shot.p) / 1200, 0, 0.5); }
       if (foe.near) { if (this._px(foe.model3.root.position) < 350 * M && this.spots.shows(foe)) { this._dust(foe, dt); } this._fell(foe); }
     }

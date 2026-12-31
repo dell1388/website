@@ -180,7 +180,7 @@ export class Seat extends Bot {
   /** And from now on here, from where it is shown. How its gun and its insides are its last crew says in a moment (Duel._fill). */
   takeOn() {
     const loaded = !(this.reload > 0), { clip } = this.spec; this.remote = false; this.past = []; this.guessed = this.drift = null; delete this.inside.step; this.inside.clear(); this.push = [0, 0]; this.slide = null;
-    this.left = clip ? clip.size : 0; this.reload = this.layT = loaded ? 0 : this.reloadTime * this.loads; this.known.clear(); this.seen = this.open = this.ducked = this.there = false; this.spot = this.hide = this.over = this.pick = this.next = this.stand = this.path = this.poor = null;
+    this.left = clip ? clip.size : 0; this.reload = this.layT = loaded ? 0 : this.reloadTime * this.loads; this.known.clear(); this.spied?.clear(); this.seen = this.open = this.ducked = this.there = false; this.spot = this.hide = this.over = this.pick = this.next = this.stand = this.path = this.poor = null;
     this.good = this.dull = this.sure = this.stayT = this.alert = this.spotT = this.planT = this.weighT = this.gridT = this.spotAt = 0; this.quarry = this.rivals.find((t) => !t.dead) || this.rivals[0];
     let near = Infinity; this.legs.forEach((l, i) => { const d = Math.hypot(l.x - this.x, l.y - this.y); if (d < near) { near = d; this.leg = i; } });
   }
