@@ -8,7 +8,7 @@
  *   Bot      a crew that fights either side: the enemy's way of thinking (base/entities/enemy.js), with a choice of whom to go for
  *   Battle   the line-ups, the ground, who has won, and what is said about it
  *
- * main.js has the shells, the hits and the picture; it asks here who is against whom.
+ * main.js has the shells, the hits and the picture; it asks here who is against whom. live.js makes the same battle one between two players.
  */
 import { Foe, handling } from './crews.js';
 import { Model } from './tanks.js';
@@ -25,7 +25,7 @@ const $ = (id) => document.getElementById(id);
 const KEY = 'garrison3d.fights';
 
 /** All in seconds: before the start, the whole of it, how long it goes on once it is decided, and how quiet it may get before crews are told where to look. */
-const TIME = { ready: 5, fight: 480, over: 3.5, quiet: 30 };
+export const TIME = { ready: 5, fight: 480, over: 3.5, quiet: 30 };
 
 /** By which of the three ways each of a side sets out. */
 const LANE_OF = [0, 0, 1, 2, 2];
@@ -114,7 +114,8 @@ export class Bot extends Foe {
 /* ------------------------------------------------------------------ the fight */
 
 export class Battle {
-  constructor(game) {
+  /** `plan`, for a battle against a player (live.js): the line-ups, where each of `them` stands, `flip` for you in the east, and what their tanks are made of. */
+  constructor(game, plan = {}) {
     const g = this.g = game, { me } = g; this.phase = 'ready'; this.t = TIME.ready; this.left = TIME.fight; this.quietT = 0; this.told = {};
     const ground = this.ground = enter(g), { west: WEST, east: EAST } = ground.starts;
     // the rest of Garrison waits
@@ -122,17 +123,17 @@ export class Battle {
     for (const f of g.foes) { f.near = f.visible = false; f.model3.root.visible = false; f.tag.el.style.opacity = f.tag.arrow.style.opacity = 0; }
     g.pads.all.visible = false; g.pads.here = null; g.shells = []; g.fx.douse(); g.logs = { dealt: [], taken: [] }; g._list('dealt'); g._list('taken');
 
-    const deal = lineUp(me.model), lanes = [0, 1, 2], used = new Map();
+    const deal = plan.us ? plan : lineUp(me.model), west = (side) => (side === 'ally') !== !!plan.flip, lanes = [0, 1, 2], used = new Map();
     const body = (id) => { const all = (g.bodies ||= {})[id] ||= [], i = used.get(id) || 0; used.set(id, i + 1); if (!all[i]) { all[i] = new Model(id); g.scene.add(all[i].root); } all[i].renew(); return all[i]; };
     const crew = (id, side, n, spot) => {
       // out by its own way, back by another
-      const from = side === 'ally' ? WEST : EAST, to = side === 'ally' ? EAST : WEST, way = (l) => (side === 'ally' ? LANES[l] : [...LANES[l]].reverse()), out = LANE_OF[spot], home = mix(lanes.filter((l) => l !== out))[0];
-      return new Bot(ground, { id, side, n, at: from[spot], way: [...way(out), to[out * 2], ...[...way(home)].reverse()], body: body(id) });
+      const from = west(side) ? WEST : EAST, to = west(side) ? EAST : WEST, way = (l) => (west(side) ? LANES[l] : [...LANES[l]].reverse()), out = LANE_OF[spot], home = mix(lanes.filter((l) => l !== out))[0];
+      return new (side === 'enemy' && plan.Foe ? plan.Foe : Bot)(ground, { id, side, n, at: from[spot], way: [...way(out), to[out * 2], ...[...way(home)].reverse()], body: body(id) });
     };
-    g.allies = deal.us.map((id, i) => crew(id, 'ally', i, [0, 1, 3, 4][i])); g.foes = deal.them.map((id, i) => crew(id, 'enemy', i, i));
+    g.allies = deal.us.map((id, i) => crew(id, 'ally', i, [0, 1, 3, 4][i])); g.foes = deal.them.map((id, i) => crew(id, 'enemy', i, plan.spots ? plan.spots[i] : i));
     this.us = [me, ...g.allies]; this.them = [...g.foes]; this.all = [...this.us, ...this.them]; g.tanks = this.all; for (const t of this.all) { t.slower = SLOW; }
     for (const b of g.crews) { b.join(this.against(b), this.beside(b), this.all); Object.assign(b, { tag: g._tag(), eyeT: Math.random() * 0.1, seenT: -99 }); b.tag.name.textContent = b.spec.name; b.tag.el.classList.toggle('ally', b.ally); }
-    me.stat = { damage: 0, kills: 0 }; me.spawn = { x: WEST[2][0] * TILE, y: WEST[2][1] * TILE, angle: WEST[2][2] }; me.block = ground; me.world = ground.world; this._home();
+    me.stat = { damage: 0, kills: 0 }; const [x, y, angle] = (plan.flip ? EAST : WEST)[2]; me.spawn = { x: x * TILE, y: y * TILE, angle }; me.block = ground; me.world = ground.world; this._home();
     document.body.classList.add('battle'); this._pips(); this.paint();
   }
 
@@ -156,21 +157,31 @@ export class Battle {
     if (this.phase === 'ready') {
       const was = Math.ceil(this.t); this.t -= dt; if (this.t <= 0) { this.phase = 'fight'; g.say('Go', 'knock out all five'); g.audio.fanfare(); } else if (Math.ceil(this.t) !== was) { g.audio.tick(0); }
     } else if (this.phase === 'fight') {
-      this.left = Math.max(0, this.left - dt); this.quietT += dt; const us = this.up(this.us), them = this.up(this.them);
-      // nobody has been hurt for a while: each crew hears of the nearest of the others
-      if (this.quietT > TIME.quiet) { this.quietT = TIME.quiet - 8; for (const b of g.crews) { if (!b.dead) { const near = this.against(b).filter((t) => !t.dead).sort((p, q) => Math.hypot(p.x - b.x, p.y - b.y) - Math.hypot(q.x - b.x, q.y - b.y))[0]; if (near) { b.hear({ x: near.x, y: near.y, vx: 0, vy: 0 }); } } } }
+      this.left = Math.max(0, this.left - dt); this._hush(dt); const us = this.up(this.us), them = this.up(this.them);
       if (this.left <= 60 && !this.told.minute) { this.told.minute = true; g.say('One minute left', 'the side with more tanks wins'); }
       if (!us || !them || !this.left) { this._decide(us, them); }
     } else if (this.phase === 'over') { this.t -= dt; if (this.t <= 0) { this.phase = 'done'; this._result(); } }
     if (g.me.dead) { this._watch(dt); }
   }
 
+  /** Nobody has been hurt for a while: each crew hears of the nearest of the others. */
+  _hush(dt) {
+    const { g } = this; this.quietT += dt;
+    if (this.quietT > TIME.quiet) { this.quietT = TIME.quiet - 8; for (const b of g.crews) { if (!b.dead) { const near = this.against(b).filter((t) => !t.dead).sort((p, q) => Math.hypot(p.x - b.x, p.y - b.y) - Math.hypot(q.x - b.x, q.y - b.y))[0]; if (near) { b.hear({ x: near.x, y: near.y, vx: 0, vy: 0 }); } } } }
+  }
+
   /** More tanks; else more of their health. */
   _decide(us, them) {
     const health = (l) => Math.round((100 * l.reduce((s, t) => s + (t.dead ? 0 : Math.max(0, t.hp)), 0)) / l.reduce((s, t) => s + t.maxHp, 0)), a = us - them || health(this.us) - health(this.them);
-    this.won = a > 0 ? 1 : a < 0 ? -1 : 0; this.why = !us && !them ? 'nobody is left on either side' : !them ? 'all five knocked out' : !us ? 'your whole team is out' : us !== them ? `time is up: ${us} tanks to ${them}` : a ? 'time is up: as many tanks, but more health left' : 'time is up: nothing between you';
-    if (this.won < 0 && us && us === them) { this.why = 'time is up: as many tanks, but they have more health left'; }
-    this.phase = 'over'; this.t = TIME.over; const q = this.tally = { won: 0, lost: 0, drawn: 0, ...loadJSON(KEY) }; q[this.won > 0 ? 'won' : this.won < 0 ? 'lost' : 'drawn']++; saveJSON(KEY, q);
+    let why = !us && !them ? 'nobody is left on either side' : !them ? 'all five knocked out' : !us ? 'your whole team is out' : us !== them ? `time is up: ${us} tanks to ${them}` : a ? 'time is up: as many tanks, but more health left' : 'time is up: nothing between you';
+    if (a < 0 && us && us === them) { why = 'time is up: as many tanks, but they have more health left'; }
+    this._close(a, why);
+  }
+
+  /** That was it: won if `a` is over 0, lost if it is under. */
+  _close(a, why) {
+    this.won = a > 0 ? 1 : a < 0 ? -1 : 0; this.why = why;
+    this.phase = 'over'; this.t = TIME.over; const key = this.key || KEY, q = this.tally = { won: 0, lost: 0, drawn: 0, ...loadJSON(key) }; q[this.won > 0 ? 'won' : this.won < 0 ? 'lost' : 'drawn']++; saveJSON(key, q);
     this.g.say(this.word, this.why); if (this.won > 0) { this.g.audio.fanfare(); } else { this.g.audio.denied(); }
   }
   get word() { return this.won > 0 ? 'Victory' : this.won < 0 ? 'Defeat' : 'Draw'; }
@@ -197,7 +208,7 @@ export class Battle {
   /* ---------------------------------------------------------------- what is said */
 
   /** Ten marks over the picture, one a tank. */
-  _pips() { for (const [id, side] of [['usPips', this.us], ['themPips', this.them]]) { $(id).replaceChildren(...side.map((t) => { const e = document.createElement('i'); e.className = `${t.dead ? 'out' : ''}${t === this.g.me ? ' me' : ''}`; e.title = t.spec.name; return e; })); } }
+  _pips() { for (const [id, side] of [['usPips', this.us], ['themPips', this.them]]) { $(id).replaceChildren(...side.map((t) => { const e = document.createElement('i'); e.className = `${t.dead ? 'out' : ''}${t === this.g.me || t.rival ? ' me' : ''}`; e.title = t.spec.name; return e; })); } }
 
   paint() {
     const s = Math.ceil(this.phase === 'ready' ? this.t : this.left), text = this.phase === 'ready' ? `${s}` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, el = $('clock');
@@ -207,7 +218,7 @@ export class Battle {
   _result() {
     const { g } = this, q = this.tally, el = (tag, text, cls) => { const e = document.createElement(tag); e.textContent = text; if (cls) { e.className = cls; } return e; };
     $('resultWord').textContent = this.word; $('resultWhy').textContent = `${this.why} · ${q.won} won, ${q.lost} lost${q.drawn ? `, ${q.drawn} drawn` : ''} so far`;
-    const table = (id, name, side) => { const rows = [...side].sort((a, b) => b.stat.damage - a.stat.damage); $(id).replaceChildren(el('b', name, 'head'), el('b', 'damage', 'head'), el('b', 'kills', 'head'), ...rows.flatMap((t) => { const c = `${t === g.me ? 'me' : ''}${t.dead ? ' out' : ''}`; return [el('span', t === g.me ? `${t.spec.name} (you)` : t.spec.name, c), el('span', Math.round(t.stat.damage).toLocaleString('en-US'), c), el('span', `${t.stat.kills}`, c)]; })); };
+    const table = (id, name, side) => { const rows = [...side].sort((a, b) => b.stat.damage - a.stat.damage); $(id).replaceChildren(el('b', name, 'head'), el('b', 'damage', 'head'), el('b', 'kills', 'head'), ...rows.flatMap((t) => { const c = `${t === g.me ? 'me' : ''}${t.dead ? ' out' : ''}`; return [el('span', t === g.me ? `${t.spec.name} (you)` : t.rival ? `${t.spec.name} (the player)` : t.spec.name, c), el('span', Math.round(t.stat.damage).toLocaleString('en-US'), c), el('span', `${t.stat.kills}`, c)]; })); };
     table('usTable', 'Your team', this.us); table('themTable', 'Theirs', this.them);
     g.pause(); document.body.classList.add('settled'); $('result').classList.remove('hidden'); $('again').focus({ preventScroll: true });
   }

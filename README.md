@@ -73,6 +73,12 @@ screen. The first of each nation is free, the others take a quest. What a player
 The 5v5 (`3d/battle.js`: line-ups, bots, result) is played on a map of its own, the steppe, 800 by 650 m, while the rest of Garrison stands still. `3d/field.js` is its plan (hills, cover, starts; one half is laid
 out and the other is it turned round, all from a fixed seed), `3d/steppe.js` what it looks like and the way there and back; nothing of it is built before somebody starts a fight. Its bots drive the tech
 tree's tanks with the same numbers as the player; how well they shoot is `HANDS`, how long it lasts `TIME`.
+
+The 5v5 against a player is the same battle (`3d/live.js`, on top of `battle.js`) between two browsers that only ever talk to a small server, `garrison-live/` (its `server.mjs` lists the messages and who decides what; DEPLOY.md has the rest). Each
+player's browser works out its own five tanks and what their shells hit; the server has everybody's health, the kills, the clock and the result, so both screens agree. The others are shown a tenth of a second or more behind, so that lag
+doesn't make them jump. Whoever comes with a higher tier drives their nation's tank of the lower one, lent; both sides get the same four bots. A lost line stops the battle for up to 25 s. Whatever is solid on the ground of the 5v5 has to come out the same in
+every browser: no `Math.random`, no difference for phones. Test: `node garrison-live/test_server.mjs`.
+
 In Garrison no shell skips off a plate it meets at less than 65° from square on (`FLAT`). Solid shot from a gun over three times as wide as a plate is thick never skips off it, and a shell that has skipped off one tank can hit once more
 (`OVER`, `GLANCE`, `3d/shells.js`). A turret's turn rate counts from the hull it sits on (`swing`, `3d/crews.js`).
 In a 5v5 loading takes `SLOW` (1.5, `3d/battle.js`) times as long, for you and the bots, on top of a hit ammo rack; the gap between two shells of a clip stays. Outside it is as ever.

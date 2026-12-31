@@ -37,6 +37,7 @@ logo.png, favicon.ico, favicon-32.png, apple-touch-icon.png   the L logo
 baby-names/       Name Nursery (page + backend, see below)
 city-coverage/    City Coverage, the city population quiz (static, no backend)
 spotter-pool/     Vehicle Spotter's review pool (backend, see below)
+garrison-live/    the queue of Garrison's 5v5 against a player (backend, see below)
 russian/          the Россия section: front page, stories, 83-subjects quiz
 garrison/         the whole directory, folders intact (the main page's files, and Garrison at /garrison/)
 bg.jpg            an old background, not used any more
@@ -204,6 +205,24 @@ stops answering (copies in `/root/before-spotter-pool.*`, log in
   players and one for the review page. Data: `/var/lib/spotter-pool/pool.db`.
   Logs: `journalctl -u spotter-pool`.
 - Test: `python3 spotter-pool/test_app.py path/to/vehicle-spotter`.
+
+
+## Garrison's 5v5 against a player
+
+The queue and the referee run on the server: `garrison-live/server.mjs`, Node without any package, as the service
+`garrison-live`, reached by the game at `wss://benpewitt.com/garrison-live/ws`. `garrison-live.nix` and `setup.sh` install it on every
+deploy the way `spotter-pool/` does: builds first, checks the pages and the socket after, puts the old settings back if
+something stops answering (copies in `/root/before-garrison-live.*`, log in `/root/garrison-live-rebuild.log`). It restarts only when its own code
+changed, which ends battles that are on.
+
+- **No player learns anything about another:** both talk to the server only; no names, no chat, no addresses passed on or logged. Nothing is written to disk.
+- **What it checks:** every number of every message; that a tank can fire that shell, that often, and do that much damage; how
+  far a tank moves. Anything malformed ends the connection. The browsers do decide what they hit, so somebody who rewrites the game can cheat within those limits.
+- **Limits:** 120 connections, 8 from one address, 24 battles at once, 90 messages a second, 4 KB each; 250 MB and half a processor for the whole program. A full or
+  crashed queue touches nothing but the queue: the game and the bots' 5v5 do without it.
+- It has no network and only nginx can reach its socket. It reads the tanks' numbers and the page's version from `garrison/` itself, and tells players with an
+  older page to reload.
+- Logs: `journalctl -u garrison-live`. Test: `node garrison-live/test_server.mjs`.
 
 
 ## Accounts (sign in with rhysfuller.com) + Ski Tracker backup

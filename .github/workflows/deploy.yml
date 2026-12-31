@@ -85,6 +85,14 @@ jobs:
             "bash /var/www/html/spotter-pool/setup.sh 2>&1" \
             || echo "::warning::Vehicle Spotter review pool not installed (site deploy is fine)"
 
+      # The queue of Garrison's 5v5 against a player (garrison-live/setup.sh): the same.
+      - name: Garrison 5v5 queue
+        if: steps.cfg.outputs.ok == 'true'
+        run: |
+          ssh -i ~/.ssh/id_deploy -o IdentitiesOnly=yes "$SSH_USER@$SSH_HOST" \
+            "bash /var/www/html/garrison-live/setup.sh 2>&1" \
+            || echo "::warning::Garrison 5v5 queue not installed (site deploy is fine)"
+
       - name: Smoke test
         if: steps.cfg.outputs.ok == 'true'
         run: |
@@ -98,7 +106,11 @@ jobs:
             -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' https://benpewitt.com/ws || true)
           echo "wizard game socket -> $ws"
           [ "$ws" = 101 ] || echo "::warning::the wizard game does not connect"
-          for p in /DEPLOY.md /security/setup.sh /accounts/server/app.py /baby-names/server/app.py; do
+          ws=$(curl -s --http1.1 -m 4 -o /dev/null -w '%{http_code}' -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Origin: https://benpewitt.com' \
+            -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' https://benpewitt.com/garrison-live/ws || true)
+          echo "garrison 5v5 socket -> $ws"
+          [ "$ws" = 101 ] || echo "::warning::the queue of Garrison's 5v5 does not connect"
+          for p in /DEPLOY.md /security/setup.sh /accounts/server/app.py /baby-names/server/app.py /garrison-live/server.mjs; do
             code=$(curl -s -o /dev/null -w '%{http_code}' "https://benpewitt.com$p")
             [ "$code" = 404 ] || [ "$code" = 403 ] || echo "::warning::$p can be downloaded"
           done

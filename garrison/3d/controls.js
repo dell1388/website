@@ -132,6 +132,9 @@ export class Controls {
     scope.addEventListener('touchstart', (e) => { e.preventDefault(); this.toggled = !this.toggled; }, { passive: false });
   }
 
+  /** Hands off. */
+  rest() { this.keys.clear(); this.firing = this.tap = this.hold = false; this.stick = [0, 0]; this.look = [0, 0]; }
+
   get scoped() { return this.hold || this.toggled; }
   down(...c) { return c.some((k) => this.keys.has(k)); }
   get drive() { return clamp((this.down('KeyW') ? 1 : 0) - (this.down('KeyS') ? 1 : 0) + this.stick[1], -1, 1); }
