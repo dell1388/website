@@ -15,8 +15,8 @@ import { Hulled } from './hulls.js';
 import { Vector3 } from './vendor/three.js';
 
 const G = 9.81;
-const DOWN = (-8 * Math.PI) / 180, UP = (20 * Math.PI) / 180;         // how far a gun dips and lifts
-const TIPS = [(-10 * Math.PI) / 180, (12 * Math.PI) / 180];           // and the Strv 103, which does it with its suspension: the real one's figures
+export const DOWN = (-8 * Math.PI) / 180, UP = (20 * Math.PI) / 180;         // how far a gun dips and lifts
+export const TIPS = [(-10 * Math.PI) / 180, (12 * Math.PI) / 180];           // and the Strv 103, which does it with its suspension: the real one's figures
 
 /** What a hill does: the share of its pull that is felt, and how much pace a slope takes, or gives going down (by its rise over run). */
 const HILL = { pull: 0.55, up: 1.15, down: 0.3 };
@@ -41,7 +41,7 @@ export const train = (id, spec) => (spec.fixedTurret ? (MOUNT[id] || [9, 9]).map
  * settle]. Every shell lands inside the circle, most of them near its middle. Turning the hull, swinging the turret and
  * firing open it too, more on a tank that is bad on the move. About half of World of Tanks' spread, and quicker to settle.
  */
-const AIM = {
+export const AIM = {
   strv103: [0.1, 5, 1], of40: [0.15, 2, 0.9], hstvl: [0.15, 2, 0.8], is7: [0.2, 3, 1.1], amx50: [0.2, 3, 1], fv4005: [0.25, 3.5, 1.8],
   t3457: [0.18, 2.8, 0.9], is3: [0.22, 3.2, 1.3], locust: [0.2, 2.2, 0.7], sheridan: [0.24, 3, 1.3], amx13: [0.17, 2.8, 0.9], char25: [0.17, 2.6, 0.9], pvkv: [0.14, 3.6, 1], ikv103: [0.17, 3.2, 1.1],
   sahariano: [0.2, 2.2, 0.8], breda: [0.15, 4, 1.2], sarc: [0.2, 2.3, 0.7], conway: [0.14, 3.6, 1.4], puma: [0.17, 2.3, 0.8], maus: [0.16, 3.4, 1.6],
@@ -62,6 +62,8 @@ const SCRAPE = { along: 2.2, across: 4 };
  * reverse. `slip` 1/s: how soon a tank that turns stops sliding the way it was going.
  */
 const ENGINE = { is7: 15.4, hstvl: 32, amx50: 20, strv103: 18, of40: 19, fv4005: 13, t3457: 17.5, is3: 11.2, locust: 21, sheridan: 19.7, amx13: 18, char25: 19.7, pvkv: 13, ikv103: 16.5, sahariano: 20, breda: 15.5, sarc: 17, conway: 13, puma: 18.7, tiger2: 10, maus: 7.5 };
+/** Top speed in reverse, as a share of that forward. */
+export const BACK = 0.38;
 const DRIVE = { grip: 3.7, watts: 1.36, brake: 8.5, roll: 3, back: 3.1, slip: 7 };
 
 const near = (v, to, rate, dt) => v + (to - v) * (1 - Math.exp(-rate * dt));
@@ -307,11 +309,11 @@ export class Player extends Bodied(Hulled(Tank)) {
     if (drive > 0) { a = v < 0 ? DRIVE.brake : Math.min(DRIVE.grip * (this.feel.power / 18) ** 0.4, (DRIVE.watts * this.feel.power) / Math.max(v, 0.1)) * Math.max(0.12, 1 - (v / top) ** 6) * drive; } else if (drive < 0) { a = v > 0.2 ? -DRIVE.brake : -DRIVE.back * (this.feel.power / 18) ** 0.4; }
     if (drive) { a -= G * HILL.pull * hill; }
     let w = v + a * dt;
-    const cap = drive < 0 ? -top * 0.38 : top * Math.max(0.35, Math.abs(drive) || 1);
+    const cap = drive < 0 ? -top * BACK : top * Math.max(0.35, Math.abs(drive) || 1);
     if (drive > 0 && w > cap) { w = Math.max(cap, v - 4 * dt); } else if (drive < 0 && w < cap) { w = cap; }
     if (!drive) { const drag = ((lame ? 9 : DRIVE.roll) + G * HILL.pull * hill * Math.sign(v)) * dt; w = Math.abs(v) <= drag ? 0 : v - Math.sign(v) * drag; }
     w -= w * Math.min(0.5, Math.abs(this.spin) * 0.28) * dt;                    // turning scrubs off pace
-    this.speed = clamp(w, Math.min(-top * 0.38, v + 6 * dt), Math.max(top, v - 6 * dt)) * M;
+    this.speed = clamp(w, Math.min(-top * BACK, v + 6 * dt), Math.max(top, v - 6 * dt)) * M;
     this.sunk = deep > (this.spec.ford || 0); if (this.sunk) { const s = Math.min(Math.abs(this.speed), SINK * M) * Math.sign(this.speed); this.speed = s + (this.speed - s) * Math.exp(-SOAK * dt); }
 
     const pivot = this.feel.pivot * (1 - 0.22 * Math.min(1, Math.abs(v) / top)), want = turn * pivot * (v < -0.6 && lay === null ? -1 : 1) * this.inside.turns;

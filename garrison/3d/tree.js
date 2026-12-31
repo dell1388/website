@@ -1,10 +1,8 @@
 /** The tech tree's screen: seven rows of three, and beside them the tank you point at, on its turntable, with what it takes to get it. */
 import { PLAYER_TANKS } from './base/content/tanks.js';
 import { TREE, QUESTS, FREE } from './quests.js';
-import { rounds, KINDS } from './shells.js';
+import { sheet } from './stats.js';
 import { Stand } from './beasts.js';
-import { handling } from './crews.js';
-import { DEEP, M } from './block.js';
 
 const $ = (id) => document.getElementById(id), n = (v, d = 0) => v.toLocaleString('en-US', { maximumFractionDigits: d, minimumFractionDigits: d });
 const make = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) { e.className = cls; } e.append(...kids); return e; };
@@ -62,16 +60,35 @@ export class TreeScreen {
 
   show(id) {
     this.now = id; this.paint();
-    const { quests, g } = this, s = PLAYER_TANKS[id], q = QUESTS[id], own = quests.yours(id), now = quests.now === id, pic = make('canvas', 'beast-pic'), rows = make('dl', 'tree-facts'), fact = (k, v) => rows.append(make('dt', '', k), make('dd', '', v));
-    fact('Health', `${n(s.hp)} HP`); fact('Top speed', `${n((handling(s, id).top / M) * 3.6)} km/h`); fact('Damage', n(s.damage)); fact('Reload', s.clip ? `${s.clip.size} shells ${s.clip.gap} s apart, then ${s.reload} s` : `${s.reload} s`);
-    fact('River', (s.ford || 0) >= DEEP ? 'can ford it' : 'too deep, use a bridge'); fact('Shells', rounds(s).map((r) => `${KINDS[r.ammo].name} ${r.pen} mm`).join(', ')); fact('Front armor', s.turret ? `hull ${s.hull[0]} mm, turret ${s.turret[0]} mm` : `${s.hull[0]} mm`);
+    const { quests, g } = this, s = PLAYER_TANKS[id], q = QUESTS[id], own = quests.yours(id), now = quests.now === id, pic = make('canvas', 'beast-pic');
     const go = make('button', 'tree-go'); go.type = 'button'; let quest = null;
     if (own) { go.textContent = g.me.model === id ? 'YOU DRIVE THIS ONE' : 'DRIVE IT'; go.disabled = g.me.model === id || g.me.dead || !!g.battle; if (g.battle && g.me.model !== id) { go.textContent = 'AFTER THE 5v5'; } go.addEventListener('click', () => { g.drive(id); this.toggle(false); if (g.state !== 'play') { g.play(); } }); } else {
       const [a, need] = quests.far(id), bar = make('i', 'tree-bar', make('i', '')); bar.firstChild.style.width = `${(a / need) * 100}%`; quest = make('div', 'tree-quest', make('b', '', q.text), bar, make('span', '', tally(quests, id)), ...(q.hint ? [make('small', '', q.hint)] : []));
       go.textContent = now ? 'RESEARCHING' : 'RESEARCH THIS'; go.disabled = now; go.addEventListener('click', () => { quests.pick(id); g.audio.ui(); this.show(id); });
     }
-    this.card.replaceChildren(make('div', 'beast-head', make('h2', '', s.name), make('span', '', `${s.nation} · ${s.role}`)), pic, ...(quest ? [quest] : []), make('div', 'tree-act', go, make('small', '', own ? (FREE.includes(id) ? 'Free from the start.' : 'Unlocked.') : now ? 'Every fight counts toward it, in any tank.' : quests.now ? `You are researching the ${PLAYER_TANKS[quests.now].name}. What you have done for it is kept.` : 'One at a time. Any tank may do any quest.')), make('p', 'beast-tip', s.tip), rows);
+    this.card.replaceChildren(make('div', 'beast-head', make('h2', '', s.name), make('span', '', `${s.nation} · ${s.role}`)), pic, ...(quest ? [quest] : []), make('div', 'tree-act', go, make('small', '', own ? (FREE.includes(id) ? 'Free from the start.' : 'Unlocked.') : now ? 'Every fight counts toward it, in any tank.' : quests.now ? `You are researching the ${PLAYER_TANKS[quests.now].name}. What you have done for it is kept.` : 'One at a time. Any tank may do any quest.')), make('p', 'beast-tip', s.tip), ...this._facts(id));
     this.card.scrollTop = 0; this.stand.draw(pic, id);
+  }
+
+  /** All its numbers, in groups; beside each how far it is from the tank you drive. */
+  _facts(id) {
+    const mine = this.g.me.model, me = mine === id ? null : new Map(sheet(mine).flatMap((q) => q.rows).filter((r) => r.is !== undefined).map((r) => [r.name, r.is])), out = [];
+    if (me) { out.push(make('p', 'tree-than', 'Beside a number: how it differs from your ', make('b', '', PLAYER_TANKS[mine].name), '.')); }
+    for (const { title, note, shells, rows } of sheet(id)) {
+      const part = make('section', 'tree-part', make('h3', '', title)); if (note) { part.append(make('small', '', note)); }
+      if (shells) {
+        const t = make('table', 'tree-shells', make('tr', '', ...['Shell', 'Goes through', 'Damage', 'Speed'].map((h) => make('th', '', h))));
+        for (const r of shells) { t.append(make('tr', '', make('td', '', make('b', '', r.kind), ` ${r.name}`), make('td', '', `${n(r.pen)} mm`), make('td', '', n(r.damage)), make('td', '', `${n(r.speed)} m/s`))); } part.append(t);
+      }
+      const dl = make('dl', 'tree-facts');
+      for (const r of rows) {
+        const v = make('dd', '', r.says), was = me && r.is !== undefined ? me.get(r.name) : undefined;
+        if (was !== undefined) { const d = r.is - was, k = r.digits || 0; if (Math.abs(d) >= 0.5 * 10 ** -k) { v.append(make('em', (r.less ? d < 0 : d > 0) ? 'up' : 'down', `${d > 0 ? '+' : '\u2212'}${n(Math.abs(d), k)}`)); } }
+        if (r.more) { v.append(make('small', '', r.more)); } dl.append(make('dt', '', r.name), v);
+      }
+      if (rows.length) { part.append(dl); } out.push(part);
+    }
+    return out;
   }
 
   step(dt) { if (this.open) { this.stand.step(dt); } }

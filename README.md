@@ -66,7 +66,7 @@ rules, enemy crews, pads, bestiary, sound) are its own copies in `3d/base/`, so 
 other: a new page or pad wanted in both goes into both `content/site.js` files. A new tank needs its numbers in
 `3d/base/content/tanks.js` and a shape in `3d/`. What its files do is at the top of `3d/main.js`. What it
 remembers in the browser starts with `garrison3d.`.
-Your 21 tanks are a tech tree, three to each of seven nations: `3d/quests.js` holds the tree and the quests, `3d/tree.js` its
+Your 21 tanks are a tech tree, three to each of seven nations: `3d/quests.js` holds the tree and the quests, `3d/stats.js` works out every number it shows from what the game plays by, `3d/tree.js` its
 screen. The first of each nation is free, the others take a quest. What a player has unlocked is kept by tank id under
 `garrison3d.tree`, so tanks may move in the tree but should keep their ids. A tank that can't ford the river (`ford`, m) has
 `DROWN` seconds (`3d/main.js`) to get out.

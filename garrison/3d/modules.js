@@ -18,7 +18,7 @@ export const BREAK = {
 };
 
 /** Where shells and engine lie, off the sections of the drawings: [part, x0, x1, y0, y1, half width from, to] on the tank as drawn; and what it burns. */
-const INSIDE = {
+export const INSIDE = {
   tiger2: { rack: [['hull', -0.9, 1.6, 1.2, 1.8, 0.7, 1.7], ['turret', -1.9, -1.0, 2.0, 2.6, 0, 0.8]], engine: ['hull', -3.4, -1.5, 0.7, 1.7, 0, 0.95], fuel: 'petrol' },
   jagdtiger: { rack: [['hull', -0.9, 1.4, 1.2, 1.75, 0.7, 1.4], ['turret', -1.4, -0.7, 1.9, 2.5, 0, 0.9]], engine: ['hull', -3.4, -1.7, 0.7, 1.7, 0, 0.95], fuel: 'petrol' },
   tiger1: { rack: [['hull', -0.9, 1.3, 1.1, 1.75, 0.8, 1.6]], engine: ['hull', -2.9, -1.2, 0.6, 1.6, 0, 0.9], fuel: 'petrol' },
