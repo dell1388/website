@@ -15,6 +15,7 @@
 import { Vector3 } from './vendor/three.js';
 import { Battle, TIME } from './battle.js';
 import { Bot } from './bots.js';
+import { MAPS } from './maps.js';
 import { Model } from './tanks.js';
 import { rounds, GLANCE, KINDS } from './shells.js';
 import { BREAK } from './modules.js';
@@ -88,7 +89,7 @@ export class Live {
     this.state = 'fight'; this.key = m.key; if (g.tree.open) { g.tree.toggle(false); } if (g.beasts.open) { g.beasts.toggle(false); } g.unfold(false);
     const own = m.deck[m.side][0], lent = own !== g.me.model; this._lend(own);
     g.enter(new Duel(g, this, m)); this.send({ t: 'ready', time: TIME.fight }); g.audio.fanfare();
-    g.say('Player found', lent ? `both in tanks of one tier: the ${g.me.spec.name} is lent to you` : 'each of you leads four · last side standing'); if (document.hidden) { this._title(true); g.pause(); } this._paint();
+    g.say('Player found', lent ? `${(MAPS[m.map] || MAPS.steppe).name} · both in tanks of one tier: the ${g.me.spec.name} is lent to you` : `${(MAPS[m.map] || MAPS.steppe).name} · each of you leads four · last side standing`); if (document.hidden) { this._title(true); g.pause(); } this._paint();
   }
 
   /** A tank for this fight only; none: back into your own. */
@@ -137,8 +138,8 @@ export class Remote extends Bot {
 /* ------------------------------------------------------------------ the battle */
 
 export class Duel extends Battle {
-  constructor(game, live, { side, deck }) {
-    super(game, { us: deck[side].slice(1), them: deck[1 - side], spots: [2, 0, 1, 3, 4], flip: side === 1, Foe: Remote });
+  constructor(game, live, { side, deck, map }) {
+    super(game, { map, us: deck[side].slice(1), them: deck[1 - side], spots: [2, 0, 1, 3, 4], flip: side === 1, Foe: Remote });
     this.net = true; this.live = live; this.side = side; this.key = 'garrison3d.duels'; this.t = Infinity; this.first = side * 5; this.other = 5 - this.first; this.wait = 'WAITING FOR THE OTHER PLAYER'; this.ticks = 0;
     this.clock = 0; this.past = []; this.play = null; this.least = []; this.news = []; this.due = new Map(); this.ghosts = new Map(); this.n = 0; this.quiet = 0; this.wrecks = [];
     this.us.forEach((t, i) => { t.no = this.first + i; }); this.them.forEach((t, i) => { t.no = this.other + i; t.net = this; t.quarry = game.me; });

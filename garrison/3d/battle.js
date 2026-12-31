@@ -1,7 +1,7 @@
 /*
  * FIVE AGAINST FIVE
  * =================
- * You and four crews of your own against five others, on the steppe (field.js), until one side has no tank left or the time is up. Both
+ * You and four crews of your own against five others, on one of the grounds of maps.js, until one side has no tank left or the time is up. Both
  * sides drive tanks of the tech tree, all of the tier of yours, with the same numbers as when you drive them. Nothing mends its
  * armor and nobody comes back. While it lasts the rest of Garrison stands still, out of sight, and goes on afterwards where it was.
  *
@@ -14,7 +14,8 @@ import { TREE, nationOf } from './quests.js';
 import { M } from './block.js';
 import { PLAYER_TANKS } from './base/content/tanks.js';
 import { TILE } from './base/world/world.js';
-import { enter, leave } from './steppe.js';
+import { enter, leave } from './stage.js';
+import { MAPS } from './maps.js';
 import { loadJSON, saveJSON } from './base/core/storage.js';
 
 const $ = (id) => document.getElementById(id);
@@ -44,10 +45,10 @@ export function lineUp(mine) {
 /* ------------------------------------------------------------------ the fight */
 
 export class Battle {
-  /** `plan`, for a battle against a player (live.js): the line-ups, where each of `them` stands, `flip` for you in the east, and what their tanks are made of. */
+  /** `plan`: { map }, one of MAPS; and for a battle against a player (live.js) the line-ups, where each of `them` stands, `flip` for you in the east, and what their tanks are made of. */
   constructor(game, plan = {}) {
     const g = this.g = game, { me } = g; this.phase = 'ready'; this.t = TIME.ready; this.left = TIME.fight; this.quietT = 0; this.told = {};
-    const ground = this.ground = enter(g), { west: WEST, east: EAST } = ground.starts;
+    const ground = this.ground = enter(g, MAPS[plan.map] || MAPS.steppe), { west: WEST, east: EAST } = ground.starts;
     // the rest of Garrison waits
     this.kept = { foes: g.foes, tanks: g.tanks, logs: g.logs };
     for (const f of g.foes) { f.near = f.visible = false; f.model3.root.visible = false; f.tag.el.style.opacity = f.tag.arrow.style.opacity = 0; }

@@ -22,7 +22,7 @@ class P {
 const five = (x, y, f = 0) => [0, 1, 2, 3, 4].map((i) => [x + i * 50, y, 0, 0, 0, 0, f]);
 /** Two in a fight, both telling where they are: [west, east, key] */
 async function fight(ta = 't3457', tb = 't3457', time = 300) {
-  const from = () => `10.0.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}`, a = new P(from()), b = new P(from()); await a.queue(ta); await a.hear('q'); await b.queue(tb); const [pa, pb] = [await a.hear('pair'), await b.hear('pair')]; assert.equal(pa.side + pb.side, 1); assert.deepEqual(pa.deck, pb.deck);
+  const from = () => `10.0.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}`, a = new P(from()), b = new P(from()); await a.queue(ta); await a.hear('q'); await b.queue(tb); const [pa, pb] = [await a.hear('pair'), await b.hear('pair')]; assert.equal(pa.side + pb.side, 1); assert.deepEqual(pa.deck, pb.deck); assert.equal(pa.map, pb.map); assert.match(pa.map, /^(steppe|valley)$/);
   const [w, e] = pa.side ? [b, a] : [a, b]; w.key = (pa.side ? pb : pa).key; e.key = (pa.side ? pa : pb).key; w.deck = pa.deck; assert.notEqual(w.key, e.key);
   w.at = [1000, 1000]; e.at = [1200, 1000]; for (const p of [w, e]) { p.c = 0; p.beat = setInterval(() => { if (p.w.readyState === 1) { p.say({ t: 's', c: p.c += 50, k: five(...p.at) }); } }, 50); p.say({ t: 'ready', time }); }
   assert.equal((await w.hear('go')).in, 5); await e.hear('go'); return [w, e];

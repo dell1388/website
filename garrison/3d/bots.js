@@ -19,14 +19,13 @@
  *
  * It aims no better than anybody: its shells land somewhere in the same circle as yours, roll the same dice, and it takes its time (PACE).
  */
-import { Foe, handling } from './crews.js';
+import { Foe, handling, waded } from './crews.js';
 import { M, ray } from './block.js';
 import { PLAYER_TANKS, ROLL } from './base/content/tanks.js';
 import { TILE } from './base/world/world.js';
 import { clamp, angleDelta, TAU } from './base/core/rng.js';
 import { clearLine } from './base/entities/enemy.js';
 import { rounds, odds } from './shells.js';
-import { ROUTES } from './field.js';
 import { Vector3 } from './vendor/three.js';
 
 /** m a crew sees. A phone's haze closes just past that. */
@@ -39,7 +38,7 @@ export const PACE = { calm: 2.8, far: 0.8, least: 1.9, clip: 1.5 };
 
 /**
  * How each kind goes about it. `range`: m it likes to fight at. `hold`: s it waits at a lookout before it moves up. `round`: how much it makes of a target's side.
- * `shy`: how much it minds being seen. `slides`: it never stands still while somebody has it in his sights. `plan`: which of ROUTES.
+ * `shy`: how much it minds being seen. `slides`: it never stands still while somebody has it in his sights. `plan`: which of the map's ROUTES (field.js, valley.js).
  */
 const KINDS = {
   Light: { range: 95, hold: 4, round: 1.5, shy: 1.0, slides: true, plan: 'round' },
@@ -68,11 +67,12 @@ export class Bot extends Foe {
       id: `${side}-${n}`, model: id, spec, body, mode: 'patrol', facing: at[2], route: [[at[0] - 0.5, at[1] - 0.5]],
       heft: [h.pivot / 1.9, h.traverse, 3.7 * (h.power / 18) ** 0.4, h.top / spec.speed], ai: { sight: SIGHT * M, range: way.range * M, retreat: 0, spread: 0 },
     });
+    this.dry = this.maxSpeed; if (ground.ground.deep) { this.wades = (spec.ford || 0) >= ground.ground.deep; }                    // a river it can stand in anywhere, or one it keeps to the fords of
     this.team = side; this.ally = side === 'ally'; this.reload = 0; this.way = way; this.stat = { damage: 0, kills: 0 }; this.left = spec.clip ? spec.clip.size : 0;
     this.quarry = null; this.known = new Map(); this.clock = 0; this.turnOf = n; this.glanceT = Math.random() * 0.15; this.weighT = 0; this.gridT = 0; this.good = 0; this.dull = 0; this.next = null;
     this.spot = null; this.hide = null; this.ducked = false; this.planT = Math.random() * 0.5; this.over = null; this.stayT = 0; this.sure = 0; this.calms = 1.2;                     // s it waits at most for the circle to close
     // its plan, from its own end of the field: three to choose from by where it stands, and there it goes on to when it is through
-    const west = this.x < ground.world.pxW / 2, k = west ? 1 : -1, own = ROUTES[way.plan], side3 = clamp(Math.round(((this.y / M - ground.world.pxH / M / 2) * k) / 70), -1, 1) + 1;
+    const west = this.x < ground.world.pxW / 2, k = west ? 1 : -1, own = ground.routes[way.plan], side3 = clamp(Math.round(((this.y / M - ground.world.pxH / M / 2) * k) / 70), -1, 1) + 1;
     this.legs = own[side3].map(([x, z]) => ({ x: x * k * M + ground.world.pxW / 2, y: z * k * M + ground.world.pxH / 2 })); this.leg = 0;
   }
 
@@ -304,7 +304,7 @@ export class Bot extends Foe {
 
   /** Its turn. Returns a shell when it fires. */
   live(dt) {
-    this._choose(dt);
+    this._choose(dt); this.maxSpeed = waded(this.dry / M, this.block.ground.water(this.x / M, this.y / M)) * M;                    // slower in water, as you are
     const k = this.known.get(this.quarry); if (k && this.clock - (k.seen ?? -99) < 14) { this.sawAt = Math.max(this.sawAt ?? -99, this.time3 - 5); }          // back from behind a hill it knows where to lay the gun
     const shot = super.live(dt, this.quarry, this.friends, true); this.calmT = 0;                                                  // no mending
     this.vx = Math.cos(this.angle) * this.speed; this.vy = Math.sin(this.angle) * this.speed;

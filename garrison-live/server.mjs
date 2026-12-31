@@ -25,7 +25,7 @@
  *        b { c, i, s, n, d }          the blast of shell s beside tank n
  *        r { c, n, d, e, v, w, j }    I rammed tank n: d for it, e for me
  *        x { c, n, d, by }            my tank n burns (or drowned), by's doing
- *   out  q { busy } · old · full · pair { side, key, deck } · go { in, left, all } · hold { you, left } · p { left } · end { won, why, all }
+ *   out  q { busy } · old · full · pair { side, key, deck, map } · go { in, left, all } · hold { you, left } · p { left } · end { won, why, all }
  *        s f h b r x, as above, with the tank's own number and what is left of its health
  */
 import http from 'node:http';
@@ -56,6 +56,9 @@ async function read() {
   return Object.assign(book, { v, at, tanks: PLAYER_TANKS, tree: TREE });
 }
 const tier = (id) => Object.values(book.tree).map((t) => t.indexOf(id)).find((i) => i >= 0) ?? -1;
+
+/** What is fought on (garrison/3d/maps.js has the same names). Drawn for both; each page makes it from its own files, which are the same: `v` says so. */
+const MAPS = ['steppe', 'valley'];
 
 /** Both drive the tier of the lower tank: the higher one gets its own nation's. The four bots are the same four on either side, so the sides are even. */
 function deal(a, b) {
@@ -124,9 +127,9 @@ function pairUp() { while (queue.length > 1 && fights.size < MOST.fights) { cons
 class Fight {
   constructor(seats) {
     this.seats = seats; this.phase = 'load'; this.t = TIME.load; this.time = 600; this.ready = [false, false]; this.left = 0; this.patience = [TIME.wait, TIME.wait]; this.key = [0, 1].map(() => randomBytes(16).toString('hex')); this.rams = 0; this.pingT = 0;
-    const deck = deal(seats[0].tank, seats[1].tank); fights.add(this);
+    const deck = deal(seats[0].tank, seats[1].tank), map = process.env.MAP || MAPS[randomInt(MAPS.length)]; fights.add(this);
     this.tanks = deck.flat().map((id) => { const s = book.tanks[id]; return { id, s, rounds: [s.damage, ...(s.also || []).map((r) => r.damage)], hp: s.hp, out: false, damage: 0, kills: 0, x: null, y: 0, movedAt: 0, shots: new Map(), last: 0, rack: this._most(s), rackAt: now() }; });
-    seats.forEach((c, side) => { c.fight = this; c.side = side; c.told = undefined; keys.set(this.key[side], { fight: this, side }); c.send({ t: 'pair', side, key: this.key[side], deck }); });
+    seats.forEach((c, side) => { c.fight = this; c.side = side; c.told = undefined; keys.set(this.key[side], { fight: this, side }); c.send({ t: 'pair', side, key: this.key[side], deck, map }); });
   }
 
   /** Shells it may have fired in a row, and how many a second it gets back: a fifth more than the gun can do, for what arrives bunched up. */

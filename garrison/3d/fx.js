@@ -80,6 +80,11 @@ export class Fx {
   /** `clear`: m before the eye that smoke and flame keep out of, more through a strong sight or your own gun's would fill it. */
   lens(h, fov, clear = 0) { const k = h / (2 * Math.tan((fov * Math.PI) / 360)); for (const q of [this.smoke, this.glow]) { q.mat.uniforms.clear.value = Math.max(3, clear); } this.smoke.mat.uniforms.scale.value = k; this.glow.mat.uniforms.scale.value = k; }
 
+  /** Air of another color; and dust that is snow. */
+  air(c) { for (const q of [this.smoke, this.glow]) { q.mat.uniforms.fogC.value.copy(c); } }
+  white(on) { this.snow = on; this.soil = on ? [0.86, 0.89, 0.92] : [0.62, 0.57, 0.49]; for (const m of this.streaks) { m.material.color.set(on ? '#ff8a24' : '#fff0c8'); } }
+  soil = [0.62, 0.57, 0.49];
+
   light(p, k, color = '#ffb25a') { this.flash.position.copy(p); this.flash.color.set(color); this.flash.intensity = k; }
 
   bit(p, v, size, color) {
@@ -105,7 +110,7 @@ export class Fx {
     for (let i = 0; i < 12; i++) { const s = R(2, 16); this.smoke.add({ x: p.x, y: p.y, z: p.z, vx: d.x * s + R(-1.4, 1.4), vy: d.y * s + R(-0.5, 1.2), vz: d.z * s + R(-1.4, 1.4), drag: 3.2, rise: 0.5, size: 0.5 * k, grow: 2.1 * k, life: R(0.7, 1.7), c: [0.74, 0.71, 0.66], a: 0.34 }); }
     // the blast lifts the dust under it
     const g = this.block.ground.height(p.x, p.z);
-    for (let i = 0; i < 16; i++) { const a = (i / 16) * 6.283, s = R(3, 7) * k; this.smoke.add({ x: p.x + Math.cos(a) * 0.8, y: g + 0.2, z: p.z + Math.sin(a) * 0.8, vx: Math.cos(a) * s + d.x * 2, vy: R(0.2, 1), vz: Math.sin(a) * s + d.z * 2, drag: 2.6, size: 0.7, grow: 2 * k, life: R(0.8, 1.8), c: [0.62, 0.57, 0.49], a: 0.3 }); }
+    for (let i = 0; i < 16; i++) { const a = (i / 16) * 6.283, s = R(3, 7) * k; this.smoke.add({ x: p.x + Math.cos(a) * 0.8, y: g + 0.2, z: p.z + Math.sin(a) * 0.8, vx: Math.cos(a) * s + d.x * 2, vy: R(0.2, 1), vz: Math.sin(a) * s + d.z * 2, drag: 2.6, size: 0.7, grow: 2 * k, life: R(0.8, 1.8), c: this.soil, a: 0.3 }); }
   }
 
   /** A shell meets a house, or the street. */
@@ -146,7 +151,7 @@ export class Fx {
   }
 
   /** Dust off the tracks. */
-  dust(x, y, z, k) { this.smoke.add({ x: x + R(-0.3, 0.3), y: y + 0.15, z: z + R(-0.3, 0.3), vx: R(-0.6, 0.6), vy: R(0.2, 0.9), vz: R(-0.6, 0.6), drag: 1.1, size: 0.5, grow: 1.4, life: R(0.9, 1.9), c: [0.62, 0.57, 0.49], a: 0.26 * k }); }
+  dust(x, y, z, k) { this.smoke.add({ x: x + R(-0.3, 0.3), y: y + 0.15, z: z + R(-0.3, 0.3), vx: R(-0.6, 0.6), vy: R(0.2, 0.9), vz: R(-0.6, 0.6), drag: 1.1, size: 0.5, grow: 1.4, life: R(0.9, 1.9), c: this.soil, a: 0.26 * k }); }
 
   /** Water thrown up by the tracks of whoever wades. */
   spray(x, y, z, k) { for (let i = 0; i < 3; i++) { this.smoke.add({ x: x + R(-0.5, 0.5), y: y + 0.1, z: z + R(-0.5, 0.5), vx: R(-1, 1), vy: R(1.2, 2.8) * k, vz: R(-1, 1), drag: 1.5, rise: -5, size: 0.28, grow: 0.8, life: R(0.4, 0.8), c: [0.8, 0.86, 0.88], a: 0.32 * k }); } }

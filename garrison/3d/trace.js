@@ -1,5 +1,5 @@
 /** What is left behind and what hangs in the air: tracks and scorch marks, the trail of a shell, snow and ash on the wind. */
-import { BufferGeometry, BufferAttribute, Mesh, Points, CylinderGeometry, MeshLambertMaterial, ShaderMaterial, CanvasTexture, SRGBColorSpace, DynamicDrawUsage, AdditiveBlending, DoubleSide, Vector3, Color } from './vendor/three.js';
+import { BufferGeometry, BufferAttribute, Mesh, Points, CylinderGeometry, MeshLambertMaterial, ShaderMaterial, CanvasTexture, SRGBColorSpace, DynamicDrawUsage, AdditiveBlending, NormalBlending, DoubleSide, Vector3, Color } from './vendor/three.js';
 
 /** Flat pictures laid on the ground and on walls, the oldest making room for the newest. */
 export class Marks {
@@ -57,7 +57,10 @@ export class Trails {
     });
   }
 
-  _start(b) { const q = this.pool.find((o) => !o.live && o.t <= 0) || this.pool.reduce((a, o) => (o.t < a.t ? o : a)); q.live = b; q.from = b.tip.clone(); q.head = b.p.clone(); q.t = 0.45; q.r = 0.035 + b.gun / 2600; q.m.material.uniforms.c.value.set(b.team === 'player' ? '#ffd9a0' : '#ff9a6a'); b.trail = q; }
+  _start(b) { const q = this.pool.find((o) => !o.live && o.t <= 0) || this.pool.reduce((a, o) => (o.t < a.t ? o : a)); q.live = b; q.from = b.tip.clone(); q.head = b.p.clone(); q.t = 0.45; q.r = 0.035 + b.gun / 2600; q.m.material.uniforms.c.value.set(b.team === 'player' ? (this.snow ? '#ff9a2e' : '#ffd9a0') : this.snow ? '#e8481c' : '#ff9a6a'); b.trail = q; }
+
+  /** Over snow light adds nothing to white: there they are painted on, and stronger. */
+  white(on) { this.snow = on; for (const q of this.pool) { q.m.material.blending = on ? NormalBlending : AdditiveBlending; } }
 
   /** A shell struck something at b.p: its trail ends there, even if nobody ever saw it in the air. */
   end(b) {

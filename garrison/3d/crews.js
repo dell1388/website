@@ -66,6 +66,9 @@ const ENGINE = { is7: 15.4, hstvl: 32, amx50: 20, strv103: 18, of40: 19, fv4005:
 export const BACK = 0.38;
 const DRIVE = { grip: 3.7, watts: 1.36, brake: 8.5, roll: 3, back: 3.1, slip: 7 };
 
+/** m/s left of `top` where the water is `deep` m. */
+export const waded = (top, deep) => top + (Math.min(top, WADE) - top) * Math.min(1, deep / DEEP);
+
 const near = (v, to, rate, dt) => v + (to - v) * (1 - Math.exp(-rate * dt));
 
 /** What the two sides share: a model, a place on the ground and springs under the hull. */
@@ -306,7 +309,7 @@ export class Player extends Bodied(Hulled(Tank)) {
     // no turret: with the hands off the tracks the whole tank swings to where you look
     const lay = this.spec.fixedTurret && !drive && !turn ? angleDelta(this.angle, Math.atan2(aim.z - this.y / M, aim.x - this.x / M)) : null;
     if (lay !== null) { turn = clamp(lay * 5, -1, 1); }
-    const v = this.speed / M, hill = this.grade(), deep = this.block.ground.water(this.x / M, this.y / M), wet = this.wet = Math.min(1, deep / DEEP), dry = (this.maxSpeed / M) * pace(hill * (drive < 0 ? -1 : 1)), top = dry + (Math.min(dry, WADE) - dry) * wet;
+    const v = this.speed / M, hill = this.grade(), deep = this.block.ground.water(this.x / M, this.y / M), top = waded((this.maxSpeed / M) * pace(hill * (drive < 0 ? -1 : 1)), deep); this.wet = Math.min(1, deep / DEEP);
     this.throttle = drive;
     const lame = this.inside.lame; if (lame) { drive = 0; }                          // a track is off: it can only drag itself round, and with both off not even that
     let a = 0;

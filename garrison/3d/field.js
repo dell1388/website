@@ -17,20 +17,15 @@
  *
  * Metres from the middle here, x east and z south. The world it makes counts as every map does: px from the north-west corner, 8 to the metre.
  */
-import { smoothLine, nearLine, lineBeyond, pointAt, rectPoly, discPoly, bbox, insideConvex, tooClose, lineNear, hull } from './base/world/geom.js';
+import { nearLine, pointAt, discPoly } from './base/world/geom.js';
 import { makeRng, TAU } from './base/core/rng.js';
 import { buildNav } from './base/world/nav.js';
+import { M, pair, pairTurned, soft, line, whole, off, layLand, plot } from './plot.js';
 
-const M = 8, TILE = 40;
 export const SIZE = { w: 800, h: 650 };                                         // m
 const HX = SIZE.w / 2, HZ = SIZE.h / 2;
 /** m of land drawn past the edge, where nobody can go. */
 export const PAST = 190;
-
-const pair = (list) => [...list, ...list.map(([x, z, ...rest]) => [-x, -z, ...rest])];
-/** For things that face some way: the last figure turns with them. */
-const pairTurned = (list) => [...list, ...list.map((o) => [-o[0], -o[1], ...o.slice(2, -1), o[o.length - 1] + Math.PI])];
-const soft = (v, a, b) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 /* ------------------------------------------------------------------ the plan */
 
@@ -48,10 +43,6 @@ const HILLS = pair([
   // past the edge, to look at
   [-520, -40, 80, 260, 17, 0], [-270, -440, 240, 70, 15, 0.1], [130, -450, 180, 76, 19, -0.05], [-470, 380, 140, 90, 14, 0.4],
 ]);
-
-const line = (pts, step = 60) => smoothLine(pts.map(([x, z]) => [x * M, z * M]), step);
-const turned = (pts) => [...pts].reverse().map(([x, z]) => [-x, -z]);
-const whole = (half) => [...half, [0, 0], ...turned(half)];
 
 /** The railway, and m its top is above nothing; the land falls to about level on either side of it. */
 export const RAIL = { line: line(whole([[62, -560], [50, -325], [36, -200], [13, -88]])), top: 2.75, half: 3.4 };
@@ -104,20 +95,11 @@ const ROCKS = [[-34, 66, 3.4], [-118, -112, 3.0], [-60, 84, 2.6], [-140, 168, 3.
 
 /* ------------------------------------------------------------------ how high the land lies */
 
-const S = 2.5;                                                                   // m between the points it is worked out at
-/** No slope is steeper than this, rise over run: every tank climbs it. */
-export const STEEP = 0.4;
-
-/** `lots`: { x, z, w, d, a } of what wants level ground under it. Returns height(x, z), m, in metres from the map's corner. */
-function layLand(lots) {
-  const nx = Math.round((SIZE.w / 2 + PAST) / S) * 2 + 1, nz = Math.round((SIZE.h / 2 + PAST) / S) * 2 + 1, N = nx * nz, X = -((nx - 1) / 2) * S, Z = -((nz - 1) / 2) * S; let h = new Float32Array(N);
-  const hills = HILLS.map(([x, z, l, w, a, r]) => [x, z, l, w, a, Math.cos(r), Math.sin(r), Math.max(l, w)]), off = (l, x, z, most) => (lineBeyond(l, x * M, z * M) > most * M ? most : nearLine(l, x * M, z * M).d / M);
-  const at = (i, j) => h[Math.max(0, Math.min(nz - 1, j)) * nx + Math.max(0, Math.min(nx - 1, i))];
-  /** The other half is this one turned round, to the last digit. */
-  const mirror = () => { for (let o = 0; o < N / 2; o++) { h[N - 1 - o] = h[o]; } };
-
-  for (let o = 0; o <= N / 2; o++) {
-    const x = X + (o % nx) * S, z = Z + Math.floor(o / nx) * S, rail = off(RAIL.line, x, z, 80);
+/** m, at (x, z), before slopes are eased. */
+function raw() {
+  const hills = HILLS.map(([x, z, l, w, a, r]) => [x, z, l, w, a, Math.cos(r), Math.sin(r), Math.max(l, w)]);
+  return (x, z) => {
+    const rail = off(RAIL.line, x, z, 80);
     // the same on both sides of the middle: a cosine is
     let y = 1.5 + Math.cos(x * 0.021 + z * 0.013) * 1.0 + Math.cos(x * 0.034 - z * 0.027) * 0.8 + Math.cos(x * 0.061 + z * 0.052) * 0.4;
     for (const [cx, cz, l, w, a, c, s, R] of hills) { const ex = x - cx, ez = z - cz; if (ex > R || ex < -R || ez > R || ez < -R) { continue; } const u = (ex * c + ez * s) / l, v = (ez * c - ex * s) / w, d = u * u + v * v; if (d < 1) { y += a * (1 - d) * (1 - d); } }
@@ -130,88 +112,17 @@ function layLand(lots) {
       let up = 1 - soft(rail, RAIL.half, RAIL.half + ramp); for (const [bz, w] of BREACH) { up *= soft(Math.abs(z - bz), w - 6, w + 5) * 0.86 + 0.14; }
       y += (RAIL.top - y) * up;
     }
-    h[o] = -1 + (y + 1) * soft(Math.min(HX + PAST - Math.abs(x), HZ + PAST - Math.abs(z)), 4, 70);                  // level at last, where the plain takes over
-  }
-  mirror();
-  const cut = (i, j, di, dj, d) => { const o = j * nx + i, v = at(i + di, j + dj) + d * S * STEEP; if (h[o] > v) { h[o] = v; } };
-  const slopes = () => { for (let n = 0; n < 2; n++) {
-    for (let j = 0; j < nz; j++) { for (let i = 0; i < nx; i++) { cut(i, j, -1, 0, 1); cut(i, j, 0, -1, 1); cut(i, j, -1, -1, 1.414); cut(i, j, 1, -1, 1.414); } }
-    for (let j = nz - 1; j >= 0; j--) { for (let i = nx - 1; i >= 0; i--) { cut(i, j, 1, 0, 1); cut(i, j, 0, 1, 1); cut(i, j, 1, 1, 1.414); cut(i, j, -1, 1, 1.414); } }
-  } mirror(); };
-  const smooth = () => { const o = new Float32Array(N); for (let j = 0; j < nz; j++) { for (let i = 0; i < nx; i++) { o[j * nx + i] = (at(i, j) * 4 + (at(i - 1, j) + at(i + 1, j) + at(i, j - 1) + at(i, j + 1)) * 2 + at(i - 1, j - 1) + at(i + 1, j - 1) + at(i - 1, j + 1) + at(i + 1, j + 1)) / 16; } } h = o; };
-  slopes();
-  // a level lot for what is built, cut into the land; one that touches another shares its level
-  const YARD = 4, flat = [];
-  for (const l of lots) {
-    const c = Math.cos(l.a), s = Math.sin(l.a), R = Math.hypot(l.w, l.d) / 2 + YARD, cells = [];
-    for (let j = Math.floor((l.z - R - Z) / S); j <= Math.ceil((l.z + R - Z) / S); j++) { for (let i = Math.floor((l.x - R - X) / S); i <= Math.ceil((l.x + R - X) / S); i++) {
-      const dx = X + i * S - l.x, dz = Z + j * S - l.z; if (Math.abs(dx * c + dz * s) < l.w / 2 + YARD && Math.abs(dz * c - dx * s) < l.d / 2 + YARD) { cells.push(j * nx + i); }
-    } }
-    const mine = flat.filter((q) => q.some((o) => cells.includes(o))), all = [...new Set([...cells, ...mine.flat()])]; for (const q of mine) { flat.splice(flat.indexOf(q), 1); } flat.push(all);
-  }
-  for (const cells of flat) { const y = cells.reduce((a, o) => a + h[o], 0) / cells.length; for (const o of cells) { h[o] = y; } }
-  slopes(); smooth(); smooth(); mirror();
-
-  /** Between the points: a quadratic spline, so there is no crease for a track to feel. */
-  const ox = X + HX, oz = Z + HZ;
-  const height = (x, z) => {
-    const u = (x - ox) / S, v = (z - oz) / S, i = Math.round(u), j = Math.round(v); if (i < 1 || j < 1 || i > nx - 2 || j > nz - 2) { return 0; }
-    const a = u - i, b = v - j, p0 = 0.5 * (0.5 - a) * (0.5 - a), p1 = 0.75 - a * a, p2 = 0.5 * (0.5 + a) * (0.5 + a), o = (j - 1) * nx + i, n = o + nx, q = n + nx;
-    return 0.5 * (0.5 - b) * (0.5 - b) * (h[o - 1] * p0 + h[o] * p1 + h[o + 1] * p2) + (0.75 - b * b) * (h[n - 1] * p0 + h[n] * p1 + h[n + 1] * p2) + 0.5 * (0.5 + b) * (0.5 + b) * (h[q - 1] * p0 + h[q] * p1 + h[q + 1] * p2);
+    return -1 + (y + 1) * soft(Math.min(HX + PAST - Math.abs(x), HZ + PAST - Math.abs(z)), 4, 70);                  // level at last, where the plain takes over
   };
-  // the highest there is in each square of BIG m, for lines of sight that pass well over it
-  const BIG = 20, bx = Math.ceil(((nx - 1) * S) / BIG) + 1, bz = Math.ceil(((nz - 1) * S) / BIG) + 1, peaks = new Float32Array(bx * bz).fill(-99);
-  for (let j = 0; j < nz; j++) { for (let i = 0; i < nx; i++) { const v = h[j * nx + i]; for (const di of [-1, 1]) { for (const dj of [-1, 1]) { const a = Math.floor((i * S + di * 1.5 * S) / BIG), b = Math.floor((j * S + dj * 1.5 * S) / BIG); if (a >= 0 && b >= 0 && a < bx && b < bz && v > peaks[b * bx + a]) { peaks[b * bx + a] = v; } } } } }
-  height.peak = (x, z) => { const a = Math.floor((x - ox) / BIG), b = Math.floor((z - oz) / BIG); return a < 0 || b < 0 || a >= bx || b >= bz ? 0 : peaks[b * bx + a]; };
-  height.big = BIG; height.ox = ox; height.oz = oz; height.top = h.reduce((a, b) => Math.max(a, b), 0) + 0.1;
-  return height;
 }
 
 /* ------------------------------------------------------------------ what stands on it */
 
 /** Everything solid, and all there is to draw: { world, art, trees, height, starts }. */
 export function layField() {
-  const W = SIZE.w * M / TILE, H = SIZE.h * M / TILE, pxW = SIZE.w * M, pxH = SIZE.h * M, rng = makeRng(19430712);
-  const buckets = Array.from({ length: W * H }, () => null), solids = [], art = [], trees = [], lots = [];
-  const edge = { x0: 6, y0: 6, x1: pxW - 6, y1: pxH - 6 };
-  const world = {
-    W, H, pxW, pxH, solids, edge, parked: [], rooms: [], roads: [], tracks: [], safeY: Infinity, chaseY: Infinity, frontY: 0, isEast: () => false, riverX: () => Infinity, roomAtPx: () => null, inLair: () => false,
-    addSolid(poly, low) { const s = { poly, low: !!low, water: false, ...bbox(poly) }; solids.push(s); for (let ty = Math.max(0, Math.floor(s.y0 / TILE)); ty <= Math.min(H - 1, Math.floor(s.y1 / TILE)); ty++) { for (let tx = Math.max(0, Math.floor(s.x0 / TILE)); tx <= Math.min(W - 1, Math.floor(s.x1 / TILE)); tx++) { (buckets[ty * W + tx] ||= []).push(s); } } return s; },
-    near: (tx, ty) => (tx < 0 || ty < 0 || tx >= W || ty >= H ? null : buckets[ty * W + tx]),
-    offMap: (x, y) => x < edge.x0 || y < edge.y0 || x > edge.x1 || y > edge.y1,
-    _hit(x, y, want) { const l = world.near(Math.floor(x / TILE), Math.floor(y / TILE)); return !!l && l.some((s) => want(s) && x >= s.x0 && x <= s.x1 && y >= s.y0 && y <= s.y1 && insideConvex(s.poly, x, y)); },
-    isWallPx: (x, y) => x < 0 || y < 0 || x > pxW || y > pxH || world._hit(x, y, (s) => !s.low),
-    isCoverPx: (x, y) => world._hit(x, y, (s) => s.low),
-    isBlockedPx: (x, y) => world.offMap(x, y) || world._hit(x, y, () => true) || world.wrecks.some((w) => insideConvex(w, x, y)),
-    countryAt: () => ({ id: 'steppe' }), wrecks: [],
-    /** m from the edge of the nearest track; below zero, on it. (x, z): m from the middle. */
-    trackGap(x, z) { let d = Infinity; for (const t of TRACKS) { if (lineBeyond(t.line, x * M, z * M) / M - t.hw < d) { d = Math.min(d, nearLine(t.line, x * M, z * M).d / M - t.hw); } } return d; },
-  };
-
-  const px = (x, z) => [(x + HX) * M, (z + HZ) * M], starts = pairTurned(WEST);
+  const rng = makeRng(19430712), trees = [], starts = pairTurned(WEST), { world, art, lots, px, put, fits: room, lot, low, rock, clear, stand } = plot({ id: 'steppe', size: SIZE, tracks: TRACKS, starts, rng }), { solids } = world;
   const railOff = (x, z) => nearLine(RAIL.line, x * M, z * M).d / M, balkaOff = (x, z) => Math.min(...BALKAS.map((b) => nearLine(b, x * M, z * M).d / M));
-  /** Put it down here, and its twin on the other side. w, h: m. `solid`: '' tall, 'low' half cover, null for nothing in the way. */
-  const put = (kind, x, z, w, h, a, solid, more = {}, shape = null) => {
-    const seed = rng();
-    for (const k of [1, -1]) {
-      const [X, Y] = px(x * k, z * k), t = a + (k < 0 ? Math.PI : 0), poly = shape ? shape.map(([u, v]) => [X + u * k * M, Y + v * k * M]) : rectPoly(X, Y, w * M, h * M, t), b = bbox(poly);
-      if (solid !== null) { world.addSolid(poly, solid === 'low'); }
-      art.push({ kind, x: X, y: Y, w: w * M, h: h * M, r: Math.max(w, h) / 2 * M, a: t, poly, seed, solid, box: { x0: b.x0 - 14, y0: b.y0 - 14, x1: b.x1 + 14, y1: b.y1 + 14 }, ...more });
-    }
-  };
-  /** Is there room? `gap` m to anything solid, `road` to a track, `rail` to the bank. */
-  const fits = (x, z, w, h, a, { gap = 7, road = 2, rail = 14, start = 26 } = {}) => {
-    const [X, Y] = px(x, z), p = rectPoly(X, Y, w * M, h * M, a), b = bbox(p), g = gap * M;
-    if (b.x0 < 12 * M || b.y0 < 12 * M || b.x1 > pxW - 12 * M || b.y1 > pxH - 12 * M) { return false; }
-    if (starts.some(([sx, sz]) => Math.hypot(sx - x, sz - z) < start) || railOff(x, z) < rail + Math.max(w, h) / 2) { return false; }
-    if (TRACKS.some((t) => lineNear(p, t.line, (t.hw + road) * M))) { return false; }
-    for (let ty = Math.floor((b.y0 - g) / TILE); ty <= (b.y1 + g) / TILE; ty++) { for (let tx = Math.floor((b.x0 - g) / TILE); tx <= (b.x1 + g) / TILE; tx++) { const l = world.near(tx, ty); if (l && l.some((s) => tooClose(p, s.poly, g))) { return false; } } }
-    return true;
-  };
-  const lot = (x, z, w, d, a) => { lots.push({ x, z, w, d, a }, { x: -x, z: -z, w, d, a }); };
-  const LOWS = { lowwall: 1.5, logs: 2.5, bank: 2.5, trunk: 1.4 };
-  const low = (kind, x, z, L, a) => put(kind, x, z, L, LOWS[kind], a, 'low', { tone: 3 });
-  const rock = (x, z, r) => { const pts = hull(Array.from({ length: 9 }, (_, i) => { const q = (i / 9) * TAU, k = r * rng.range(0.78, 1.08); return [Math.cos(q) * k, Math.sin(q) * k * 0.86]; })); put('rock', x, z, r * 2, r * 2, 0, '', { r: r * M }, pts); };
+  const fits = (x, z, w, h, a, o = {}) => railOff(x, z) >= (o.rail ?? 14) + Math.max(w, h) / 2 && room(x, z, w, h, a, o);
 
   /* ---------------------------------------------------------------- the line: wagons where they were left, and a hut */
   const along = (z) => { let lo = 0, hi = RAIL.line.total; for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (pointAt(RAIL.line, m).y / M < z) { lo = m; } else { hi = m; } } const p = pointAt(RAIL.line, lo); return { x: p.x / M, z: p.y / M, a: p.a }; };
@@ -257,7 +168,7 @@ export function layField() {
   }
 
   /* ---------------------------------------------------------------- trees: { x, z (m from the corner), kind, n (which of its kind, and how it is turned) } */
-  const free = (x, z, r) => { const [X, Y] = px(x, z); return railOff(x, z) > 9 && world.trackGap(x, z) > r * 0.5 + 0.6 && balkaOff(x, z) > 6 && !starts.some(([sx, sz]) => Math.hypot(sx - x, sz - z) < 13) && ![0, 1, 2, 3, 4, 5, 6].some((k) => world._hit(X + (k && Math.cos(k * 1.05) * 14), Y + (k && Math.sin(k * 1.05) * 14), () => true)); };
+  const free = (x, z, r) => railOff(x, z) > 9 && world.trackGap(x, z) > r * 0.5 + 0.6 && balkaOff(x, z) > 6 && !starts.some(([sx, sz]) => Math.hypot(sx - x, sz - z) < 13) && clear(x, z);
   const plant = (kind, x, z, r) => { const n = Math.floor(rng() * 1000); if (!free(x, z, r)) { return; } for (const k of [1, -1]) { trees.push({ kind, x: (x * k + HX), z: (z * k + HZ), r, n: n % 1000 }); } };
   for (const [pts, rows] of BELTS) { const l = line(pts, 30); for (let k = 0; k < rows; k++) { for (let s = 0; s < l.total; s += rng.range(3.2, 5) * M) { const p = pointAt(l, s), o = (k - (rows - 1) / 2) * 4 + rng.range(-0.7, 0.7); plant(rng() < 0.72 ? 'birch' : 'bare', p.x / M - Math.sin(p.a) * o, p.y / M + Math.cos(p.a) * o, rng.range(3.2, 4.6)); } } }
   for (const [cx, cz, l, w, a] of WOODS) {
@@ -276,20 +187,17 @@ export function layField() {
   for (let i = 0; i < 700; i++) { const x = rng.range(-HX - 150, HX + 150), z = rng.range(-HZ - 150, 0), out = Math.max(Math.abs(x) - HX, -HZ - z); if (out < 24 || Math.cos(x * 0.012 + 1.5) + Math.cos(z * 0.017 - 0.6) < 0.55) { continue; } plant(rng() < 0.7 ? 'fir' : 'birch', x, z, rng.range(3.4, 5)); }
 
   /* ---------------------------------------------------------------- done */
-  const nav = buildNav(world, H); world.nav = { ...nav, path: (...a) => nav.path(...a) || [] };
-  const height = layLand(lots), five = (l) => l.map(([x, z, a]) => { const [X, Y] = px(x, z); return [X / TILE, Y / TILE, a]; });
+  const nav = buildNav(world, world.H); world.nav = { ...nav, path: (...a) => nav.path(...a) || [] };
+  const height = layLand({ size: SIZE, past: PAST, raw: raw(), lots });
   world.spawn = { x: px(...WEST[2])[0], y: px(...WEST[2])[1], angle: 0 };
-  return { world, art, trees, height, starts: { west: five(starts.slice(0, 5)), east: five(starts.slice(5)) } };
+  return { world, art, trees, height, starts: stand(), routes: ROUTES, places: PLACES };
 }
 
-/** From m from the middle to the map's tiles, and the names of places on it. */
-export const tiles = ([x, z]) => [((x + HX) * M) / TILE, ((z + HZ) * M) / TILE];
-/** Ways across for the crews, west to east, in tiles: by the village, over the middle, by the wood. */
 /**
  * How the crews of a 5v5 go about it (bots.js), as seen from the west: [x, z] in metres from lookout to lookout, three ways of each
  * kind for those who start in the north, the middle and the south. The east has the same, turned round.
  */
-export const ROUTES = {
+const ROUTES = {
   push: [
     [[-160, -184], [-60, -198], [44, -202], [130, -172], [240, -128]],
     [[-160, 2], [-52, -10], [24, 4], [100, 22], [240, 10]],
@@ -311,4 +219,5 @@ export const ROUTES = {
     [[-160, 214], [-68, 126], [26, 106], [150, 128], [204, 200]],
   ],
 };
-export const PLACES = [['The kurgan', -88, -70], ['The kurgan', 88, 70], ['The village', -110, -196], ['The village', 110, 232], ['The mill', -206, -282], ['The mill', 206, 246], ['The crossing', 0, -4], ['The wood', -172, 226], ['The wood', 172, -226]];
+/** Names on the big map. */
+const PLACES = [['The kurgan', -88, -70], ['The kurgan', 88, 70], ['The village', -110, -196], ['The village', 110, 232], ['The mill', -206, -282], ['The mill', 206, 246], ['The crossing', 0, -4], ['The wood', -172, 226], ['The wood', 172, -226]];

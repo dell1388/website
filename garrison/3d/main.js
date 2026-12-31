@@ -13,7 +13,7 @@
  *   crews.js     driving, gun laying, the enemy
  *   shells.js    the kinds of shell, and shell against plate
  *   battle.js    five against five: the bots, the line-ups, who has won    live.js  the same against a player: the queue, and the other side's tanks
- *   field.js, steppe.js   the open country that is fought on: its plan, and what it looks like
+ *   maps.js      the grounds that is fought on: field.js, steppe.js  the steppe, its plan and its looks    valley.js, winter.js  the valley    plot.js, stage.js  what both are made with
  *   fx.js        smoke, fire, sparks       controls.js   keys, mouse, touch
  *   vendor/three.js   the 3D library, cut down to what is used (see README.md)
  */
@@ -38,7 +38,8 @@ import { Quests, QUESTS } from './quests.js';
 import { TreeScreen, tally } from './tree.js';
 import { Marks, Trails, Snow } from './trace.js';
 import { Battle } from './battle.js';
-import { names } from './steppe.js';
+import { names } from './stage.js';
+import { MAPS, picked, pick, next } from './maps.js';
 import { Live } from './live.js';
 import { load, save, loadJSON, saveJSON } from './base/core/storage.js';
 import { Fx } from './fx.js';
@@ -104,7 +105,7 @@ class Game {
     this.tree = new TreeScreen(this, this.quests); for (const id of ['treeGo', 'tTree', 'quest']) { $(id).addEventListener('click', (e) => { e.stopPropagation(); this.tree.toggle(true); }); } this._quest();
     $('fightGo').addEventListener('click', (e) => { e.stopPropagation(); if (this.battle) { this.leave(); } else { this.fight(); } }); $('again').addEventListener('click', () => { const live = this.battle && this.battle.net; this.leave(); if (live) { this.live.join(); this.play(); } else { this.fight(); } });
     this.live = new Live(this); $('duelGo').addEventListener('click', (e) => { e.stopPropagation(); this.live.toggle(); if (this.live.waiting) { this.play(); } }); $('enough').addEventListener('click', () => { this.leave(); this.play(); });
-    this._named();
+    this._named(); this._maps();
     $('pause').addEventListener('click', () => this.pause()); $('mute').addEventListener('click', () => this.mute());
     addEventListener('keydown', (e) => { if (this.beasts.open) { if (e.code === 'Escape') { this.beasts.toggle(false); } return; } if (this.tree.open) { if (e.code === 'Escape') { this.tree.toggle(false); } return; } if (this.battle && this.battle.phase === 'done') { if (e.code === 'Escape') { this.leave(); } return; } if (e.code === 'Enter' && this.state !== 'play' && e.target === document.body) { this.play(); } });
     addEventListener('resize', () => this.fit());
@@ -131,9 +132,14 @@ class Game {
   get seat() { const b = this.battle; return b && this.me.dead && b.watch ? b.watch : this.me; }
 
   /** Into a 5v5, in the tank you are in; and out of it again, to the Motor Pool. */
-  fight() { if (this.battle || this.state === 'left') { return; } this.live.quit(); if (this.me.dead) { this.me.home(); } this.enter(new Battle(this)); this.say('Five against five', 'the steppe · last side standing · nothing mends'); }
+  fight() { if (this.battle || this.state === 'left') { return; } this.live.quit(); if (this.me.dead) { this.me.home(); } const map = next(); this.enter(new Battle(this, { map })); this.say('Five against five', `${MAPS[map].name} · last side standing · nothing mends`); }
   enter(battle) { this.battle = battle; this.fit(); this.gl.compile(this.scene, this.cam); this._entry(); this.welcomed = true; this.play(); }
   leave() { if (this.battle) { this.pause(); this.battle.end(); this._entry(); this.room = 'hub'; } }
+  /** Which ground the next 5v5 against bots is on: buttons on the card. */
+  _maps() {
+    const all = [['', 'any'], ...Object.values(MAPS).map((m) => [m.id, m.name.replace('the ', '')])];
+    $('maps').replaceChildren(...all.map(([id, name]) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = name.toUpperCase(); b.setAttribute('aria-pressed', `${picked() === id}`); b.addEventListener('click', (e) => { e.stopPropagation(); pick(id); this._maps(); this.audio.ui?.(); }); return b; }));
+  }
   _entry() { $('fightGo').textContent = this.battle ? 'LEAVE THE 5v5' : '5v5'; }
 
   /** Everything the graphics card has to be told once, told now: else the first look at each thing would hold a picture up. */
@@ -155,7 +161,7 @@ class Game {
   /* ------------------------------------------------------------------ the scene */
 
   _light(small) {
-    const sky = new HemisphereLight('#c3cfd6', '#94876f', 1.75), sun = this.sun = new DirectionalLight('#ffdcae', 3.0);
+    const sky = this.sky = new HemisphereLight('#c3cfd6', '#94876f', 1.75), sun = this.sun = new DirectionalLight('#ffdcae', 3.0);
     this.sunAt = new Vector3(-0.62, 0.56, -0.66).normalize();                         // low in the north-west: shadows fall as they do on the map
     sun.castShadow = true; sun.shadow.mapSize.set(small ? 1024 : 2048, small ? 1024 : 2048);
     const R = small ? 42 : 58; Object.assign(sun.shadow.camera, { left: -R, right: R, top: R, bottom: -R, near: 1, far: 220 }); sun.shadow.camera.updateProjectionMatrix();
@@ -716,7 +722,7 @@ class Game {
     const was = me.airT ?? DROWN; me.airT = was - dt; if (Math.ceil(was) !== Math.ceil(me.airT) || was === DROWN) { this.audio.denied(); }
     if (me.airT > 0) { return; } if (this.battle && this.battle.net) { this.battle.sank(); return; }
     me.airT = DROWN; me.hp = 0; me.dead = true; me.backT = 4.5; me.speed = 0; me.blown = { still: true }; me.inside.clear(); this._count(1); if (this.battle) { this.battle.lost(me); } this.audio.hurt(); this.controls.toggled = this.controls.hold = false;
-    this.say('Drowned', `The ${me.spec.name} can ford ${me.spec.ford} m. Back to the Motor Pool in a moment.`);
+    this.say('Drowned', `The ${me.spec.name} can ford ${me.spec.ford} m. ${this.battle ? '' : 'Back to the Motor Pool in a moment.'}`);
   }
 
   /** What is seen and heard of it when something breaks. */
@@ -944,7 +950,7 @@ class Game {
     const g = c.getContext('2d'), k = (w / p.width) * p.k, X = (x) => (x / M - p.ox) * k, Y = (y) => (y / M - p.oz) * k, u = clamp(w / 900, 0.6, 1.1);
     g.setTransform(d, 0, 0, d, 0, 0); g.drawImage(p, 0, 0, w, h);
     this._cone(g, X(this.seat.x), Y(this.seat.y), 80 * u); this._marks(g, X, Y, u);
-    if (this.battle) { names(g, X, Y, u); return; }
+    if (this.battle) { names(this.block, g, X, Y, u); return; }
     g.textAlign = 'center'; g.lineJoin = 'round'; g.font = `600 ${Math.max(9, 14 * u)}px Oswald, sans-serif`;
     for (const { name, box: [bx, by, bw, bh] } of this.block.world.country) { g.fillStyle = 'rgba(38,42,29,0.5)'; g.fillText(name.toUpperCase(), clamp(X((bx + bw / 2) * TILE), 70, w - 70), clamp(Y((by + bh / 2) * TILE), 30, h - 20)); }
     { const l = this.block.world.lair; g.fillStyle = '#a83a1c'; g.fillText(l.name.toUpperCase(), Math.min(X(l.x * TILE), w - 40), Y((l.y + l.r) * TILE) + 14 * u); }
