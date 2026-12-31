@@ -974,7 +974,7 @@ class Game {
     for (const f of this.allies) { if (!f.dead) { tank(f, '#3c8f9c'); } }
     for (const f of this.foes) {
       const ago = this.time - f.seenT; if (f.dead || !(ago <= 10)) { continue; }
-      if (f.visible) { g.save(); g.translate(X(f.x), Y(f.y)); g.scale(0.72 * u, 0.72 * u); g.fillStyle = '#c8532d'; g.strokeStyle = '#262a1d'; g.lineWidth = 2; g.lineJoin = 'round'; const m = MARK[f.lvl === 4 ? f.spec.cls : '']; g.fill(m); g.stroke(m); g.restore(); } else { g.globalAlpha = 1 - ago / 10; g.strokeStyle = '#c8532d'; g.lineWidth = 2 * u; g.beginPath(); g.arc(X(f.seenAt.x), Y(f.seenAt.y), 6 * u, 0, 7); g.stroke(); g.globalAlpha = 1; }
+      if (f.visible) { g.save(); g.translate(X(f.x), Y(f.y)); g.scale(0.85 * u, 0.85 * u); g.fillStyle = '#c8532d'; g.strokeStyle = '#262a1d'; g.lineWidth = 2.6; g.lineJoin = 'round'; const m = MARK[f.lvl === 4 ? f.spec.cls : '']; g.stroke(m); g.fill(m); g.restore(); } else { g.globalAlpha = 1 - ago / 10; g.strokeStyle = '#c8532d'; g.lineWidth = 2 * u; g.beginPath(); g.arc(X(f.seenAt.x), Y(f.seenAt.y), 6 * u, 0, 7); g.stroke(); g.globalAlpha = 1; }
     }
     // you, on a light patch so that you find yourself
     if (!me.dead || !this.battle) { g.fillStyle = 'rgba(255, 252, 238, 0.85)'; g.beginPath(); g.arc(X(me.x), Y(me.y), 9.5 * u, 0, 7); g.fill(); tank(me, '#4f7a1f', 1.3); }
