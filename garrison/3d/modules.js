@@ -3,7 +3,7 @@
  * ==============
  * Beside its hit points a tank has two tracks, a place where its shells lie and an engine with its fuel. A shell can
  * throw a track, and with both of them off a tank stays where it is and points where it points; one that goes through the armor flies on inside, and may set off shells or start a fire on its way.
- * The same rules for both sides. Nothing is broken for good: the crew mends it, or you use a repair kit (F).
+ * The same rules for both sides. Nothing is broken for good: the crew mends it, or you use a repair kit (E).
  */
 import { Vector3 } from './vendor/three.js';
 import { KINDS } from './shells.js';

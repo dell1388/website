@@ -52,8 +52,10 @@ export class Live {
   get waiting() { return this.state === 'queue'; }
   toggle() { if (this.old) { location.reload(); return; } if (this.waiting) { this.quit(); this.g.say('Out of the queue', ''); } else { this.join(); } }
 
+  /** START NOW is on the screen: E means that. */
+  get asks() { return this.waiting && !!this.q && this.q.left !== null && !this.q.you; }
   /** As far as you are concerned it can start. */
-  now() { if (this.waiting && this.q && this.q.left !== null && !this.q.you) { this.q.you = 1; this.send({ t: 'now' }); this.g.audio.ui(); this._paint(); } }
+  now() { if (this.asks) { this.q.you = 1; this.send({ t: 'now' }); this.g.audio.ui(); this._paint(); } }
 
   /** Into the queue. You can drive round meanwhile. */
   join() { if (this.state !== 'off' || this.g.battle || this.old) { return; } const { small, fielded } = this.g, due = small ? [] : Object.keys(MAPS).filter((id) => !fielded.has(id));                     // a phone has room for one map: it waits to hear which

@@ -10,81 +10,82 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Saira+Stencil+One&family=Oswald:wght@400;600&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet" />
   <link rel="icon" href="/favicon.ico" sizes="48x48" />
-  <link rel="stylesheet" href="/garrison/3d/style.css?v=88" />
+  <link rel="stylesheet" href="/garrison/3d/style.css?v=89" />
   <!-- As on the main page: every module with a version, so that no browser mixes old and new.
        Changed one? Bump them all (node ops/bump-garrison.mjs). Nothing here is shared with the main page. -->
   <script type="importmap">
   { "imports": {
-    "/garrison/3d/allies.js": "/garrison/3d/allies.js?v=88",
-    "/garrison/3d/axis.js": "/garrison/3d/axis.js?v=88",
-    "/garrison/3d/base/content/site.js": "/garrison/3d/base/content/site.js?v=88",
-    "/garrison/3d/base/content/tanks.js": "/garrison/3d/base/content/tanks.js?v=88",
-    "/garrison/3d/base/core/audio.js": "/garrison/3d/base/core/audio.js?v=88",
-    "/garrison/3d/base/core/rng.js": "/garrison/3d/base/core/rng.js?v=88",
-    "/garrison/3d/base/core/storage.js": "/garrison/3d/base/core/storage.js?v=88",
-    "/garrison/3d/base/entities/armor.js": "/garrison/3d/base/entities/armor.js?v=88",
-    "/garrison/3d/base/entities/enemy.js": "/garrison/3d/base/entities/enemy.js?v=88",
-    "/garrison/3d/base/entities/ram.js": "/garrison/3d/base/entities/ram.js?v=88",
-    "/garrison/3d/base/entities/tank.js": "/garrison/3d/base/entities/tank.js?v=88",
-    "/garrison/3d/base/entities/target.js": "/garrison/3d/base/entities/target.js?v=88",
-    "/garrison/3d/base/render/brush.js": "/garrison/3d/base/render/brush.js?v=88",
-    "/garrison/3d/base/render/ground.js": "/garrison/3d/base/render/ground.js?v=88",
-    "/garrison/3d/base/render/models-enemy.js": "/garrison/3d/base/render/models-enemy.js?v=88",
-    "/garrison/3d/base/render/models.js": "/garrison/3d/base/render/models.js?v=88",
-    "/garrison/3d/base/render/palette.js": "/garrison/3d/base/render/palette.js?v=88",
-    "/garrison/3d/base/ui/bestiary.js": "/garrison/3d/base/ui/bestiary.js?v=88",
-    "/garrison/3d/base/world/city.js": "/garrison/3d/base/world/city.js?v=88",
-    "/garrison/3d/base/world/geom.js": "/garrison/3d/base/world/geom.js?v=88",
-    "/garrison/3d/base/world/nav.js": "/garrison/3d/base/world/nav.js?v=88",
-    "/garrison/3d/base/world/wilds.js": "/garrison/3d/base/world/wilds.js?v=88",
-    "/garrison/3d/base/world/world.js": "/garrison/3d/base/world/world.js?v=88",
-    "/garrison/3d/battle.js": "/garrison/3d/battle.js?v=88",
-    "/garrison/3d/beasts.js": "/garrison/3d/beasts.js?v=88",
-    "/garrison/3d/block.js": "/garrison/3d/block.js?v=88",
-    "/garrison/3d/bots.js": "/garrison/3d/bots.js?v=88",
-    "/garrison/3d/codes.js": "/garrison/3d/codes.js?v=88",
-    "/garrison/3d/controls.js": "/garrison/3d/controls.js?v=88",
-    "/garrison/3d/country.js": "/garrison/3d/country.js?v=88",
-    "/garrison/3d/crews.js": "/garrison/3d/crews.js?v=88",
-    "/garrison/3d/east.js": "/garrison/3d/east.js?v=88",
-    "/garrison/3d/far.js": "/garrison/3d/far.js?v=88",
-    "/garrison/3d/feel.js": "/garrison/3d/feel.js?v=88",
-    "/garrison/3d/field.js": "/garrison/3d/field.js?v=88",
-    "/garrison/3d/fx.js": "/garrison/3d/fx.js?v=88",
-    "/garrison/3d/garage.js": "/garrison/3d/garage.js?v=88",
-    "/garrison/3d/ghosts.js": "/garrison/3d/ghosts.js?v=88",
-    "/garrison/3d/hills.js": "/garrison/3d/hills.js?v=88",
-    "/garrison/3d/hulls.js": "/garrison/3d/hulls.js?v=88",
-    "/garrison/3d/laying.js": "/garrison/3d/laying.js?v=88",
-    "/garrison/3d/live.js": "/garrison/3d/live.js?v=88",
-    "/garrison/3d/main.js": "/garrison/3d/main.js?v=88",
-    "/garrison/3d/maps.js": "/garrison/3d/maps.js?v=88",
-    "/garrison/3d/mesh.js": "/garrison/3d/mesh.js?v=88",
-    "/garrison/3d/modules.js": "/garrison/3d/modules.js?v=88",
-    "/garrison/3d/others.js": "/garrison/3d/others.js?v=88",
-    "/garrison/3d/pads.js": "/garrison/3d/pads.js?v=88",
-    "/garrison/3d/parts.js": "/garrison/3d/parts.js?v=88",
-    "/garrison/3d/peak.js": "/garrison/3d/peak.js?v=88",
-    "/garrison/3d/plates.js": "/garrison/3d/plates.js?v=88",
-    "/garrison/3d/plot.js": "/garrison/3d/plot.js?v=88",
-    "/garrison/3d/quests.js": "/garrison/3d/quests.js?v=88",
-    "/garrison/3d/range.js": "/garrison/3d/range.js?v=88",
-    "/garrison/3d/shells.js": "/garrison/3d/shells.js?v=88",
-    "/garrison/3d/solid.js": "/garrison/3d/solid.js?v=88",
-    "/garrison/3d/spotted.js": "/garrison/3d/spotted.js?v=88",
-    "/garrison/3d/spotting.js": "/garrison/3d/spotting.js?v=88",
-    "/garrison/3d/stage.js": "/garrison/3d/stage.js?v=88",
-    "/garrison/3d/stats.js": "/garrison/3d/stats.js?v=88",
-    "/garrison/3d/steppe.js": "/garrison/3d/steppe.js?v=88",
-    "/garrison/3d/summer.js": "/garrison/3d/summer.js?v=88",
-    "/garrison/3d/tanks.js": "/garrison/3d/tanks.js?v=88",
-    "/garrison/3d/trace.js": "/garrison/3d/trace.js?v=88",
-    "/garrison/3d/tree.js": "/garrison/3d/tree.js?v=88",
-    "/garrison/3d/valley.js": "/garrison/3d/valley.js?v=88",
-    "/garrison/3d/vendor/three.js": "/garrison/3d/vendor/three.js?v=88",
-    "/garrison/3d/vineyard.js": "/garrison/3d/vineyard.js?v=88",
-    "/garrison/3d/west.js": "/garrison/3d/west.js?v=88",
-    "/garrison/3d/winter.js": "/garrison/3d/winter.js?v=88"
+    "/garrison/3d/allies.js": "/garrison/3d/allies.js?v=89",
+    "/garrison/3d/axis.js": "/garrison/3d/axis.js?v=89",
+    "/garrison/3d/base/content/site.js": "/garrison/3d/base/content/site.js?v=89",
+    "/garrison/3d/base/content/tanks.js": "/garrison/3d/base/content/tanks.js?v=89",
+    "/garrison/3d/base/core/audio.js": "/garrison/3d/base/core/audio.js?v=89",
+    "/garrison/3d/base/core/rng.js": "/garrison/3d/base/core/rng.js?v=89",
+    "/garrison/3d/base/core/storage.js": "/garrison/3d/base/core/storage.js?v=89",
+    "/garrison/3d/base/entities/armor.js": "/garrison/3d/base/entities/armor.js?v=89",
+    "/garrison/3d/base/entities/enemy.js": "/garrison/3d/base/entities/enemy.js?v=89",
+    "/garrison/3d/base/entities/ram.js": "/garrison/3d/base/entities/ram.js?v=89",
+    "/garrison/3d/base/entities/tank.js": "/garrison/3d/base/entities/tank.js?v=89",
+    "/garrison/3d/base/entities/target.js": "/garrison/3d/base/entities/target.js?v=89",
+    "/garrison/3d/base/render/brush.js": "/garrison/3d/base/render/brush.js?v=89",
+    "/garrison/3d/base/render/ground.js": "/garrison/3d/base/render/ground.js?v=89",
+    "/garrison/3d/base/render/models-enemy.js": "/garrison/3d/base/render/models-enemy.js?v=89",
+    "/garrison/3d/base/render/models.js": "/garrison/3d/base/render/models.js?v=89",
+    "/garrison/3d/base/render/palette.js": "/garrison/3d/base/render/palette.js?v=89",
+    "/garrison/3d/base/ui/bestiary.js": "/garrison/3d/base/ui/bestiary.js?v=89",
+    "/garrison/3d/base/world/city.js": "/garrison/3d/base/world/city.js?v=89",
+    "/garrison/3d/base/world/geom.js": "/garrison/3d/base/world/geom.js?v=89",
+    "/garrison/3d/base/world/nav.js": "/garrison/3d/base/world/nav.js?v=89",
+    "/garrison/3d/base/world/wilds.js": "/garrison/3d/base/world/wilds.js?v=89",
+    "/garrison/3d/base/world/world.js": "/garrison/3d/base/world/world.js?v=89",
+    "/garrison/3d/battle.js": "/garrison/3d/battle.js?v=89",
+    "/garrison/3d/beasts.js": "/garrison/3d/beasts.js?v=89",
+    "/garrison/3d/block.js": "/garrison/3d/block.js?v=89",
+    "/garrison/3d/bots.js": "/garrison/3d/bots.js?v=89",
+    "/garrison/3d/codes.js": "/garrison/3d/codes.js?v=89",
+    "/garrison/3d/controls.js": "/garrison/3d/controls.js?v=89",
+    "/garrison/3d/country.js": "/garrison/3d/country.js?v=89",
+    "/garrison/3d/crews.js": "/garrison/3d/crews.js?v=89",
+    "/garrison/3d/east.js": "/garrison/3d/east.js?v=89",
+    "/garrison/3d/far.js": "/garrison/3d/far.js?v=89",
+    "/garrison/3d/feel.js": "/garrison/3d/feel.js?v=89",
+    "/garrison/3d/field.js": "/garrison/3d/field.js?v=89",
+    "/garrison/3d/fx.js": "/garrison/3d/fx.js?v=89",
+    "/garrison/3d/garage.js": "/garrison/3d/garage.js?v=89",
+    "/garrison/3d/ghosts.js": "/garrison/3d/ghosts.js?v=89",
+    "/garrison/3d/gunnery.js": "/garrison/3d/gunnery.js?v=89",
+    "/garrison/3d/hills.js": "/garrison/3d/hills.js?v=89",
+    "/garrison/3d/hulls.js": "/garrison/3d/hulls.js?v=89",
+    "/garrison/3d/laying.js": "/garrison/3d/laying.js?v=89",
+    "/garrison/3d/live.js": "/garrison/3d/live.js?v=89",
+    "/garrison/3d/main.js": "/garrison/3d/main.js?v=89",
+    "/garrison/3d/maps.js": "/garrison/3d/maps.js?v=89",
+    "/garrison/3d/mesh.js": "/garrison/3d/mesh.js?v=89",
+    "/garrison/3d/modules.js": "/garrison/3d/modules.js?v=89",
+    "/garrison/3d/others.js": "/garrison/3d/others.js?v=89",
+    "/garrison/3d/pads.js": "/garrison/3d/pads.js?v=89",
+    "/garrison/3d/parts.js": "/garrison/3d/parts.js?v=89",
+    "/garrison/3d/peak.js": "/garrison/3d/peak.js?v=89",
+    "/garrison/3d/plates.js": "/garrison/3d/plates.js?v=89",
+    "/garrison/3d/plot.js": "/garrison/3d/plot.js?v=89",
+    "/garrison/3d/quests.js": "/garrison/3d/quests.js?v=89",
+    "/garrison/3d/range.js": "/garrison/3d/range.js?v=89",
+    "/garrison/3d/shells.js": "/garrison/3d/shells.js?v=89",
+    "/garrison/3d/solid.js": "/garrison/3d/solid.js?v=89",
+    "/garrison/3d/spotted.js": "/garrison/3d/spotted.js?v=89",
+    "/garrison/3d/spotting.js": "/garrison/3d/spotting.js?v=89",
+    "/garrison/3d/stage.js": "/garrison/3d/stage.js?v=89",
+    "/garrison/3d/stats.js": "/garrison/3d/stats.js?v=89",
+    "/garrison/3d/steppe.js": "/garrison/3d/steppe.js?v=89",
+    "/garrison/3d/summer.js": "/garrison/3d/summer.js?v=89",
+    "/garrison/3d/tanks.js": "/garrison/3d/tanks.js?v=89",
+    "/garrison/3d/trace.js": "/garrison/3d/trace.js?v=89",
+    "/garrison/3d/tree.js": "/garrison/3d/tree.js?v=89",
+    "/garrison/3d/valley.js": "/garrison/3d/valley.js?v=89",
+    "/garrison/3d/vendor/three.js": "/garrison/3d/vendor/three.js?v=89",
+    "/garrison/3d/vineyard.js": "/garrison/3d/vineyard.js?v=89",
+    "/garrison/3d/west.js": "/garrison/3d/west.js?v=89",
+    "/garrison/3d/winter.js": "/garrison/3d/winter.js?v=89"
   } }
   </script>
 </head>
@@ -95,13 +96,14 @@
     <svg viewBox="-500 -500 1000 1000">
       <!-- dark lines with a pale edge, to be read on snow and on a shadow alike -->
       <defs><g id="mil" fill="none">
-        <path d="M-470 0H-60M60 0H470M0 60V470M0 -60V-300" />
+        <path d="M-470 0H-60M60 0H470M0 -60V-300" />
         <path d="M-300 -14V14M-240 -9V9M-180 -14V14M-120 -9V9M120 -9V9M180 -14V14M240 -9V9M300 -14V14" />
-        <path d="M-14 120H14M-9 180H9M-14 240H14M-9 300H9" />
       </g></defs>
       <use href="#mil" stroke="#efe9d6" stroke-opacity="0.55" stroke-width="5.4" /><use href="#mil" stroke="#11130c" stroke-width="2.2" />
     </svg>
-    <span id="power">5×</span>
+    <!-- how far below the middle a shell lands farther out: gunnery.js -->
+    <svg id="ladder"></svg>
+    <span id="zero">ZERO 0 M</span><span id="power">5×</span>
   </div>
 
   <div id="hud">
@@ -110,6 +112,7 @@
     <div id="gun"><svg viewBox="-22 -22 44 44"><circle r="15" class="back" /><circle r="15" id="ring" pathLength="1" /><path d="M-3 0H3M0 -3V3" /></svg></div>
     <div id="spread"></div>
     <div id="plate"></div>
+    <div id="found" role="status"></div>
     <div id="note" class="note"></div>
     <div id="ouch" class="note"></div>
     <div id="from"><svg viewBox="-150 -150 300 300"><path d="M-46 -118A127 127 0 0 1 46 -118L0 -142Z" /></svg></div>
@@ -131,7 +134,8 @@
     <div class="bl panel">
       <span class="eyebrow" id="mine">OF-40</span>
       <div class="hp"><i id="hp"></i><b id="hpn">1800</b></div>
-      <div class="row"><span><b id="kmh">0</b> km/h</span><span><b id="range"></b></span><b id="load" class="ready">READY</b></div>
+      <div class="row"><span><b id="kmh">0</b> km/h</span><span>zero <b id="range">0 m</b></span><b id="load" class="ready">READY</b></div>
+      <div id="cruise"><i></i><i></i><i></i><i></i><i></i><i></i><b id="cruiseSay"></b></div>
       <div id="shells"></div>
       <div id="round"></div>
       <div id="crit"></div>
@@ -142,6 +146,10 @@
     <button id="tScope" class="round">SIGHT</button>
     <button id="tShell" class="round">AP</button>
     <button id="tMend" class="round">FIX</button>
+    <button id="tRange" class="round" aria-label="Rangefinder">RANGE</button>
+    <button id="tZero" class="round" aria-label="Gun back to zero">ZERO</button>
+    <button id="tUp" class="round" aria-label="Cruise control: faster">▲</button>
+    <button id="tDown" class="round" aria-label="Cruise control: slower">▼</button>
     <button id="tFire" class="round">FIRE</button>
   </div>
 
@@ -151,7 +159,7 @@
     <div class="panel card">
       <span class="eyebrow">Garrison</span>
       <h1>The whole map</h1>
-      <p>You start in the Motor Pool, where nobody shoots at you. Shoot a parked tank to take it. Seven are yours; the tech tree has fourteen more, each for a quest. The town in the north is held by Panzer IVs and Panthers, and a slow Jagdtiger on the square: start there. Россия, over the bridges, and the open country beyond are for heavier tanks, and the boss waits in the forest to the east, under the mountain. The circle shows where your gun points. Enemy tanks are not simply there or gone: one you have hardly noticed is a shimmer, then a grey shape, then the tank with a round mark, and at last its class, its health and the thickness of the plate under your gun. Look straight at a place, hold still and use the sight to see more, closer by is quicker, and your whole team shares what any of you sees. Tanks that drive or fire give themselves away; some hide better than others. Stand on a lit pad for three seconds to open its page. 5v5 is a quick battle, on the steppe, in the valley or in the vineyard: you and four crews against five, in tanks of your tier. Against players you wait until somebody else queues too; then ten seconds are counted down, in which up to ten can join, or START NOW, once everybody has pressed it. Bots have the other seats. SAME TIER ONLY: nobody gets a lent tank. Knocked out, you can take over a teammate's tank.</p>
+      <p>You start in the Motor Pool, where nobody shoots at you. Shoot a parked tank to take it. Seven are yours; the tech tree has fourteen more, each for a quest. The town in the north is held by Panzer IVs and Panthers, and a slow Jagdtiger on the square: start there. Россия, over the bridges, and the open country beyond are for heavier tanks, and the boss waits in the forest to the east, under the mountain. The circle shows where your gun points, but nothing ranges it for you: a shell drops on its way, the more so the farther it goes and the slower it is. The rangefinder measures how far the spot under the crosshair is and zeroes the gun to it, so that the shell lands in the middle of the sight at that range. Farther than that, aim with the marks below the middle. Enemy tanks are not simply there or gone: one you have hardly noticed is a shimmer, then a grey shape, then the tank with a round mark, and at last its class, its health and the thickness of the plate under your gun. Look straight at a place, hold still and use the sight to see more, closer by is quicker, and your whole team shares what any of you sees. Tanks that drive or fire give themselves away; some hide better than others. Stand on a lit pad for three seconds to open its page. 5v5 is a quick battle, on the steppe, in the valley or in the vineyard: you and four crews against five, in tanks of your tier. Against players you wait until somebody else queues too; then ten seconds are counted down, in which up to ten can join, or START NOW, once everybody has pressed it. Bots have the other seats. SAME TIER ONLY: nobody gets a lent tank. Knocked out, you can take over a teammate's tank.</p>
       <ul class="keys">
         <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>drive</span></li>
         <li><kbd>MOUSE</kbd><span>look and aim</span></li>
@@ -162,16 +170,18 @@
         <li><kbd>C</kbd><span>hold to look round, gun stays put</span></li>
         <li><kbd>X</kbd><span>hold to free the mouse</span></li>
         <li><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><span>pick a shell (Q: the next one)</span></li>
-        <li><kbd>F</kbd><span>repair kit: tracks, ammo rack, fire</span></li>
-        <li><kbd>E</kbd><span>5v5, knocked out: take a teammate's tank</span></li>
+        <li><kbd>Z</kbd><span>rangefinder: zeroes the gun to the answer</span></li>
+        <li><kbd>V</kbd><span>gun back to zero</span></li>
+        <li><kbd>R</kbd><kbd>F</kbd><span>cruise control, faster and slower (W or S ends it)</span></li>
+        <li><kbd>E</kbd><span>repair kit: tracks, ammo rack, fire; knocked out in a 5v5: take a teammate's tank</span></li>
         <li><kbd>TAB</kbd><span>the big map</span></li>
         <li><kbd>T</kbd><span>tech tree: your tanks, and the next one</span></li>
         <li><kbd>B</kbd><span>bestiary: every tank's numbers</span></li>
         <li><kbd>H</kbd><span>hit log on and off (X, then point at a hit)</span></li>
-        <li><kbd>R</kbd><span>back to the start</span></li>
+        <li><kbd>Y</kbd><span>back to the start</span></li>
         <li><kbd>ESC</kbd><span>pause</span></li>
       </ul>
-      <p class="keysTouch">Drag on the left to drive, on the right to aim. FIRE and SIGHT are on the right, and the button over SIGHT changes the shell. Tap the map to open it. Turn the phone sideways.</p>
+      <p class="keysTouch">Drag on the left to drive, on the right to aim. FIRE and SIGHT are on the right, and the button over SIGHT changes the shell. RANGE measures how far the spot under the crosshair is and zeroes the gun to it, ZERO puts it back. ▲ and ▼ are the cruise control: pushing forward or back ends it. Tap the map to open it. Turn the phone sideways.</p>
       <div class="go"><button id="go" disabled>…</button><button id="fightGo" type="button" disabled>5v5 · LOADING…</button><button id="duelGo" type="button" disabled>5v5 AGAINST PLAYERS · LOADING…</button><button id="sameGo" type="button" aria-pressed="false">SAME TIER ONLY: OFF</button><button id="treeGo" type="button" disabled>TECH TREE</button><button id="beastsGo" type="button" disabled>TANKS</button><a href="/">the main page</a></div>
       <div class="maps"><span>5v5 MAP</span><div id="maps" role="group" aria-label="Map of the 5v5 against bots"></div></div>
       <p class="links"><a href="/clockwords/">Word War 3</a> <a href="/wizardgame/">Aetherfall</a> <a href="/vehicle-spotter/">Vehicle Spotter</a> <a href="/russian/">Россия</a> <a href="/baby-names/">Name Nursery</a> <a href="/city-coverage/">City Coverage</a> <a href="/classic.html">Field Notes</a></p>
@@ -211,6 +221,6 @@
     window.loadFailed = function (text) { var w = document.getElementById('wait'), b = document.getElementById('reload'); if (w) { w.textContent = text || 'Part of the game didn\'t load.'; } b.hidden = false; b.onclick = function () { location.reload(); }; ['fightGo', 'duelGo'].forEach(function (id) { var q = document.getElementById(id); q.textContent = q.textContent.replace(' · LOADING…', ''); }); };
     addEventListener('error', function (e) { if (e.target && e.target.tagName === 'SCRIPT') { window.loadFailed(); } }, true);
   </script>
-  <script type="module" src="/garrison/3d/main.js?v=88"></script>
+  <script type="module" src="/garrison/3d/main.js?v=89"></script>
 </body>
 </html>

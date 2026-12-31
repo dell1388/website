@@ -1,7 +1,7 @@
 /**
  * EVERY NUMBER OF A TANK, for the tech tree
  * =========================================
- * Nothing is kept here: all of it is read, or worked out, from what the game itself plays by (base/content/tanks.js, crews.js, shells.js, plates.js,
+ * Nothing is kept here: all of it is read, or worked out, from what the game itself plays by (base/content/tanks.js, crews.js, gunnery.js, shells.js, plates.js,
  * modules.js, base/entities/ram.js), so it can't say one thing while the tank does another. sheet(id) gives groups of rows:
  *
  *   { title, note, shells: [{ kind, name, pen, damage, speed }], rows: [{ name, says, more, is, digits, less }] }
@@ -11,7 +11,8 @@
 import { Vector3 } from './vendor/three.js';
 import { PLAYER_TANKS, ENEMY_TANKS } from './base/content/tanks.js';
 import { TONS } from './base/entities/ram.js';
-import { AIM, BACK, handling, train } from './crews.js';
+import { BACK, handling, train } from './crews.js';
+import { AIM } from './gunnery.js';
 import { LAYS } from './laying.js';
 import { BREAK, INSIDE } from './modules.js';
 import { KINDS, OVER, rounds, worth, skips } from './shells.js';
@@ -43,7 +44,7 @@ const FROM = {
 const kept = {};
 export function sheet(id) {
   if (kept[id]) { return kept[id]; }
-  const s = PLAYER_TANKS[id], h = handling(s, id), all = rounds(s), first = all[0], clip = s.clip, [aim, wide, settle] = AIM[id], arc = train(id, s), tips = !!arc && !arc[0] && !arc[1], inn = INSIDE[id], [down, up, by] = LAYS[id], fire = BREAK.fire[inn.fuel];
+  const s = PLAYER_TANKS[id], h = handling(s, id), all = rounds(s), first = all[0], clip = s.clip, { at100: aim, settle, move, hull, turret } = AIM[id], arc = train(id, s), tips = !!arc && !arc[0] && !arc[1], inn = INSIDE[id], [down, up, by] = LAYS[id], fire = BREAK.fire[inn.fuel];
   const cycle = clip ? s.reload + (clip.size - 1) * clip.gap : s.reload, shots = clip ? clip.size : 1, top = (h.top / M) * 3.6, hp = Math.round((h.power * TONS[id]) / 10) * 10;
   const row = (name, says, is, o = {}) => ({ name, says, is, ...o }), num = (name, v, unit, o = {}) => row(name, `${n(v, o.digits)}${unit}`, +v.toFixed(o.digits || 0), o);
   const m = new Model(id); m.settle(); const plates = (way, least) => seen(m, FROM[way], least).map((p) => ({ name: cap(p.name), says: `${n(p.mm)} mm`, more: p.skip && OVER * p.mm >= LEAST ? (OVER * p.mm >= MOST ? 'too steep, bounces AP' : `bounces AP from guns up to ${n(OVER * p.mm)} mm`) : p.worth >= p.mm * 1.03 ? `counts as ${n(p.worth)}` : '' }));
@@ -55,7 +56,7 @@ export function sheet(id) {
       row('Caliber', `${s.gun} mm`),
       ...(clip ? [num('Shells in a clip', clip.size, ''), num('Between shells', clip.gap, ' s', { digits: 2, less: true }), num('New clip', s.reload, ' s', { digits: 2, less: true })] : [num('Reload', s.reload, ' s', { digits: 2, less: true })]),
       num('Shells a minute', (60 * shots) / cycle, '', { digits: 1 }), num('Damage a minute', (first.damage * 60 * shots) / cycle, '', { more: `with ${KINDS[first.ammo].name}, if all go through` }),
-      num('Aiming time', settle, ' s', { digits: 1, less: true }), num('Circle at 100 m', aim, ' m', { digits: 2, less: true, more: 'radius, settled' }), num('At full speed', aim * wide, ' m', { digits: 2, less: true }),
+      num('Aiming time', settle, ' s', { digits: 1, less: true }), num('Circle at 100 m', aim, ' m', { digits: 2, less: true, more: 'radius, settled' }), num('At full speed', aim * (1 + move), ' m', { digits: 2, less: true }), num('Hull turning', aim * (1 + hull), ' m', { digits: 2, less: true }), ...(tips ? [] : [num(arc ? 'Gun swinging' : 'Turret turning', aim * (1 + turret), ' m', { digits: 2, less: true })]),
     ] },
     { title: arc ? 'Gun mount' : 'Turret', rows: [
       row('Swings', swing), ...(tips ? [] : [num(arc ? 'Gun turns' : 'Turret turns', h.traverse * deg, '° a second')]),

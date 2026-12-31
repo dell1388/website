@@ -86,7 +86,7 @@ export class Pads {
       const x = t.x / M - me.x / M, z = t.y / M - me.y / M, d = Math.hypot(x, z), ahead = (x * dir.x + z * dir.z) / (d || 1);
       const p = playing && t !== this.here && (d < 75 || (d < 230 && ahead > 0.985)) && screen(t.at);
       t.el.style.opacity = p ? (d < 75 ? 1 : 0.75) : 0;
-      if (p) { t.el.style.transform = `translate(${p[0].toFixed(1)}px, ${p[1].toFixed(1)}px) translate(-50%, -100%)`; const near = d < 32, n = near ? (t.shut ? t.locked || 'sealed' : `${t.blurb || t.label} · stand here 3 s${t.go ? '' : ` to ${t.external ? 'visit' : 'enter'}`}`) : `${Math.round(d)} m`; if (t.far !== n) { t.far = n; t.el.lastChild.textContent = n; t.el.classList.toggle('near', near); } }
+      if (p) { t.el.style.transform = `translate(${p[0].toFixed(1)}px, ${p[1].toFixed(1)}px) translate(-50%, -100%)`; const near = d < 32, n = near ? (t.shut ? t.locked || 'sealed' : `${t.blurb || t.label} · stand here 3 s${t.go ? '' : ` to ${t.external ? 'visit' : 'enter'}`}`) : ''; if (t.far !== n) { t.far = n; t.el.lastChild.textContent = n; t.el.classList.toggle('near', near); } }
     }
   }
 }

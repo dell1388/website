@@ -96,6 +96,12 @@ How far everything is drawn, the haze that goes with it and how much open ground
 never under 500 unless a phone can't keep up.
 In a 5v5 loading takes `SLOW` (1.5, `3d/battle.js`) times as long, for you and the bots, on top of a hit ammo rack; the gap between two shells of a clip stays. Outside it is as ever.
 
+You range the gun by hand (the owner's rules, December 31, 2026); every number of it is in `3d/gunnery.js`, and the test is `node ops/test-gunnery.mjs`. The gun is laid by where you look and by its zero (`Player.zero`, m), never by what is under the crosshair (`_layTo`, `3d/main.js`): the shell crosses your line of sight at that
+range, and at 0, where every tank starts, the bore lies on it. In the sight you look out of the gun itself; from behind the turret the gun lies as much lower as it sits. Z (`RANGEFINDER`) measures to the spot that was under the crosshair when it was pressed and zeroes the gun, V puts it back. The marks under the middle of the sight (`MARKS`) say where a shell
+lands farther out, for the shell in the gun and the power of the sight. The circle hangs on the gun's line of sight, not on where a shell would land, so that it gives no range away; for the same reason no other distance is shown, not over a tank, on a pad's sign or in the hit log. The rangefinder and the crosshair look past a tank your side hasn't noticed.
+What opens the circle is `AIM`, tank by tank: driving, hull, turret and shot, each with its own value. The crews and bots share it, but range by themselves (`layOn`, `3d/crews.js`).
+Cruise control is `CRUISE` there: R and F go up and down its steps, W, S or a push on a phone's stick ends it, steering doesn't. E means START NOW while that is on the screen, a teammate's tank when you are knocked out in a 5v5, and else a repair kit.
+
 How you see the enemy is `3d/spotting.js`: for each enemy tank one number from 0 to 1 that your whole side shares, and four levels of it (a shimmer, a grey shape, the tank with a round mark, the tank with its class and
 numbers). Every figure of it is in `SPOT` there, apart from each tank's own `camo`, `view` (m) and `cls` in `3d/base/content/tanks.js`; the marks of the classes are the owner's pick (`CLASSES`). `3d/spotted.js` works out who looks at what,
 `3d/ghosts.js` draws a tank that is only half seen. In a battle between players each browser says what its own tanks see and the server keeps the number for each side, by the same file, and tells only that side. `calculator: true` brings back

@@ -13,9 +13,8 @@ import { M, DEEP, ray } from './block.js';
 import { Modules, BREAK } from './modules.js';
 import { Hulled } from './hulls.js';
 import { lays } from './laying.js';
+import { AIM, SPREAD, G, STOP } from './gunnery.js';
 import { Vector3 } from './vendor/three.js';
-
-const G = 9.81;
 
 /** What a hill does: the share of its pull that is felt, and how much pace a slope takes, or gives going down (by its rise over run). */
 const HILL = { pull: 0.55, up: 1.15, down: 0.3 };
@@ -34,19 +33,6 @@ const SINK = 2.3, SOAK = 4.5;
 export const MOUNT = { jagdtiger: [10, 10], jagdpanther: [13, 13], isu152: [3, 7], obj268: [6, 6], ikv103: [10, 10], strv103: [0, 0] };
 /** The same for any tank, rad: [left, right], or null where the gun goes all the way round. */
 export const train = (id, spec) => (spec.fixedTurret ? (MOUNT[id] || [9, 9]).map((v) => (v * Math.PI) / 180) : spec.arc ? [spec.arc, spec.arc] : null);
-
-/**
- * How true each gun shoots: [radius of the circle at 100 m once settled, how many times wider at full speed, seconds to
- * settle]. Every shell lands inside the circle, most of them near its middle. Turning the hull, swinging the turret and
- * firing open it too, more on a tank that is bad on the move. About half of World of Tanks' spread, and quicker to settle.
- */
-export const AIM = {
-  strv103: [0.1, 5, 1], of40: [0.15, 2, 0.9], hstvl: [0.15, 2, 0.8], is7: [0.2, 3, 1.1], amx50: [0.2, 3, 1], fv4005: [0.25, 3.5, 1.8],
-  t3457: [0.18, 2.8, 0.9], is3: [0.22, 3.2, 1.3], locust: [0.2, 2.2, 0.7], sheridan: [0.24, 3, 1.3], amx13: [0.17, 2.8, 0.9], char25: [0.17, 2.6, 0.9], pvkv: [0.14, 3.6, 1], ikv103: [0.17, 3.2, 1.1],
-  sahariano: [0.2, 2.2, 0.8], breda: [0.15, 4, 1.2], sarc: [0.2, 2.3, 0.7], conway: [0.14, 3.6, 1.4], puma: [0.17, 2.3, 0.8], maus: [0.16, 3.4, 1.6],
-  pz4: [0.22, 3, 0.9], leopard1: [0.16, 2.6, 0.9], panther: [0.16, 3, 1], tiger1: [0.18, 3, 1.1], tiger2: [0.15, 3.2, 1.2], jagdtiger: [0.12, 3.6, 1.5], leopard2: [0.1, 1.7, 0.8],
-  jagdpanther: [0.12, 3.4, 1.2], is4: [0.22, 3.2, 1.3], isu152: [0.24, 3.5, 1.6], obj268: [0.18, 3.5, 1.4],
-};
 
 /** What a hull sits on: how far it gives to a pull or a blow (1: as a light tank), how stiff, how well damped, how fast bumps come through. Steel this heavy hardly rocks and stops at once; the light ones halfway to that. */
 const LIGHT = { give: 0.65, k: 122, c: 15, bump: 12 }, MIDDLE = { give: 0.45, k: 138, c: 18, bump: 11 }, SPRINGS = { hstvl: LIGHT, locust: LIGHT, sheridan: LIGHT, amx13: LIGHT, pvkv: LIGHT, ikv103: LIGHT, sahariano: LIGHT, breda: LIGHT, sarc: LIGHT, puma: LIGHT, char25: MIDDLE, t3457: MIDDLE }, HEAVY = { give: 0.3, k: 150, c: 21, bump: 10 };
@@ -79,7 +65,7 @@ const Bodied = (Base) => class extends Base {
     this.rock = [0, 0]; this.rockV = [0, 0];                          // pitch and roll on the springs
     this.yaw = 0; this.lift = 0; this.held = null;                    // the gun, as the turret sees it, and the way it points in the world
     this.push = [0, 0]; this.touchT = 0; this.knock = 0;              // px/s it is being shoved along; since it last touched a wall; how hard, m/s
-    this.kickT = 0; this.bloom = 1; this.wasV = 0; this.wasA = this.angle;
+    this.kickT = 0; this.blooms = { move: 0, hull: 0, turret: 0, shot: 0 }; this.wasV = 0; this.wasA = this.angle;
     this.load3(rounds(this.spec)[0]);
     const { f, b, hw } = this.model3.d.foot; this.box = { f: f * M, b: b * M, hw: hw * M };          // the hull you see is the hull that bumps into things
   }
@@ -179,17 +165,18 @@ const Bodied = (Base) => class extends Base {
     return { o, d: tip.clone().sub(o).normalize(), tip };
   }
 
-  /** The circle opens at once and closes in its own time. `swung`: rad the turret or the gun moved in `dt`. */
+  /** What opens the circle: driving, the hull turning, the turret or the gun swinging, a shot. Each at once, and each closes by itself (gunnery.js). `swung`: rad the turret or the gun moved in `dt`. */
   steady(dt, swung = 0) {
-    const [, wide, settle] = AIM[this.model], k = wide - 1;
-    const want = 1 + k * Math.min(1, Math.abs(this.speed) / this.maxSpeed) + k * 0.6 * Math.min(1, Math.abs(this.turnedBy || 0) / dt / 0.7) + k * 0.6 * Math.min(1, Math.abs(swung) / dt / 0.9);
-    this.bloom = want > this.bloom ? want : want + (this.bloom - want) * Math.exp((-3 / settle) * dt);
+    const a = AIM[this.model], q = this.blooms, keep = Math.exp((-3 / a.settle) * dt), to = (k, share) => { const want = a[k] * Math.min(1, share); q[k] = want > q[k] ? want : want + (q[k] - want) * keep; };
+    to('move', Math.abs(this.speed) / this.maxSpeed); to('hull', Math.abs(this.turnedBy || 0) / dt / SPREAD.hull); to('turret', Math.abs(swung) / dt / SPREAD.turret); to('shot', 0);
   }
 
+  /** How many times as wide as at rest the circle is. */
+  get bloom() { const q = this.blooms; return 1 + q.move + q.hull + q.turret + q.shot; }
   /** The circle's radius as an angle, rad. */
-  get spread() { return (AIM[this.model][0] / 100) * this.bloom; }
+  get spread() { return (AIM[this.model].at100 / 100) * this.bloom; }
 
-  /** The direction to lay the gun in to hit a point: straight at it, and up a little for the drop. */
+  /** The direction to lay the gun in to hit a point: straight at it, and up a little for the drop. How the enemy and the bots do it; you range by hand (main.js). */
   layOn(p) {
     const from = this.model3.point('gun', [0, 0, 0]), d = p.clone().sub(from), flat = Math.hypot(d.x, d.z), t = flat / this.shellSpeed3;
     d.y += 0.5 * G * t * t;
@@ -232,7 +219,7 @@ const Bodied = (Base) => class extends Base {
     let r; do { r = 0.42 * Math.sqrt(-2 * Math.log(1 - Math.random())); } while (r > 1);
     const a = Math.random() * TAU, u = new Vector3(-d.z, 0, d.x).normalize(), v = u.clone().cross(d); r *= Math.tan(this.spread);
     d.addScaledVector(u, Math.cos(a) * r).addScaledVector(v, Math.sin(a) * r).normalize();
-    this.bloom += (AIM[this.model][1] - 1) * (this.reloadTime < 1 ? 0.25 : 1);
+    this.blooms.shot += AIM[this.model].shot * (this.reloadTime < 1 ? SPREAD.tap : 1);
     this.kickT = 1;
     const rel = this.yaw, big = (this.spec.gun / 105) * (this.reloadTime < 1 ? 0.3 : 1);                // an autocannon taps
     this.kick(Math.cos(rel) * 0.62 * big, -Math.sin(rel) * 0.75 * big);
@@ -258,7 +245,7 @@ export const handling = (s, id) => {
 };
 
 /** What stays as it was when you take a tank over from its crew. */
-const KEPT = ['x', 'y', 'angle', 'turret', 'yaw', 'lift', 'held', 'tip', 'lean', 'rock', 'rockV', 'push', 'touchT', 'kickT', 'bloom', 'wasV', 'wasA', 'turnedBy', 'speed', 'vx', 'vy', 'throttle', 'slide', 'skids', 'bumps', 'high', 'hp', 'maxHp', 'hitFlash3', 'slower', 'stat', 'no'];
+const KEPT = ['x', 'y', 'angle', 'turret', 'yaw', 'lift', 'held', 'tip', 'lean', 'rock', 'rockV', 'push', 'touchT', 'kickT', 'blooms', 'wasV', 'wasA', 'turnedBy', 'speed', 'vx', 'vy', 'throttle', 'slide', 'skids', 'bumps', 'high', 'hp', 'maxHp', 'hitFlash3', 'slower', 'stat', 'no'];
 
 export class Player extends Bodied(Hulled(Tank)) {
   /** `crew`: a bot of yours whose tank you take over, as it is (battle.js); else as good as new, at `spawn`. */
@@ -289,7 +276,7 @@ export class Player extends Bodied(Hulled(Tank)) {
 
   /** Climb into another tank: full armor, a full clip. */
   become(id, spec, model) {
-    this.applySpec(id, spec); this.wait = 0; this.mag = Math.ceil(Math.random() * 1e9);                                  // its magazines are told apart by number
+    this.applySpec(id, spec); this.wait = 0; this.zero = 0; this.cruise = STOP; this.mag = Math.ceil(Math.random() * 1e9);                                  // its magazines are told apart by number
     this.feel = handling(spec, id); this.maxSpeed = this.feel.top; this.wades = this.team === 'player' || (spec.ford || 0) >= DEEP;
     this.dress(this.block, model);
   }
@@ -303,6 +290,7 @@ export class Player extends Bodied(Hulled(Tank)) {
 
   home() {
     this.x = this.spawn.x; this.y = this.spawn.y; this.angle = this.turret = this.wasA = this.spawn.angle;
+    this.zero = 0; this.cruise = STOP;                                                    // m the gun is zeroed to, and the step of the cruise control (gunnery.js)
     this.hp = this.maxHp; this.dead = false; this.speed = 0; this.spin = 0; this.yaw = 0; this.shield = 2; this.calm = 9; this.vx = this.vy = 0;
     this.reload = 0; this.wait = 0; this.inside.kits = BREAK.kits.full; this.clipLeft = this.spec.clip ? this.spec.clip.size : 0; this.clipRefill = false;
     this.high = undefined; this.renew(); this.pose(0);
@@ -332,20 +320,21 @@ export class Player extends Bodied(Hulled(Tank)) {
 
   get reloadSpan() { return this.wait || super.reloadSpan; }
 
-  /** drive, turn: -1..1. `aim`: the point (m) the gun is wanted on; null: don't turn to it. */
-  step(dt, drive, turn, aim) {
+  /** drive, turn: -1..1. `aim`: the direction the gun is wanted in; null: don't turn to it. `cruise`: m/s to hold with no hand on the throttle, minus for backwards. */
+  step(dt, drive, turn, aim, cruise = 0) {
+    if (drive) { cruise = 0; } else { drive = Math.sign(cruise); }
     // no turret: with the hands off the tracks the whole tank swings to where you look
-    const to = this.spec.fixedTurret && aim && !drive && !turn ? this._onHull(this.layOn(aim)) : null, lay = to && Math.atan2(to.z, to.x);
+    const to = this.spec.fixedTurret && aim && !drive && !turn ? this._onHull(aim) : null, lay = to && Math.atan2(to.z, to.x);
     if (lay !== null) { turn = clamp(lay * 5, -1, 1); }
     const v = this.speed / M, hill = this.grade(), deep = this.block.ground.water(this.x / M, this.y / M), top = waded((this.maxSpeed / M) * pace(hill * (drive < 0 ? -1 : 1)), deep); this.wet = Math.min(1, deep / DEEP);
-    this.throttle = drive;
+    this.throttle = cruise ? drive * Math.max(0.3, Math.min(1, (Math.abs(cruise) * M) / this.maxSpeed)) : drive;
     const lame = this.inside.lame; if (lame) { drive = 0; }                          // a track is off: it can only drag itself round, and with both off not even that
     let a = 0;
     if (drive > 0) { a = v < 0 ? DRIVE.brake : Math.min(DRIVE.grip * (this.feel.power / 18) ** 0.4, (DRIVE.watts * this.feel.power) / Math.max(v, 0.1)) * Math.max(0.12, 1 - (v / top) ** 6) * drive; } else if (drive < 0) { a = v > 0.2 ? -DRIVE.brake : -DRIVE.back * (this.feel.power / 18) ** 0.4; }
     if (drive) { a -= G * HILL.pull * hill; }
     let w = v + a * dt;
-    const cap = drive < 0 ? -top * BACK : top * Math.max(0.35, Math.abs(drive) || 1);
-    if (drive > 0 && w > cap) { w = Math.max(cap, v - 4 * dt); } else if (drive < 0 && w < cap) { w = cap; }
+    const cap = cruise ? Math.max(-top * BACK, Math.min(top, cruise)) : drive < 0 ? -top * BACK : top * Math.max(0.35, Math.abs(drive) || 1);
+    if (drive > 0 && w > cap) { w = Math.max(cap, v - 4 * dt); } else if (drive < 0 && w < cap) { w = cruise ? Math.min(cap, v + 4 * dt) : cap; }
     if (!drive) { const drag = ((lame ? 9 : DRIVE.roll) + G * HILL.pull * hill * Math.sign(v)) * dt; w = Math.abs(v) <= drag ? 0 : v - Math.sign(v) * drag; }
     w -= w * Math.min(0.5, Math.abs(this.spin) * 0.28) * dt;                    // turning scrubs off pace
     this.speed = clamp(w, Math.min(-top * BACK, v + 6 * dt), Math.max(top, v - 6 * dt)) * M;
@@ -373,8 +362,8 @@ export class Player extends Bodied(Hulled(Tank)) {
     if (this.calm > 5 && this.hp < this.maxHp) { this.hp = Math.min(this.maxHp, this.hp + (this.maxHp * dt) / 18); }
   }
 
-  /** Once it stands where it will stand: the gun, toward `aim`. */
-  lay(dt, aim) { this.off = this.swing(this.layOn(aim), this.feel.traverse, dt); this.train(dt); }
+  /** Once it stands where it will stand: the gun, toward `aim`, a direction. */
+  lay(dt, aim) { this.off = this.swing(aim, this.feel.traverse, dt); this.train(dt); }
 }
 
 /* ------------------------------------------------------------------ them */
@@ -513,18 +502,7 @@ const MARKS = [['body', [0.4, 1.15, 0]], ['turret', [0.2, 0.42, 0]], ['body', [2
 
 /* ------------------------------------------------------------------ shells on their way: what they do to a plate is in shells.js */
 
-/** Follow a shell from `p` at `v` until it meets something: { p, t, tank, plate, wall } or null after `time` s. */
-export function flight(block, p, v, tanks, time = 0.7, step = 0.07) {
-  const a = p.clone(), u = v.clone();
-  for (let t = 0; t < time; t += step) {
-    const hit = leg(block, a, u, tanks, step);
-    if (hit) { return { ...hit, t: t + hit.l / u.length() }; }
-    a.addScaledVector(u, step); a.y -= 0.5 * G * step * step; u.y -= G * step;
-  }
-  return { p: a, t: time, tank: null, wall: null, sky: true };
-}
-
-/** One short straight leg of it. `off`: a tank it has just skipped off: on its way out from behind a track or a skirt of that one, those don't stop it. */
+/** One short straight leg of a shell's way, from `a` at `u`: { l, p, d, tank, plate, wall } or null if it meets nothing. `off`: a tank it has just skipped off: on its way out from behind a track or a skirt of that one, those don't stop it. */
 export function leg(block, a, u, tanks, dt, trees = false, off = null) {
   const d = u.clone(); d.y -= 0.5 * G * dt; const l = d.length() * dt; d.normalize();
   let best = ray(block, a, d, l, { trees }), out = best && { l: best.t, wall: best };
@@ -535,4 +513,3 @@ export function leg(block, a, u, tanks, dt, trees = false, off = null) {
   }
   return out ? { ...out, d, p: a.clone().addScaledVector(d, out.l) } : null;
 }
-export { G };

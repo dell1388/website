@@ -10,7 +10,7 @@
  *   garage.js    your tanks in the Motor Pool    quests.js, tree.js  the tech tree: what is yours, and its screen
  *   pads.js      the pads that open pages       beasts.js    the bestiary
  *   trace.js     tracks, scorch marks, trails, snow
- *   crews.js     driving, gun laying, the enemy
+ *   crews.js     driving, gun laying, the enemy      gunnery.js   how true guns shoot, zeroing and shell drop, the marks of the sight, rangefinder, cruise control: every number
  *   shells.js    the kinds of shell, and shell against plate
  *   battle.js    five against five: the bots, the line-ups, who has won    live.js  the same against players: the queue, and the other side's tanks
  *   maps.js      the grounds that is fought on: field.js, steppe.js  the steppe, its plan and its looks    valley.js, winter.js  the valley    vineyard.js, summer.js  the vineyard    plot.js, stage.js  what both are made with
@@ -25,7 +25,7 @@ import { TILE } from './base/world/world.js';
 import { Audio } from './base/core/audio.js';
 import { clamp, angleDelta } from './base/core/rng.js';
 import { buildBlock, planOf, ray, M } from './block.js';
-import { Player, Foe, flight, leg, G } from './crews.js';
+import { Player, Foe, leg, BACK as BACK_SHARE } from './crews.js';
 import { KINDS, GLANCE, rounds, odds, strike3, blast, reach } from './shells.js';
 import { BREAK } from './modules.js';
 import { press } from './hulls.js';
@@ -46,6 +46,7 @@ import { Live } from './live.js';
 import { load, save, loadJSON, saveJSON } from './base/core/storage.js';
 import { Fx } from './fx.js';
 import { Spotted } from './spotted.js';
+import { G, RANGEFINDER, CRUISE, STOP, step as geared, pace, rounded, zeroed, sighted, marks } from './gunnery.js';
 import { SPOT, CLASSES, ROUND_MARK } from './spotting.js';
 import { Controls } from './controls.js';
 
@@ -57,7 +58,7 @@ const word = (r) => (r.result === 'ricochet' ? `RICOCHET · ${r.name.toUpperCase
 const CRIT = { track: 'TRACK BROKEN', rack: 'AMMO RACK HIT', fire: 'ON FIRE' };
 /** What a thing in the city is made of, for the dust it gives. */
 const STUFF = { bags: 'bags', tent: 'bags', wreck: 'steel', trap: 'steel', press: 'steel', wagon: 'tree', crate: 'tree', bench: 'tree', shelf: 'tree', post: 'tree' };
-const NEAR = 24;                               // m: closer than this the gun does not climb to the crosshair
+const NEAR = 24;                               // m: from behind the turret, the gun is never laid to meet your line of sight closer than this
 /** The marks of spotting.js, for the map. */
 const MARK = Object.fromEntries([['', ROUND_MARK], ...Object.entries(CLASSES).map(([k, c]) => [k, c.path])].map(([k, d]) => [k, new Path2D(d)]));
 const AWAY = 30;                                                         // s before a crew you knocked out has a new tank, as in 2D
@@ -107,10 +108,10 @@ class Game {
     this.pads = new Pads(this.block, this.scene, $('signs'), RIDES.map((r) => ({ ...r, go: r.go || [this.start.x / TILE, this.start.y / TILE, this.start.angle] })));
 
     this.shells = []; this.flying = []; this.look = { yaw: this.start.angle, pitch: -0.06 }; this.side = { yaw: 0, pitch: 0 }; this.back = clamp(+load('garrison3d.back') || (small ? 9.5 : 10.5), ...BACK); this.zoom = this.opens = ZOOMS.indexOf(matchMedia('(pointer: coarse)').matches ? 4 : 2); this.inScope = false; this.shake = 0; this.sway = { x: [0, 0, 0], v: [0, 0, 0], ride: 0 };
-    this.rams = new Rams(RAM); this.aim = new Vector3(); this.layTo = new Vector3(); this.time = 0; const was = loadJSON('garrison3d.score'); this.score = [0, 1].map((i) => (was && was[i] > 0 ? Math.floor(was[i]) : 0)); this.state = 'ready'; this.reachM = small ? SEE.small : SEE.reach; haze(this.scene, this.reachM); this.showT = 0; this.stats = { fired: 0, hit: 0, px: 0, opened: 0, ...loadJSON('garrison3d.stats') }; this.logs = { dealt: [], taken: [] }; this.swapT = 0;
+    this.rams = new Rams(RAM); this.aim = new Vector3(); this.layTo = this.dirNow; this.time = 0; const was = loadJSON('garrison3d.score'); this.score = [0, 1].map((i) => (was && was[i] > 0 ? Math.floor(was[i]) : 0)); this.state = 'ready'; this.reachM = small ? SEE.small : SEE.reach; haze(this.scene, this.reachM); this.showT = 0; this.stats = { fired: 0, hit: 0, px: 0, opened: 0, ...loadJSON('garrison3d.stats') }; this.logs = { dealt: [], taken: [] }; this.swapT = 0;
     this.plan = planOf(this.block, small ? 1.5 : 2); this.map = $('map'); this.chart = $('chart');
     this.controls = new Controls(this.view, {
-      playing: () => this.state === 'play', pause: () => this.pause(), mute: () => this.mute(), reset: () => { if (this.battle) { this.say('No way back', 'in a 5v5 you fight on from where you are'); return; } this.me.home(); this.look.yaw = this.start.angle; }, chart: () => this.unfold(), loose: (on) => document.body.classList.toggle('loose', on), beasts: () => { if (!this.tree.open) { this.beasts.toggle(!this.beasts.open); } }, tree: () => { if (!this.beasts.open) { this.tree.toggle(); } }, log: () => $('log').classList.toggle('shut'), mend: () => this._mend(), same: () => { if (this.live.waiting) { this.live.only(); } }, take: () => { if (this.battle) { this.battle.ask(); } else { this.live.now(); } }, shell: (i) => this._arm(i),
+      playing: () => this.state === 'play', pause: () => this.pause(), mute: () => this.mute(), reset: () => { if (this.battle) { this.say('No way back', 'in a 5v5 you fight on from where you are'); return; } this.me.home(); this.look.yaw = this.start.angle; }, chart: () => this.unfold(), loose: (on) => document.body.classList.toggle('loose', on), beasts: () => { if (!this.tree.open) { this.beasts.toggle(!this.beasts.open); } }, tree: () => { if (!this.beasts.open) { this.tree.toggle(); } }, log: () => $('log').classList.toggle('shut'), gear: (by) => this._gear(by), throttle: () => { this.me.cruise = STOP; }, find: () => this._find(), zero: () => this._zero(), same: () => { if (this.live.waiting) { this.live.only(); } }, take: () => { if (this.battle && this.me.dead) { this.battle.ask(); } else if (this.live.asks) { this.live.now(); } else { this._mend(); } }, mend: () => this._mend(), shell: (i) => this._arm(i),
     });
     for (const id of ['go', 'curtain']) { $(id).addEventListener('click', (e) => { if (id === 'go' || e.target === $('curtain')) { e.stopPropagation(); this.play(); } }); }
     this.beasts = new Beasts(this); $('beastsGo').addEventListener('click', (e) => { e.stopPropagation(); this.beasts.toggle(true); }); $('logGo').addEventListener('click', () => $('log').classList.toggle('shut'));
@@ -282,7 +283,7 @@ class Game {
     if (fight) { this.fight(); return; }
     const { me } = this;
     this.fx.puff(me.model3.point('body', [0, 1, 0]), 10, { spread: 3, size: 2, grow: 3, life: 1.4, a: 0.4 });
-    me.x = x * TILE; me.y = y * TILE; me.angle = me.turret = me.wasA = a; me.yaw = 0; me.speed = me.spin = me.vx = me.vy = 0; me.high = undefined; me.pose(0);
+    me.x = x * TILE; me.y = y * TILE; me.angle = me.turret = me.wasA = a; me.yaw = 0; me.cruise = STOP; me.speed = me.spin = me.vx = me.vy = 0; me.high = undefined; me.pose(0);
     this.look.yaw = a; this.look.pitch = -0.06; this.reach = undefined; this.marks.lift(); this.swapT = 0.3; this.letGo = true; this.audio.ui();
   }
 
@@ -452,29 +453,58 @@ class Game {
     return s;
   }
 
-  /** The spot under the crosshair. */
-  _findAim(dt = TICK) {
-    const d = this.dirNow, o = this._from().addScaledVector(d, this.inScope ? 0.5 : -1), far = Math.max(SEE.reach, this.reachM), h = ray(this.block, o, d, far);
-    let t = h ? h.t : far, tank = false; this.over = null;
-    for (const f of this.crews) { if (!f.near || f === this.seat || !this.spots.shows(f)) { continue; } const p = f.model3.root.position, u = (p.x - o.x) * d.x + (p.y + 1.4 - o.y) * d.y + (p.z - o.z) * d.z; if (u < -6 || u > t + 6 || Math.hypot(o.x + d.x * u - p.x, o.y + d.y * u - p.y - 1.4, o.z + d.z * u - p.z) > 7) { continue; } const q = f.model3.plateAt(o, d); if (q && q.t < t) { t = q.t; tank = true; this.over = f; } }
+  /** What the line under the crosshair meets, as far as `far` m: { o, d, t, tank, over }, `t` Infinity for nothing but sky. A tank your side hasn't noticed isn't there. */
+  _under(far) {
+    const d = this.dirNow, o = this._from().addScaledVector(d, this.inScope ? 0.5 : -1), h = ray(this.block, o, d, far);
+    let t = h ? h.t : Infinity, tank = false, over = null;
+    for (const f of this.crews) { if (!f.near || f === this.seat || !this.spots.shows(f)) { continue; } const p = f.model3.root.position, u = (p.x - o.x) * d.x + (p.y + 1.4 - o.y) * d.y + (p.z - o.z) * d.z; if (u < -6 || u > Math.min(t, far) + 6 || Math.hypot(o.x + d.x * u - p.x, o.y + d.y * u - p.y - 1.4, o.z + d.z * u - p.z) > 7) { continue; } const q = f.model3.plateAt(o, d); if (q && q.t < t) { t = q.t; tank = true; over = f; } }
     for (const f of this.garage.list) { if (f.near) { const q = f.model3.plateAt(o, d); if (q && q.t < t) { t = q.t; tank = true; } } }
-    this.far = this._glide(this.far, Math.max(4, t), tank, dt);
+    return { o, d, t, tank, over };
+  }
+
+  /** The spot under the crosshair, and where that sends the gun. */
+  _findAim(dt = TICK) {
+    const far = Math.max(SEE.reach, this.reachM), { o, d, t, tank, over } = this._under(far); this.over = over;
+    this.far = this._glide(this.far, clamp(t, 4, far), tank, dt);
     this.aim.copy(o).addScaledVector(d, this.far.d);
-    this._layTo(o, d, tank);
+    this._layTo(d);
   }
 
   /**
-   * Where the gun is sent. You look from over the turret, so the spot under the crosshair on a wall in front of the
-   * tank is above the gun, and to hit it the gun would have to point at the sky. It goes no further up from your line
-   * of sight than it needs to for a spot NEAR away: closer than that it strikes the wall lower, where its own mark is.
+   * The direction the gun is sent in. What lies under the crosshair has no say in it: the shell is to cross your line of sight at the range the gun is
+   * zeroed to, and nowhere else. In the sight you look from inside the gun, so that is all there is to it. From behind the turret you look over the gun: zeroed to 0
+   * it lies parallel to your line of sight, else it meets it at that range, but no closer than NEAR.
    */
-  _layTo(o, d, tank) {
-    const g = this.me.model3.point('gun', [0, 0, 0]), to = this.layTo.copy(this.aim), level = Math.hypot(d.x, d.z) || 1e-6;
-    let flat = Math.hypot(to.x - g.x, to.z - g.z);
-    if (flat < 3) { to.x = g.x + (d.x / level) * 3; to.z = g.z + (d.z / level) * 3; flat = 3; }
-    const over = Math.max(0, o.y + (d.y / level) * Math.hypot(g.x - o.x, g.z - o.z) - g.y), up = Math.asin(clamp(d.y, -1, 1)) + Math.atan(over / (tank ? NEAR / 5 : NEAR));
-    to.y = Math.min(to.y, g.y + Math.tan(up) * flat);
+  _layTo(d) {
+    const { me } = this, to = this.layTo.copy(d); if (!me.zero) { return; }
+    if (!this.inScope) { const w = this._from().sub(me.model3.point('gun', [0, 0, 0])), m = Math.max(NEAR, me.zero), on = w.dot(d); to.multiplyScalar(-on + Math.sqrt(Math.max(1, on * on - w.lengthSq() + m * m))).add(w).normalize(); }
+    zeroed(to, me.zero, me.shellSpeed3);
   }
+
+  /* ------------------------------------------------------------------ rangefinder, cruise control */
+
+  /** Z: how far is what is under the crosshair now? The answer takes a moment, whatever you do meanwhile, and zeroes the gun. */
+  _find() {
+    const { me } = this; if (me.dead || this.lase) { return; }
+    const { o, d, t } = this._under(this.reachM), m = t < Infinity ? o.addScaledVector(d, t).distanceTo(me.model3.point('gun', [0, 0, 0])) : null;
+    this.lase = { by: me, t: RANGEFINDER.delay, m: m && rounded(m) }; this.found = null; notch(this.audio);
+  }
+
+  /** The rangefinder at work. */
+  _finds(dt) {
+    if (this.found && (this.found.t -= dt) <= 0) { this.found = null; } const q = this.lase; if (!q) { return; }
+    if (q.by !== this.me || this.me.dead) { this.lase = null; return; } q.t -= dt; if (q.t > 0) { return; }
+    this.lase = null; this.found = { m: q.m, t: RANGEFINDER.shows }; if (q.m) { this.me.zero = q.m; this.audio.ui(); } else { dry(this.audio); }
+  }
+
+  /** V: the gun back to 0. */
+  _zero() { if (this.me.zero) { this.me.zero = 0; notch(this.audio); } this.found = null; }
+
+  /** R and F: a step up or down. */
+  _gear(by) { const { me } = this, was = me.cruise; if (me.dead) { return; } me.cruise = geared(was, by); if (me.cruise !== was) { notch(this.audio); } }
+
+  /** m/s the cruise control asks for. */
+  get cruising() { const { me } = this, top = me.maxSpeed / M; return this.state === 'play' ? pace(me.cruise, top, top * BACK_SHARE) : 0; }
 
   _hidden(q) {
     const a = new Vector3(q.x / M, this.block.ground.hill(q.x / M, q.y / M) + 2.2, q.y / M), b = new Vector3(this.me.x / M, (this.me.high || 0) + 3.2, this.me.y / M), d = b.sub(a), l = d.length();
@@ -494,7 +524,7 @@ class Game {
       if (me.backT <= 0 && !battle) { me.home(); this.look.yaw = this.start.angle; this.look.pitch = -0.06; this.reach = undefined; this.shells = this.shells.filter((b) => b.team !== 'enemy'); }
     } else {
       this._within(me, dt);
-      if (!me.dead) { if (battle && battle.held) { me.step(dt, 0, 0, null); } else { me.step(dt, c.drive, c.turn, this.layTo); } if (battle) { me.calm = 0; } }
+      if (!me.dead) { if (battle && battle.held) { me.step(dt, 0, 0, null); } else { me.step(dt, this._throttle(), c.turn, this.layTo, this.cruising); } if (battle) { me.calm = 0; } }
       if (me.knock > 1.5) { this._bump(me, me.knock, me.model3.point('body', [me.speed < 0 ? -3.2 : 3.2, 0.8, 0]), false); } me.knock = 0;
       this._dust(me, dt); this._fell(me, true); this._drown(dt); this.stats.px += Math.abs(me.speed) * dt; this.quests.tell('km', (Math.abs(me.speed) * dt) / M / 1000);
       if (Math.abs(me.speed) > 20 || Math.abs(me.turnedBy) > 0.004) { this.marks.tread(me.x / M, me.y / M, me.angle, me.model3.d); }
@@ -512,9 +542,22 @@ class Game {
     if (!me.dead) { me.lay(dt, this.layTo); if (c.tap && me.reload > 0.15 && me.reloadSpan > 1) { dry(this.audio); } if (c.takeFire() && !this.letGo && this.swapT <= 0 && me.reload <= 0 && !(battle && battle.held)) { this._fire(me); } }
     if (this.wasLoading && me.reload <= 0 && !me.dead) { breech(this.audio); } this.wasLoading = me.reload > 0 && me.reloadSpan > 1; this._bites(me, dt);
     this._shells(dt); this._turrets(dt); if (battle) { battle.step(dt); }
-    // where a shell fired now would end up
-    if (!me.dead) { const { o, d } = me.bore(); this.lands = flight(this.block, o, d.multiplyScalar(me.shellSpeed3), [...foes.filter((f) => f.near && this.spots.shows(f)), ...this.garage.list.filter((f) => f.near)], 2, 0.08); this.lands.odds = SPOT.calculator && this.lands.tank && this.lands.tank.lvl === 4 && !this.lands.tank.parked && !this.lands.tank.dead && !this.lands.tank.ally ? odds(this.lands.plate, me.round) : null; }
+    this._finds(dt);
+    if (!me.dead) { this.lands = this._sees(); this.lands.odds = SPOT.calculator && this.lands.tank && this.lands.tank.lvl === 4 && !this.lands.tank.parked && !this.lands.tank.dead && !this.lands.tank.ally ? odds(this.lands.plate, me.round) : null; }
     this._reads(dt); this.spots.step(dt);
+  }
+
+  /** What the throttle is at. On a phone a thumb that only steers doesn't take over from the cruise control, one that pushes does. */
+  _throttle() { const { me, controls: c } = this; if (me.cruise !== STOP && !c.down('KeyW', 'KeyS')) { if (Math.abs(c.stick[1]) < 0.5) { return 0; } me.cruise = STOP; } return c.drive; }
+
+  /**
+   * What the gun's own line of sight is on: straight on from the gun, at the range it is zeroed to where the shell will be, and elsewhere above or below it. It says
+   * nothing of how far that is, nor whether a shell gets there: that is for the rangefinder and the marks of the sight.
+   */
+  _sees() {
+    const { me } = this, far = Math.max(SEE.reach, this.reachM), { o, d } = me.bore(), w = ray(this.block, o, sighted(d, me.zero, me.shellSpeed3), far); let t = w ? w.t : far, tank = null, plate = null;
+    for (const f of [...this.crews.filter((f) => f.near && this.spots.shows(f)), ...this.garage.list.filter((f) => f.near)]) { const h = f.model3.plateAt(o, d); if (h && h.t < t) { t = h.t; tank = f; plate = h; } }
+    return { p: o.addScaledVector(d, t), tank, plate, wall: tank ? null : w, sky: !tank && !w };
   }
 
   /** What the sight magnifies. */
@@ -553,19 +596,21 @@ class Game {
   _reads(dt) {
     const l = this.lands, me = this.me, g = me.model3.point('gun', [0, 0, 0]); if (me.dead || !l) { this.reach3 = null; this.word = null; return; }
     this.reach3 = this._glide(this.reach3, clamp(l.p.distanceTo(g), 1, Math.max(SEE.reach, this.reachM)), !!l.tank, dt);
-    const o = l.odds, parked = l.tank && l.tank.parked, friend = l.tank && l.tank.ally && !l.tank.dead, short = !l.tank && !l.sky && this.aim.distanceTo(g) - l.p.distanceTo(g) > 6 && me.off < 0.03;
+    const o = l.odds, parked = l.tank && l.tank.parked, friend = l.tank && l.tank.ally && !l.tank.dead, short = !l.tank && !this.inScope && me.off < 0.03 && this._blocked(g);
     const foe = l.tank && !parked && !friend && !l.tank.dead ? l.tank : null, dim = this.over && !this.over.dead && !this.over.ally && this.over.lvl < 3;
     const now = { say: o ? o.say : foe && foe.lvl === 4 ? 'plain' : parked ? 'mine' : friend ? 'friend' : dim ? 'dim' : short ? 'short' : '', plate: o || (foe && foe.lvl === 4) ? l.plate.name : parked || friend ? l.tank.spec.name : '', mm: foe && !o ? Math.round(l.plate.mm) : o ? Math.round(o.say === 'burst' ? taken(l.tank, o.harm) : o.worth) : 0, off: o && o.off < 1 && o.say !== 'no' ? Math.round((o.off || 0) * 20) * 5 : 0 }, w = this.word ||= { ...now, t: 0, u: 0 };
     w.u -= dt;
     if (now.say === w.say && now.plate === w.plate) { w.t = 0; if ((now.mm !== w.mm || now.off !== w.off) && w.u <= 0) { w.mm = now.mm; w.off = now.off; w.u = 0.15; } }
     else { w.t += dt; if (w.t > (w.say && !now.say ? 0.12 : 0.06)) { Object.assign(w, now, { t: 0, u: 0.15 }); } }
-    this.rangeT = (this.rangeT || 0) - dt; const m = this.aim.distanceTo(me.model3.root.position); if (this.rangeT <= 0 && !(Math.abs(m - this.rangeM) < 0.8)) { this.rangeM = Math.round(m); this.rangeT = 0.12; }
   }
 
-  /** Where the gun's own mark goes: down the bore as it is drawn just now, as far as it reaches, and down by what a shell drops on the way. */
+  /** Behind the turret you look over what the gun, lower down, looks into: is anything between it, at `g`, and the spot under the crosshair? */
+  _blocked(g) { const d = this.aim.clone().sub(g), l = d.length(); return l > 8 && !!ray(this.block, g, d.normalize(), l - 6); }
+
+  /** Where the gun's own mark goes: along its line of sight as it lies just now, on what that meets. In the sight that is the middle once the gun has caught up with you. */
   _mark() {
-    const m = this.me.model3, g = m.point('gun', [0, 0, 0]), l = this.reach3.p + (this.reach3.d - this.reach3.p) * (this.k ?? 1), t = l / this.me.shellSpeed3, p = m.point('gun', [m.d.muzzle, 0, 0]).sub(g).normalize().multiplyScalar(l).add(g);
-    p.y -= 0.5 * G * t * t; return { p, l };
+    const m = this.me.model3, g = m.point('gun', [0, 0, 0]), l = this.reach3.p + (this.reach3.d - this.reach3.p) * (this.k ?? 1), p = sighted(m.point('gun', [m.d.muzzle, 0, 0]).sub(g).normalize(), this.me.zero, this.me.shellSpeed3).multiplyScalar(l).add(g);
+    return { p, l };
   }
 
   /** Two hulls that touch (hulls.js). The first touch in a while is a crash; what follows is pushing. */
@@ -773,7 +818,7 @@ class Game {
       if (q === 'rack') { tk.reload *= BREAK.rack.slow; if (tk.wait) { tk.wait *= BREAK.rack.slow; } this.audio.boom(this._px(hit.p) + 500); this.fx.sparks(hit.p, new Vector3(0, 1, 0), 40, 15); this.fx.light(hit.p, 500, '#ff8a30'); }
       if (q === 'fire') { tk.inside.flame = this.fx.burn(() => tk.inside.hearth(), BREAK.fire.time, 0.85, 0.06); }
     }
-    if (tk === this.me && what.length && !this.toldKit) { this.toldKit = true; this.say(`${what.map((q) => CRIT[q].toLowerCase()).join(', ')}`.replace(/^./, (c) => c.toUpperCase()), 'the crew is mending it · F uses a repair kit'); }
+    if (tk === this.me && what.length && !this.toldKit) { this.toldKit = true; this.say(`${what.map((q) => CRIT[q].toLowerCase()).join(', ')}`.replace(/^./, (c) => c.toUpperCase()), `the crew is mending it · ${this.controls.touch ? 'FIX' : 'E'} uses a repair kit`); }
   }
 
   /** 1 to 4, or the next one round: what goes into the gun. */
@@ -790,7 +835,7 @@ class Game {
     const r = me.round; $('round').textContent = `${r.round} · ${r.pen} mm · ${r.damage.toLocaleString('en-US')} damage`; $('tShell').textContent = KINDS[r.ammo].name; $('tShell').classList.toggle('one', all.length < 2);
   }
 
-  /** F: a repair kit. */
+  /** E: a repair kit. */
   _mend() {
     const { me } = this, slow = me.inside.load; if (me.dead) { return; }
     if (me.inside.mend()) { me.reload /= slow; if (me.wait) { me.wait /= slow; } this.audio.ui(); this.audio.clang(0.35); this._note('ouch', 'REPAIRED', 'dealt'); } else { this.audio.denied(); }
@@ -875,7 +920,7 @@ class Game {
         if (h.fire || h.blast) { for (const t of [`${num(h.damage)}${h.dead ? ', destroyed' : ''}`, h.fire ? 'fire' : 'blast beside it', '', '', '', '']) { more.append(el('i', t, 'in')); } continue; }
         for (const t of [h.damage ? `${num(h.damage)}${h.dead ? ', destroyed' : ''}` : skip ? 'ricochet' : 'blocked', (h.thin.length && h.mm ? `${h.name}, ${h.thin[0].name}` : h.name) + (h.glanced ? ', after a bounce' : '') + broke, h.spaced && h.mm ? `${n(h.mm)} + ${n(h.thin.reduce((q, t) => q + t.mm, 0))} mm` : `${n(h.mm || h.thin[0].mm)} mm`, `${n((h.slant * 180) / Math.PI)}°`, skip ? 'too steep' : `${num(h.worth)} mm`, `${n(h.roll || h.pen)} mm`]) { more.append(el('i', t, c)); }
       }
-      const shell = hits.find((h) => h.gun); if (shell) { more.append(el('em', `${[...new Set(hits.map((h) => h.gun).filter(Boolean))].join(' and ')}, from ${n(shell.far)} m`)); }
+      const shell = hits.find((h) => h.gun); if (shell) { more.append(el('em', `${[...new Set(hits.map((h) => h.gun).filter(Boolean))].join(' and ')}`)); }
       if (hits[0].dead) { b.prepend(el('u', '✕')); }
       li.append(b, el('i', num(sum)), more); return li;
     }));
@@ -914,7 +959,7 @@ class Game {
     const span = me.reloadSpan, clip = me.spec.clip, ready = me.reload <= 0 || (span < 1 && !me.clipRefill); $('load').textContent = ready ? (clip ? `${me.clipLeft} READY` : 'READY') : me.reloadLeft; $('load').classList.toggle('ready', ready);
     $('hp').style.transform = `scaleX(${clamp(me.hp / me.maxHp, 0, 1)})`; $('hpn').textContent = me.dead ? 'KNOCKED OUT' : `${Math.ceil(me.hp).toLocaleString('en-US')} / ${me.maxHp.toLocaleString('en-US')} HP`; $('hp').classList.toggle('low', me.hp <= me.maxHp * 0.4);
     $('kmh').textContent = Math.round(Math.abs(me.speed) * 0.45); $('score').textContent = `${this.score[0]} : ${this.score[1]}`;
-    $('range').textContent = this.rangeM === undefined ? '' : `${this.rangeM} m`; $('power').textContent = `${ZOOMS[this.zoom]}×`;
+    this._laid(at, f);
     // the crews: a tag over each one you can see, an arrow toward each that sees you and is not in the picture
     let eyes = 0, loaded = false; const taken = [];                    // two tags never on top of each other
     for (const f of foes) {
@@ -924,7 +969,7 @@ class Game {
       put(f.tag.el, at); f.tag.el.classList.toggle('eyes', sees);
       if (at) { this._marked(f); }
       if (at && !f.ally && f.lvl < 4) { const k = clamp(f.hpSeen ?? 1, 0, 1), hp = `${Math.ceil(k * 100)}%`; f.tag.bar.style.transform = `scaleX(${k})`; if (f.tag.hp.textContent !== hp) { f.tag.hp.textContent = hp; } f.tag.info.textContent = ''; }
-      else if (at) { f.tag.bar.style.transform = `scaleX(${clamp(f.hp / f.maxHp, 0, 1)})`; const q = f.inside, hp = `${Math.max(0, Math.ceil(f.hp)).toLocaleString('en-US')} / ${f.maxHp.toLocaleString('en-US')}`; if (f.tag.hp.textContent !== hp) { f.tag.hp.textContent = hp; } f.tag.info.textContent = `${Math.round(Math.hypot(f.x - me.x, f.y - me.y) / M)} m${q.fire ? ' · burning' : ''}${q.lame ? ' · tracked' : ''}`; }
+      else if (at) { f.tag.bar.style.transform = `scaleX(${clamp(f.hp / f.maxHp, 0, 1)})`; const q = f.inside, hp = `${Math.max(0, Math.ceil(f.hp)).toLocaleString('en-US')} / ${f.maxHp.toLocaleString('en-US')}`; if (f.tag.hp.textContent !== hp) { f.tag.hp.textContent = hp; } f.tag.info.textContent = [q.fire && 'burning', q.lame && 'tracked'].filter(Boolean).join(' · '); }
       f.tag.arrow.style.opacity = sees && seen && !at ? 1 : 0; if (sees) { f.tag.arrow.style.transform = `rotate(${angleDelta(this.facing, Math.atan2(f.y - me.y, f.x - me.x))}rad)`; }
     }
     $('seen').classList.toggle('on', eyes > 0); if (eyes) { $('seen').textContent = `${eyes > 1 ? `${eyes} SEE YOU` : 'SEEN'}${loaded ? ' · LOADED' : ''}`; }
@@ -939,11 +984,24 @@ class Game {
     this.planT = (this.planT || 0) - dt; if (this.planT <= 0) { this.planT = 0.06; this._plan(); if (this.open) { this._chart(); } this._where(); const q = this.stats; const o = this.battle && this.battle.yours; $('tally').textContent = o ? `${o.kills} ${o.kills === 1 ? 'kill' : 'kills'} · ${Math.round(o.damage).toLocaleString('en-US')} damage` : `${q.fired ? Math.round((q.hit / q.fired) * 100) : 0}% hit · ${q.fired} fired · ${(q.px / 8000).toFixed(1)} km`; }
   }
 
+  /** What you have set: the range the gun is zeroed to, the marks under the middle of the sight, what the rangefinder says, the step of the cruise control. `at`: the gun's mark; `f`: px to the rad. */
+  _laid(at, f) {
+    const { me } = this, put = (id, text) => { const e = $(id); if (e.textContent !== text) { e.textContent = text; } }, zero = `${me.zero} m`;
+    put('range', zero); put('power', `${ZOOMS[this.zoom]}×`); put('zero', `ZERO ${zero.toUpperCase()}`);
+    const q = this.lase, was = this.found, rf = $('found'); put('found', me.dead ? '' : q ? 'RANGING…' : was ? (was.m ? `${was.m} M` : 'NO RANGE') : ''); rf.classList.toggle('got', !!(was && was.m));
+    const c = CRUISE[me.cruise], box = $('cruise'), on = !me.dead && me.cruise !== STOP; box.classList.toggle('on', on); if (on) { put('cruiseSay', c.say); [...box.querySelectorAll('i')].forEach((e, i) => e.classList.toggle('on', i === me.cruise)); }
+    // the marks hang from the gun's mark, not from the middle of the picture: while the gun is still on its way they say where a shell would go now
+    const el = $('ladder'), shown = this.inScope && at; el.style.opacity = shown ? 1 : 0; if (!shown) { return; } el.style.transform = `translate(${at[0].toFixed(1)}px, ${at[1].toFixed(1)}px)`;
+    const pitch = Math.round(this.look.pitch * 20) / 20, key = [me.zero, me.shellSpeed3, Math.round(f), pitch].join(); if (key === this.ladderWas) { return; } this.ladderWas = key;
+    const all = marks(me.zero, me.shellSpeed3, f, innerHeight * 0.44, pitch), side = (x, y) => `M${-x - 12} ${y}H${-x}M${x} ${y}H${x + 12}`, y1 = (y) => y.toFixed(1);
+    const d = all.map(({ y }) => (y > 21 ? `M-9 ${y1(y)}H9` : side(19, y1(y)))).join(''); el.innerHTML = `<path class="edge" d="${d}" /><path d="${d}" />${all.map(({ m, y }) => `<text x="${y > 21 ? 14 : 36}" y="${y1(y + 4)}">${m}</text>`).join('')}`;
+  }
+
   /** What is broken on your tank and for how long, and the kits. */
   _insides() {
     const q = this.me.inside, n = (t) => Math.ceil(t), say = this.me.dead ? [] : [q.fire && ['fire', `Fire ${n(q.fire)}`], q.track[0] && ['bad', `Left track ${n(q.track[0])}`], q.track[1] && ['bad', `Right track ${n(q.track[1])}`], q.rack && ['bad', `Ammo rack ${n(q.rack)}`]].filter(Boolean), key = `${say.join()}|${q.kits}`;
     if (key === this.insideWas) { return; } this.insideWas = key; document.body.classList.toggle('broken', say.length > 0);
-    $('crit').replaceChildren(...say.map(([c, t]) => { const e = document.createElement('b'); e.className = c; e.textContent = t; return e; }), Object.assign(document.createElement('span'), { textContent: `F · ${q.kits} repair kit${q.kits === 1 ? '' : 's'}`, className: q.kits ? '' : 'none' }));
+    $('crit').replaceChildren(...say.map(([c, t]) => { const e = document.createElement('b'); e.className = c; e.textContent = t; return e; }), Object.assign(document.createElement('span'), { textContent: `E · ${q.kits} repair kit${q.kits === 1 ? '' : 's'}`, className: q.kits ? '' : 'none' }));
     $('tMend').textContent = `FIX ${q.kits}`;
   }
 
