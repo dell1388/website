@@ -19,7 +19,7 @@
  *   vendor/three.js   the 3D library, cut down to what is used (see README.md)
  */
 import { Scene, PerspectiveCamera, WebGLRenderer, DirectionalLight, HemisphereLight, Fog, Color, Vector3, Mesh, SphereGeometry, ShaderMaterial, BackSide, PCFShadowMap, ACESFilmicToneMapping, SRGBColorSpace } from './vendor/three.js';
-import { PLAYER_TANKS } from './base/content/tanks.js';
+import { ENEMY_TANKS, PLAYER_TANKS } from './base/content/tanks.js';
 import { ENEMIES } from './base/content/site.js';
 import { TILE } from './base/world/world.js';
 import { Audio } from './base/core/audio.js';
@@ -252,7 +252,7 @@ class Game {
 
   play() {
     if (!this.built || this.state === 'play' || this.state === 'left' || (this.battle && this.battle.phase === 'done')) { return; }
-    this.audio.start(); this.audio.resume(); this.state = 'play'; document.activeElement?.blur?.(); this.controls.grab();
+    this.audio.start(); this.audio.resume(); this.audio.prepare([this.me.spec], 3); this.audio.prepare([...Object.values(ENEMY_TANKS), ...Object.values(PLAYER_TANKS)]); this.state = 'play'; document.activeElement?.blur?.(); this.controls.grab();
     this.controls.tap = false; document.body.classList.add('playing'); $('go').textContent = 'BACK TO THE TANK'; this.last = performance.now();
     if (!this.welcomed) { this.welcomed = true; this.say('The Motor Pool', 'shoot a tank to take it · stand on a pad to open its page'); this.room = 'hub'; }
   }

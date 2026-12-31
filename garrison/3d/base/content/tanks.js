@@ -12,7 +12,7 @@
  *   traverse turret turn rate, rad/s (default 6.2)
  *   engine   { cyl, idle, max, rough }: cylinders, revs a minute, how uneven it runs (core/audio.js)
  *   turbine  a gas turbine instead: a roar and a whistle
- *   voice    a gun sound of its own (core/audio.js VOICES); otherwise the caliber picks one
+ *   brake    its gun has a muzzle brake: a second, sharper front in its sound (guns.js)
  *   loud     how loud the gun is, 1 if not given: less for one that fires so fast that its shots pile up
  *   hull, turret   [front, sides, rear] plate in mm; no `turret` means there isn't one; on a tank with fixedTurret it is the casemate
  *   slope    { hull, turret }: degrees the front plate leans back from upright
@@ -90,7 +90,7 @@ export const PLAYER_TANKS = {
     tip: 'A pike for a nose and a turret like a bowl. Let them hit it. Then five seconds to load.',
     cls: 'heavy', camo: 0.1, view: 142,
     hp: 2100, speed: 129, turn: 0.75, ford: 1.3, reload: 4.6, damage: 430, r: 18, muzzle: 52, shell: 795, traverse: 3,
-    hull: [110, 110, 60], turret: [249, 150, 90], slope: { hull: 60, turret: 45 }, gun: 122, pen: 205, round: 'BR-471B',
+    hull: [110, 110, 60], turret: [249, 150, 90], slope: { hull: 60, turret: 45 }, gun: 122, brake: true, pen: 205, round: 'BR-471B',
     also: [{ ammo: 'he', round: 'OF-471', pen: 42, damage: 560, shell: 800 }],
     engine: { cyl: 12, idle: 580, max: 2000, rough: 1.1 },
   },
@@ -125,7 +125,7 @@ export const PLAYER_TANKS = {
     name: 'HSTV-L', nation: 'USA', kind: 'Light', role: 'Light tank · 75 mm autocannon',
     tip: 'Very fast, never stops firing, made of foil. Get round behind them.',
     cls: 'light', camo: 0.23, view: 170,
-    hp: 1500, speed: 370, turn: 1.6, ford: 1.07, reload: 0.35, damage: 300, r: 15, muzzle: 44, shell: 1463, traverse: 9, turbine: true, loud: 0.3,
+    hp: 1500, speed: 370, turn: 1.6, ford: 1.07, reload: 0.35, damage: 300, r: 15, muzzle: 44, shell: 1463, traverse: 9, turbine: true, loud: 0.55,
     hull: [38, 38, 25], turret: [25, 25, 25], slope: { hull: 80 }, gun: 75, pen: 273, round: 'XM885', ammo: 'apfsds',
     also: [{ ammo: 'he', round: 'XM884', pen: 18, damage: 330, shell: 750 }],
   },
@@ -134,7 +134,7 @@ export const PLAYER_TANKS = {
     tip: 'Six shells in its drums, then it has to hide. Small, quick, and no armor to speak of.',
     cls: 'light', camo: 0.21, view: 165,
     hp: 900, speed: 261, turn: 1.35, ford: 0.6, reload: 8, clip: { size: 6, gap: 1.5 }, damage: 270, r: 14, muzzle: 32, shell: 1000, traverse: 3.4,
-    hull: [40, 20, 15], turret: [40, 20, 20], slope: { hull: 55, turret: 45 }, gun: 75, pen: 202, round: 'PCOT-51P',
+    hull: [40, 20, 15], turret: [40, 20, 20], slope: { hull: 55, turret: 45 }, gun: 75, brake: true, pen: 202, round: 'PCOT-51P',
     also: [{ ammo: 'he', round: 'OE Mle 49', pen: 15, damage: 340, shell: 750 }],
     engine: { cyl: 8, idle: 700, max: 3200, rough: 1 },
   },
@@ -143,7 +143,7 @@ export const PLAYER_TANKS = {
     tip: 'The AMX-13 grown up: five 90 mm shells, then seven seconds without. Sixty-five on the road.',
     cls: 'medium', camo: 0.16, view: 154,
     hp: 1400, speed: 289, turn: 1.2, ford: 1.1, reload: 7, clip: { size: 5, gap: 1.1 }, damage: 330, r: 16, muzzle: 32, shell: 1025, traverse: 3.6,
-    hull: [50, 25, 30], turret: [50, 25, 20], slope: { hull: 68, turret: 45 }, gun: 90, pen: 209, round: 'PCOT-90',
+    hull: [50, 25, 30], turret: [50, 25, 20], slope: { hull: 68, turret: 45 }, gun: 90, brake: true, pen: 209, round: 'PCOT-90',
     also: [{ ammo: 'he', round: 'OE-90', pen: 19, damage: 440, shell: 775 }],
     engine: { cyl: 12, idle: 700, max: 2600, rough: 0.9 },
   },
@@ -170,7 +170,7 @@ export const PLAYER_TANKS = {
     tip: 'No turret and no armor, but its shell goes through nearly anything. Slow in flight: lead them.',
     cls: 'td', camo: 0.25, view: 150,
     hp: 1050, speed: 243, turn: 1.35, ford: 0.9, reload: 4.8, damage: 700, r: 14, muzzle: 27, shell: 530, traverse: 5, fixedTurret: true,
-    hull: [18, 8, 8], slope: { hull: 50 }, gun: 105, pen: 400, round: 'slpsgr m/54', ammo: 'heat', skip: 'finned',
+    hull: [18, 8, 8], slope: { hull: 50 }, gun: 105, brake: true, pen: 400, round: 'slpsgr m/54', ammo: 'heat', skip: 'finned',
     also: [{ ammo: 'he', round: 'sgr m/54', pen: 23, damage: 820, shell: 400 }],
     engine: { cyl: 4, idle: 650, max: 2400, rough: 1.1 },
   },
@@ -182,7 +182,6 @@ export const PLAYER_TANKS = {
     hull: [40, 30, 30], slope: { hull: 78 }, gun: 105, pen: 336, round: 'slpprj m/80', ammo: 'apfsds',
     also: [{ ammo: 'hesh', round: 'slspgr m/61', pen: 127, damage: 580, shell: 732 }, { ammo: 'he', round: 'slsgr m/61A', pen: 25, damage: 560, shell: 680 }],
     engine: { cyl: 12, idle: 640, max: 2500, rough: 0.7 },
-    voice: 'long105',
   },
   sahariano: {
     name: 'Celere Sahariano', nation: 'Italy', kind: 'Light', role: 'Fast tank · 47 mm',
@@ -242,7 +241,7 @@ export const PLAYER_TANKS = {
     tip: 'Eight wheels and eighty on the clock. Bites hard for its size and dies fast.',
     cls: 'light', camo: 0.17, view: 170,
     hp: 900, speed: 387, turn: 1.3, ford: 1.2, reload: 1.4, damage: 175, r: 15, muzzle: 29, shell: 835, traverse: 5,
-    hull: [30, 8, 10], turret: [30, 10, 10], slope: { hull: 55, turret: 40 }, gun: 50, pen: 106, round: 'PzGr 39',
+    hull: [30, 8, 10], turret: [30, 10, 10], slope: { hull: 55, turret: 40 }, gun: 50, brake: true, pen: 106, round: 'PzGr 39',
     also: [{ ammo: 'he', round: 'SprGr 38', pen: 8, damage: 230, shell: 550 }],
     engine: { cyl: 12, idle: 650, max: 2250, rough: 0.9 },
   },
@@ -251,7 +250,7 @@ export const PLAYER_TANKS = {
     tip: 'The long 88 behind 150 mm of sloped steel. Keep your nose to them: the sides are half as thick.',
     cls: 'heavy', camo: 0.03, view: 148,
     hp: 2000, speed: 135, turn: 0.65, ford: 1.75, reload: 3.0, damage: 400, r: 18, muzzle: 52, shell: 1000, traverse: 2.4,
-    hull: [150, 80, 80], turret: [185, 80, 80], slope: { hull: 50 }, gun: 88, pen: 237, round: 'PzGr 39/43',
+    hull: [150, 80, 80], turret: [185, 80, 80], slope: { hull: 50 }, gun: 88, brake: true, pen: 237, round: 'PzGr 39/43',
     also: [{ ammo: 'he', round: 'SprGr 43', pen: 11, damage: 520, shell: 750 }],
     engine: { cyl: 12, idle: 600, max: 2300, rough: 1 },
   },
@@ -283,7 +282,7 @@ export const ENEMY_TANKS = {
     tip: 'Quick and thin-skinned. One big shell and it is gone.',
     cls: 'medium', camo: 0.12, view: 150,
     hp: 480, speed: 145, reload: 1.3, damage: 150, r: 15, muzzle: 29, shell: 750,
-    hull: [80, 30, 20], turret: [50, 30, 30], gun: 75, pen: 135, round: 'PzGr 39',
+    hull: [80, 30, 20], turret: [50, 30, 30], gun: 75, brake: true, pen: 135, round: 'PzGr 39',
     ai: { range: 260, retreat: 0.34, spread: 0.025 },
   },
   leopard1: {
@@ -299,7 +298,7 @@ export const ENEMY_TANKS = {
     tip: 'Hard from the front, soft from the side.',
     cls: 'medium', camo: 0.07, view: 153,
     hp: 950, speed: 125, reload: 2.1, damage: 240, r: 17, muzzle: 42, shell: 935,
-    hull: [80, 50, 40], turret: [110, 45, 45], slope: { hull: 55 }, gun: 75, pen: 188, round: 'PzGr 39/42',
+    hull: [80, 50, 40], turret: [110, 45, 45], slope: { hull: 55 }, gun: 75, brake: true, pen: 188, round: 'PzGr 39/42',
     ai: { range: 340, retreat: 0.3, spread: 0.02 },
   },
   // heavies: a lot of armor, very slow
@@ -308,7 +307,7 @@ export const ENEMY_TANKS = {
     tip: 'Upright plate, the same nearly all round. Slow to turn on you.',
     cls: 'heavy', camo: 0.04, view: 147,
     hp: 1500, speed: 75, reload: 2.6, damage: 320, r: 17, muzzle: 42, shell: 773,
-    hull: [100, 80, 80], turret: [100, 80, 80], gun: 88, pen: 162, round: 'PzGr 39',
+    hull: [100, 80, 80], turret: [100, 80, 80], gun: 88, brake: true, pen: 162, round: 'PzGr 39',
     ai: { range: 280, retreat: 0.2, spread: 0.02 },
   },
   tiger2: {
@@ -316,7 +315,7 @@ export const ENEMY_TANKS = {
     tip: 'The wall on the square. Go round it: the sides are half as thick.',
     cls: 'heavy', camo: 0.03, view: 148,
     hp: 2000, speed: 58, reload: 3.0, damage: 400, r: 18, muzzle: 52, shell: 1000,
-    hull: [150, 80, 80], turret: [185, 80, 80], slope: { hull: 50 }, gun: 88, pen: 234, round: 'PzGr 39/43',
+    hull: [150, 80, 80], turret: [185, 80, 80], slope: { hull: 50 }, gun: 88, brake: true, pen: 234, round: 'PzGr 39/43',
     ai: { range: 320, retreat: 0.12, spread: 0.017 },
   },
   // tank destroyers and big guns: thin sides, and destroyers see and shoot twice as far as the rest, and never leave their post
@@ -325,7 +324,7 @@ export const ENEMY_TANKS = {
     tip: 'Dug in, and it stays there. No turret, so it has to swing its whole hull at you: come from the side.',
     cls: 'td', camo: 0.13, view: 150,
     hp: 950, speed: 100, reload: 3.6, damage: 600, r: 17, muzzle: 51, shell: 1000, fixedTurret: true,
-    hull: [80, 40, 40], turret: [80, 50, 40], slope: { hull: 55, turret: 55 }, gun: 88, pen: 234, round: 'PzGr 39/43',
+    hull: [80, 40, 40], turret: [80, 50, 40], slope: { hull: 55, turret: 55 }, gun: 88, brake: true, pen: 234, round: 'PzGr 39/43',
     ai: { sight: 1800, spread: 0.008 },
   },
   jagdtiger: {
@@ -350,7 +349,7 @@ export const ENEMY_TANKS = {
     tip: 'The thickest thing out here. Hit it from behind.',
     cls: 'heavy', camo: 0.05, view: 141,
     hp: 2400, speed: 60, reload: 3.0, damage: 460, r: 18, muzzle: 52, shell: 800,
-    hull: [160, 160, 100], turret: [250, 200, 170], slope: { hull: 45, turret: 27 }, gun: 122, pen: 227, round: 'BR-471D',
+    hull: [160, 160, 100], turret: [250, 200, 170], slope: { hull: 45, turret: 27 }, gun: 122, brake: true, pen: 227, round: 'BR-471D',
     ai: { range: 300, retreat: 0.1, spread: 0.02 },
   },
   isu152: {
@@ -358,7 +357,7 @@ export const ENEMY_TANKS = {
     tip: 'If it goes through, you are gone. Six seconds to reload: cross the open then.',
     cls: 'td', camo: 0.09, view: 143,
     hp: 1100, speed: 65, reload: 6.5, damage: 2800, r: 17, muzzle: 66, shell: 680, fixedTurret: true,
-    hull: [90, 90, 60], turret: [90, 75, 60], gun: 152, pen: 250, round: 'BP-540', ammo: 'heat',
+    hull: [90, 90, 60], turret: [90, 75, 60], gun: 152, brake: true, pen: 250, round: 'BP-540', ammo: 'heat',
     ai: { sight: 1950, spread: 0.009 },
   },
   obj268: {
@@ -366,7 +365,7 @@ export const ENEMY_TANKS = {
     tip: 'As deadly as the ISU, quicker to reload and better armored in front.',
     cls: 'td', camo: 0.1, view: 145,
     hp: 1500, speed: 100, reload: 4.6, damage: 2800, r: 18, muzzle: 46, shell: 760, fixedTurret: true,
-    hull: [120, 80, 60], turret: [187, 100, 50], slope: { hull: 55, turret: 44 }, gun: 152, pen: 237, round: 'BR-540B',
+    hull: [120, 80, 60], turret: [187, 100, 50], slope: { hull: 55, turret: 44 }, gun: 152, brake: true, pen: 237, round: 'BR-540B',
     ai: { sight: 1950, spread: 0.0085 },
   },
 };

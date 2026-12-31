@@ -1,40 +1,21 @@
 import { load, save } from './storage.js';
+import { shot } from '../../guns.js';
 
 /**
- * Procedural audio - no asset files. Everything is synthesised with WebAudio,
- * so new sounds are just new little functions on this class.
+ * Procedural audio - no asset files. The guns are worked out sample by sample in ../../guns.js;
+ * everything else is synthesised with WebAudio, so new sounds are just new little functions on this class.
  *
- * Every sound is built from two parts, `_noise` (blasts, rumble, debris) and `_tone`
+ * Every other sound is built from two parts, `_noise` (blasts, rumble, debris) and `_tone`
  * (thump, ring, whine), and goes two ways: straight to the mix, and by its `send` into
- * an echo made to sound like a street of tall ruins. A compressor at the end lets the
- * big guns push everything else down for a moment, which is most of what makes them big.
+ * an echo made to sound like a street of tall ruins. A compressor at the end holds
+ * the lot together.
  */
 const VOLUME = 0.72;
 const SOUND = 2700;                   // px/s: a shot across the map is seen before it is heard
+// somebody else's gun: how loud beside yours, and how it falls off. The deep ones carry anyway, so they get a little less
+const aloof = (near, cal) => 0.95 * Math.pow(near, 0.25) * (1.2 - 0.4 * Math.min(1, cal / 183));
 const TAU = Math.PI * 2;
 
-/*
- * The guns, one voice for every caliber in the game. Each part is [seconds, level, pitch...] (see _shot).
- * The seconds are to silence: a part is down to a tenth after a quarter of them.
- * The 183 is the measure of the rest: they are up to twice as sharp, never half as big. What sets
- * them apart, small to big: the bark falls from 800 Hz to nothing, the roll grows from one second
- * to four, and each has a habit of its own: the 88 and the
- * 105 ring down the barrel (ring), the Strv cracks twice off the houses (slap), the 120 rams its next round (clack), and from 122 up a second,
- * deeper blow follows the first (beat), later the bigger the gun.
- */
-const VOICES = {
-  75: { crack: [0.05, 0.75, 3900, 1900], bark: [0.68, 1.35, 800], blast: [0.72, 0.85, 3200, 120, 0.22], thump: [0.62, 0.95, 172, 58, 0.14], roll: [1.2, 0.8, 420] },
-  88: { crack: [0.08, 0.9, 3300, 1400], bark: [0.74, 1.15, 560], ring: [340, 0.6, 0.15], blast: [0.76, 0.85, 2500, 86, 0.36], thump: [0.74, 0.92, 138, 42, 0.18], roll: [1.8, 0.8, 320] },
-  105: { crack: [0.07, 0.55, 2700, 1200], bark: [0.7, 1.1, 470], ring: [205, 0.75, 0.13], blast: [0.8, 0.95, 2300, 72, 0.36], thump: [0.84, 1, 120, 36, 0.22], roll: [2.3, 0.9, 290] },
-  120: { crack: [0.06, 0.4, 2200, 1000], bark: [0.62, 1.05, 350], blast: [0.7, 1, 1900, 62, 0.34], thump: [0.76, 1, 108, 34, 0.22], roll: [2.2, 0.95, 270], clack: [0.13, 0.32] },
-  122: { crack: [0.1, 0.42, 1900, 900], bark: [0.85, 0.9, 300], blast: [0.9, 0.95, 1800, 56, 0.5], thump: [0.9, 0.95, 102, 30, 0.28], beat: [0.075, 0.55, 74, 30], roll: [2.9, 0.95, 260] },
-  130: { crack: [0.09, 0.6, 2300, 1000], bark: [0.8, 1.1, 330], blast: [0.86, 1, 2100, 60, 0.5], thump: [0.9, 1, 106, 34, 0.26], beat: [0.11, 0.85, 88, 36], roll: [2.8, 0.95, 290] },
-  152: { crack: [0.07, 0.24, 1300, 700], bark: [0.9, 0.5, 190], blast: [1, 1, 1300, 42, 0.6], thump: [1.15, 1, 80, 21, 0.34], beat: [0.14, 0.9, 54, 21], roll: [4, 1.1, 210] },
-  183: { crack: [0.1, 0.5, 1700, 900], blast: [0.8, 1, 1900, 50, 0.52], thump: [0.97, 1, 90, 24, 0.3], roll: [3.2, 0.95, 260], breech: [0.26, 0.09] },
-  // the Strv 103's long barrel: a whip-crack that comes back off the houses
-  long105: { crack: [0.1, 1.05, 4200, 2000], slap: [0.095, 0.95, 2300], bark: [0.56, 1.2, 680], blast: [0.7, 0.85, 3200, 84, 0.46], thump: [0.7, 0.92, 132, 40, 0.2], roll: [2.2, 0.8, 320] },
-};
-const voice = (spec) => VOICES[spec.voice] || VOICES[Object.keys(VOICES).map(Number).filter((k) => k).reduce((a, b) => (Math.abs(b - spec.gun) < Math.abs(a - spec.gun) ? b : a))];
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 
 export class Audio {
@@ -88,8 +69,15 @@ export class Audio {
     const comp = c.createDynamicsCompressor();
     comp.threshold.value = -12; comp.ratio.value = 5; comp.knee.value = 8;
     comp.attack.value = 0.012; comp.release.value = 0.28;
-    comp.connect(this.master); this.master.connect(c.destination);
+    // a gun ducks all the rest for a moment (_duck); that is most of what makes it big
+    this.rest = c.createGain(); comp.connect(this.rest); this.rest.connect(this.master); this.master.connect(c.destination);
     this.mix = comp;
+
+    // The guns come squeezed (guns.js), so they go past the compressor, through a stop that only bends what several at once pile up.
+    this.guns = c.createGain(); this.guns.gain.value = 0.5;
+    const stop = c.createWaveShaper(), bend = new Float32Array(2049), full = c.createGain(); full.gain.value = 2.6;
+    for (let i = 0; i < 2049; i++) { const v = (i / 1024 - 1) * 2, a = Math.abs(v), top = 1; bend[i] = (a < 0.8 ? v : Math.sign(v) * (0.8 + (top - 0.8) * Math.tanh((a - 0.8) / (top - 0.8)))) / 2; }
+    stop.curve = bend; this.guns.connect(stop); stop.connect(full); full.connect(this.master);
 
     // Blasts go through a soft clipper: it thickens them, and gives a low thump the
     // overtones a phone or laptop speaker needs to hint at it.
@@ -306,39 +294,56 @@ export class Audio {
 
   /* -------------------------------------------------------------------- guns */
 
-  /**
-   * One shot. A gun this size is never small: what tells a 75 from a 183 is how sharp it is, how
-   * high it barks and what follows the bang, not how soon it is over. So every voice keeps its
-   * body for a third of a second at least and its thunder after that (VOICES).
-   */
-  _shot(t, v, vol, { out = this.blast, air = 1 } = {}) {
-    const part = (p, f) => { if (p) { f(...p); } };
-    part(v.crack, (dur, a, f0, f1) => this._noise(t, dur, a * vol * air, { type: 'highpass', f0, f1, attack: 0.001, send: 0.15 }));
-    part(v.slap, (at, a, f) => this._noise(t + at, 0.09, a * vol * air, { type: 'bandpass', f0: f, f1: f * 0.6, q: 0.8, attack: 0.001, send: 0.5 }));   // the crack coming back off the houses
-    part(v.bark, (dur, a, f) => this._noise(t, dur, a * vol, { type: 'bandpass', f0: f * 1.5, f1: f * 0.55, q: 0.75, attack: 0.002, send: 0.25, out }));
-    part(v.blast, (dur, a, f0, f1, send) => this._noise(t, dur, a * vol, { f0, f1, attack: 0.002, send, out }));
-    part(v.thump, (dur, a, f0, f1, send) => this._tone(t, dur, a * vol, { f0, f1, slide: 0.6, send, out }));
-    part(v.roll, (dur, a, f) => this._noise(t + 0.05, dur, a * vol, { buf: this.brown, f0: f, f1: 45, attack: 0.08, send: 0.4 }));
-    part(v.ring, (f, dur, a) => this._ring(t + 0.012, f, dur, a * vol * air));
-    part(v.beat, (at, a, f0, f1) => { this._tone(t + at, 0.8, a * vol, { f0, f1, slide: 0.5, attack: 0.012, send: 0.3, out }); this._noise(t + at, 0.7, a * vol * 0.7, { f0: 620, f1: 48, attack: 0.012, send: 0.35, out }); });
-    part(v.clack, (at, a) => { for (const [d, f, k] of [[0, 520, 1], [0.055, 340, 0.8]]) { this._noise(t + at + d, 0.07, a * k * vol * air, { type: 'bandpass', f0: f * 2.4, f1: f, q: 1.6, attack: 0.001, send: 0.2 }); this._tone(t + at + d, 0.09, a * 0.6 * k * vol * air, { type: 'triangle', f0: f, f1: f * 0.7 }); } });
-    part(v.breech, (at, a) => this._tone(t + at, 0.12, a * vol * air, { type: 'triangle', f0: 210, f1: 120, send: 0.3 }));
+  /** A gun as guns.js wants it, off a tank's own numbers, and the name its sound is kept under. */
+  _gun(spec, seed) { const g = { cal: spec.gun, v: Math.round((spec.shell || 850) / 100) * 100, brake: spec.brake ? 1 : 0 }; return { g, seed, key: `${g.cal}/${g.v}/${g.brake}/${seed}` }; }
+
+  /** Have the guns of these tanks worked out beforehand, off to the side, the first ones first. `takes`: how many different shots of each. */
+  prepare(specs, takes = 1) {
+    if (!this.ctx) { return; }
+    const kept = this.kept ||= new Map(), sr = this.ctx.sampleRate;
+    if (this.smith === undefined) {
+      this.smith = null;
+      try {
+        this.smith = new Worker(new URL(`../../guns.js${new URL(import.meta.url).search}`, import.meta.url), { type: 'module' });
+        this.smith.onmessage = ({ data: { key, l, r } }) => this._keep(key, l, r);
+        this.smith.onerror = () => { this.smith = null; };                    // no matter: each is worked out when it is first fired
+      } catch (e) { this.smith = null; }
+    }
+    if (!this.smith) { return; }
+    for (let seed = 1; seed <= takes; seed++) { for (const spec of specs) { const { g, key } = this._gun(spec, seed); if (!kept.has(key)) { kept.set(key, null); this.smith.postMessage({ key, sr, g, seed }); } } }
   }
 
-  /** Your gun: `spec.voice` if the tank has one of its own, or the voice for its caliber. */
+  _keep(key, l, r) { const b = this.ctx.createBuffer(2, l.length, this.ctx.sampleRate); b.copyToChannel(l, 0); b.copyToChannel(r, 1); this.kept.set(key, b); return b; }
+
+  /** One shot of this tank's gun at time `t`, to `out`, a touch higher or lower each time. `loud` 0 to 1: how far it covers the shots still rolling. */
+  _shot(t, spec, out, loud = 1) {
+    this.rolling = (this.rolling || []).filter((o) => o.till > t);
+    for (const o of this.rolling) { o.level *= 1 - 0.5 * Math.min(1, loud); o.gain.setTargetAtTime(o.level, t, 0.02); }
+    const kept = this.kept ||= new Map(), takes = [1, 2, 3].map((n) => this._gun(spec, n)).filter((q) => kept.get(q.key));
+    // not two of the same take running, if there is a choice
+    const pick = takes[(this.took = (this.took || 0) + 1) % (takes.length || 1)] || this._gun(spec, 1), src = this.ctx.createBufferSource();
+    src.buffer = kept.get(pick.key) || this._keep(pick.key, ...shot(this.ctx.sampleRate, pick.g, pick.seed));
+    src.playbackRate.value = 0.98 + Math.random() * 0.04; const own = this.ctx.createGain(); src.connect(own); own.connect(out); src.start(t); this.rolling.push({ gain: own.gain, level: 1, till: t + src.buffer.duration });
+  }
+
+  /** Everything but the guns steps back for a moment, by `k`. */
+  _duck(t, k) { const g = this.rest.gain; g.cancelScheduledValues(t); g.setTargetAtTime(1 - k, t, 0.008); g.setTargetAtTime(1, t + 0.12, 0.22); }
+
+  /** Your gun. */
   fire(spec) {
     if (!this.ctx) { return; }
-    this._shot(this.ctx.currentTime, voice(spec), spec.loud || 1);
+    this.prepare([spec], 3); const t = this.ctx.currentTime, g = this.ctx.createGain(); g.gain.value = spec.loud || 1; g.connect(this.guns);
+    this._shot(t, spec, g, spec.loud || 1); this._duck(t, spec.loud ? 0.25 : 0.55);
   }
 
   /** Someone else's gun, `d` px away: later, duller and more echo the farther off it is. */
   enemyFire(spec, d = 0) {
     if (!this.ctx) { return; }
-    const near = Math.max(0.2, 1 - d / 1300), t = this.ctx.currentTime + d / SOUND;
-    const dull = this.ctx.createBiquadFilter(); dull.type = 'lowpass'; dull.frequency.value = 300 + 4200 * near * near;
-    dull.connect(this.blast);
-    const s = this.ctx.createGain(); s.gain.value = 0.5 - near * 0.35; dull.connect(s); s.connect(this.echo);
-    this._shot(t, voice(spec), 0.66 * near * (spec.loud || 1), { out: dull, air: near * near });
+    const c = this.ctx, near = Math.max(0.2, 1 - d / 1300), t = c.currentTime + d / SOUND;
+    const g = c.createGain(), dull = c.createBiquadFilter(), back = c.createGain();
+    g.gain.value = aloof(near, spec.gun) * (spec.loud || 1); dull.type = 'lowpass'; dull.frequency.value = 300 + 4200 * near * near; back.gain.value = 0.5 - near * 0.35;
+    g.connect(dull); dull.connect(this.guns); dull.connect(back); back.connect(this.echo);
+    this._shot(t, spec, g, g.gain.value * near); if (near > 0.5) { this._duck(t, near * 0.4); }
   }
 
   /** A tank going up: two blasts, a long roll, bits raining after. */
