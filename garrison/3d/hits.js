@@ -1,8 +1,9 @@
 /*
  * HIT MARKERS
  * ===========
- * A small white X on the crosshair when a hit of yours lands, whatever it did, and a red one when it destroyed the tank. No more than that, as the owner
- * wants it (December 31, 2026): what a hit did stands in the hit log in the corner (main.js). The damage and a word for it, left of the crosshair for yours
+ * A small white X on the crosshair when a shell of yours goes through, and a red one when a tank is destroyed, however that came about. Nothing for a bounce, a
+ * shot that was stopped, or damage without going through. No more than that, as the owner wants it (January 1, 2027): what a hit did stands in the hit log in
+ * the corner (main.js). The damage and a word for it, left of the crosshair for yours
  * and below it for those on you, are still here, switched off: WORDS.
  */
 /** Say what a hit did beside the crosshair: yours, those on you. */
@@ -30,7 +31,7 @@ export class Hits {
 
   /** `which`: dealt or taken; `hit`: the line of the hit log it goes with, which may still be corrected: see again(). */
   show(which, tank, hit) {
-    if (which === 'dealt') { this._flash(!!hit.dead); } if (!WORDS[which]) { return; }
+    if (which === 'dealt' && (hit.dead || hit.result === 'through')) { this._flash(!!hit.dead); } if (!WORDS[which]) { return; }
     const all = this.up[which], last = all[0], now = performance.now(), kind = kindOf(hit, which === 'dealt');
     if (last && last.tank === tank && last.kind === kind && kind !== 'kill' && now - last.at < TOGETHER * 1000) { last.hits.push(hit); last.at = now; this._paint(which, last); this._start(which, last); } else { const one = { tank, hits: [hit], at: now, box: el('div', '') }; this._paint(which, one); this._put(which, one); }
   }

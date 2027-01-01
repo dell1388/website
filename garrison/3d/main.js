@@ -15,7 +15,7 @@
  *   battle.js    five against five: the bots, the line-ups, who has won    live.js  the same against players: the queue, and the other side's tanks
  *   maps.js      the grounds that is fought on: field.js, steppe.js  the steppe, its plan and its looks    valley.js, winter.js  the valley    vineyard.js, summer.js  the vineyard    plot.js, stage.js  what both are made with
  *   spotting.js  the rules of spotting, with every number    spotted.js  who looks at what    ghosts.js  a tank that is only half seen
- *   scars.js     what shells leave on the armor (its pictures: scarart.js)    hits.js      the hit markers: what a hit did, at a glance
+ *   scars.js     what shells leave on the armor (its pictures: scarart.js)    hits.js      the hit markers    pile.js  the tanks' markers, one over another: what a hit did, at a glance
  *   fx.js        smoke, fire, sparks       controls.js   keys, mouse, touch
  *   vendor/three.js   the 3D library, cut down to what is used (see README.md)
  */
@@ -51,6 +51,7 @@ import { Spotted } from './spotted.js';
 import { G, RANGEFINDER, CRUISE, STOP, step as geared, pace, rounded, zeroed, sighted, marks } from './gunnery.js';
 import { SPOT, CLASSES, ROUND_MARK } from './spotting.js';
 import { Hits, CRIT } from './hits.js';
+import { Pile } from './pile.js';
 import { paintings } from './scars.js';
 import { Controls } from './controls.js';
 
@@ -94,7 +95,7 @@ class Game {
     this.block = buildBlock({ sharp: small ? 0.6 : 1 }); this.start = this.block.world.spawn;
     this.scene.add(this.block.group);
     this.fx = new Fx(this.scene, this.block, HAZE);
-    this.audio = new Audio(); this.hits = new Hits(); paintings();
+    this.audio = new Audio(); this.hits = new Hits(); this.pile = new Pile(); paintings();
 
     this.quests = new Quests({ won: (id) => this._won(id), moved: () => this._quest() }); const mine = lastTank(this.quests); this.garage = new Garage(this.block, this.scene, $('signs'), mine, this.quests);
     this.me = new Player(this.block, mine, PLAYER_TANKS[mine], this.start, this.garage.models[mine]);
@@ -965,18 +966,18 @@ class Game {
     $('kmh').textContent = Math.round(Math.abs(me.speed) * 0.45); $('score').textContent = `${this.score[0]} : ${this.score[1]}`;
     this._laid(at, f);
     // the crews: a tag over each one you can see, an arrow toward each that sees you and is not in the picture
-    // two tags never on top of each other: the one you point at and the nearest stay over their tanks, others move up, and where there is no room left only the mark stays
-    let eyes = 0, loaded = false; const touch = document.body.classList.contains('touch'), tall = touch ? 50 : 62, most = touch ? 1 : 2, taken = [], far = (f) => (f === this.over ? -1 : Math.hypot(f.x - this.seat.x, f.y - this.seat.y) * (f.tag.slim ? 1.15 : 1));
-    for (const f of foes.slice().sort((a, b) => far(a) - far(b))) {
+    let eyes = 0, loaded = false; const touch = document.body.classList.contains('touch'), tall = touch ? 50 : 62, shown = [];                    // where two tags meet the nearer tank's lies on top: pile.js
+    for (const f of foes) {
       f.eyesT = f.seen && (!f.quarry || f.quarry === me) ? 0.35 : (f.eyesT || 0) - dt; const sees = playing && !me.dead && !f.dead && f.eyesT > 0, seen = f.ally || f.visible; if (sees) { eyes++; loaded ||= f.reload <= 0.8; }
       let at = null;
-      if (playing && seen && f.near && !f.dead) { at = this._screen(f.model3.point('body', [0, 3.9, 0])); if (at && (at[0] < -20 || at[0] > innerWidth + 20)) { at = null; } if (at) { const top = tall + (touch && Math.abs(at[0] - innerWidth / 2) < 165 ? 80 : 38), own = at[1] = Math.max(at[1], top); for (let i = 0; i < taken.length; i++) { const q = taken[i]; if (Math.abs(q[0] - at[0]) < 120 && Math.abs(q[1] - at[1]) < tall) { at[1] = q[1] - tall - 1; i = -1; if (at[1] < top || at[1] < own - tall * (most + 0.5)) { break; } } } const slim = at[1] < top || at[1] < own - tall * (most + 0.5); if (slim) { at[1] = own + 17; } else { taken.push(at); } if (f.tag.slim !== slim) { f.tag.slim = slim; f.tag.el.classList.toggle('slim', slim); } } }
+      if (playing && seen && f.near && !f.dead) { at = this._screen(f.model3.point('body', [0, 3.9, 0])); if (at && (at[0] < -20 || at[0] > innerWidth + 20)) { at = null; } if (at) { at[1] = Math.max(at[1], tall + (touch && Math.abs(at[0] - innerWidth / 2) < 165 ? 80 : 38)); shown.push({ f, at }); } }
       put(f.tag.el, at); f.tag.el.classList.toggle('eyes', sees);
       if (at) { this._marked(f); }
       if (at && !f.ally && f.lvl < 4) { const k = clamp(f.hpSeen ?? 1, 0, 1), hp = `${Math.ceil(k * 100)}%`; f.tag.bar.style.transform = `scaleX(${k})`; if (f.tag.hp.textContent !== hp) { f.tag.hp.textContent = hp; } f.tag.info.textContent = ''; }
       else if (at) { f.tag.bar.style.transform = `scaleX(${clamp(f.hp / f.maxHp, 0, 1)})`; const q = f.inside, hp = `${Math.max(0, Math.ceil(f.hp)).toLocaleString('en-US')} / ${f.maxHp.toLocaleString('en-US')}`; if (f.tag.hp.textContent !== hp) { f.tag.hp.textContent = hp; } f.tag.info.textContent = [q.fire && 'burning', q.lame && 'tracked'].filter(Boolean).join(' · '); }
       f.tag.arrow.style.opacity = sees && seen && !at ? 1 : 0; if (sees) { f.tag.arrow.style.transform = `rotate(${angleDelta(this.facing, Math.atan2(f.y - me.y, f.x - me.x))}rad)`; }
     }
+    this.pile.lay(shown, (f) => Math.hypot(f.x - this.seat.x, f.y - this.seat.y));
     $('seen').classList.toggle('on', eyes > 0); if (eyes) { $('seen').textContent = `${eyes > 1 ? `${eyes} SEE YOU` : 'SEEN'}${loaded ? ' · LOADED' : ''}`; }
     // the pads
     this.garage.label(me, screen, playing && !this.battle, this.lands && this.lands.tank); this.pads.label(me, this.dir, screen, playing && !this.battle, this.inScope); if (this.battle) { this.battle.paint(); }
