@@ -16,10 +16,11 @@ class Filter {
 const ORDER = { 8: [0, 1, 0, 0, 1, 0, 1, 1], 4: [0, 0, 1, 1] };
 
 /**
- * Heard behind the tank, pipes bare (the user's pick of four): how much of each part. `edge`: how much of each thud's slow swell
+ * Heard behind the tank, pipes bare (the user's pick of four): how much of each part. The edge was taken off it a little
+ * (`drive`, `top`, `air`, `knock`) when the user found it a bit buzzy. `edge`: how much of each thud's slow swell
  * is left out, as the open end of a pipe does. `still`: how much it is brought up when it only ticks over.
  */
-const W = { ex: 1, pipe: 0.66, air: 0.34, top: 3200, low: 0.5, knock: 0.3, fan: 0.16, gear: 0.05, track: 0.17, ground: 0.16, drive: 2.1, edge: 0.03, still: 1.3 };
+const W = { ex: 1, pipe: 0.66, air: 0.28, top: 2450, low: 0.5, knock: 0.24, fan: 0.14, gear: 0.05, track: 0.17, ground: 0.16, drive: 1.75, edge: 0.03, still: 1.3 };
 
 /**
  * `e`: cyl, idle and max turns a minute, rough, and if it differs: diesel, two (two-stroke: it fires every turn), flat (boxer),
@@ -53,7 +54,7 @@ export class Motor {
     this.fan.at(420 + 900 * r01); this.tyre.at(160 + 420 * speed);
     if (rnd() < n / sr / 0.35) { this.swayTo = rnd() * 2 - 1; for (const s of sides) { s.sqTo = Math.pow(rnd(), 5); s.squeal.at(1500 + rnd() * 1500, 45); } }
     const spoolTo = 0.3 + 0.7 * (0.72 * speed + 0.28 * load); this.roar.at(300 + 420 * this.spool); const chink = Math.exp(-1 / (sr * 0.0016)), petrolPop = !e.diesel && load < 0.15 && r01 > 0.35;
-    const lift = turbine ? 0.5 : mix(w.still, 1, clamp(Math.max(r01, load) * 1.6)), dG = (lift - (this.gain ??= lift)) / n;
+    const out = turbine ? 1 : 1.2, lift = turbine ? 0.5 : mix(w.still, 1, clamp(Math.max(r01, load) * 1.6)), dG = (lift - (this.gain ??= lift)) / n;
     for (let i = 0; i < n; i++) {
       this.gain += dG; this.revs += dR; this.load += dL; this.speed += dS; const rps = this.revs / 60, ld = this.load, sp = this.speed, white = rnd() * 2 - 1;
       this.noise += (white - this.noise) * 0.02; this.sway += (this.swayTo - this.sway) * 0.00004;
@@ -81,7 +82,7 @@ export class Motor {
         if (e.blow) { this.spool += ((0.15 + 0.85 * r01 * (0.4 + 0.6 * ld)) - this.spool) / (sr * 0.5); this.w1 += (1500 + 4200 * this.spool) / sr; const s = Math.sin(TAU * this.w1) * this.spool * this.spool * e.blow * 0.05; l += s; r += s; }
       } else {
         this.spool += (spoolTo - this.spool) / (sr * 0.7); const s = this.spool, f = 620 + 1750 * s; this.w1 += (f * (1 + 0.0015 * this.sway)) / sr; this.w2 += (f * 1.51) / sr;
-        const body = this.roar.step(white).bp * 0.9 * (w.air + 0.35) + this.burn.step(this.noise * 9).bp * 1.1 * w.low + (Math.sin(TAU * this.w1) * 0.05 + Math.sin(TAU * this.w2) * 0.022) * (1 + 0.3 * this.sway);
+        const body = this.roar.step(white).bp * 0.9 * 0.69 + this.burn.step(this.noise * 9).bp * 1.1 * w.low + (Math.sin(TAU * this.w1) * 0.05 + Math.sin(TAU * this.w2) * 0.022) * (1 + 0.3 * this.sway);
         l += body * (0.16 + 0.6 * s); r += body * (0.16 + 0.6 * s); this.g2 += (sp * 900) / sr; const cog = Math.sin(TAU * this.g2) * sp * w.gear * 0.3; l += cog; r += cog;
       }
       if (e.wheels) { const t = this.tyre.step(white).bp * sp * 0.5 * (w.track + 0.3); l += t; r += t; } else {
@@ -92,7 +93,7 @@ export class Motor {
         }
       }
       const g = this.earth.step(this.noise * 5).lo * sp * w.ground * 1.5; l += g; r += g;
-      L[from + i] = this.hp[0].step(Math.tanh(l * 0.8 * this.gain)).hi; R[from + i] = this.hp[1].step(Math.tanh(r * 0.8 * this.gain)).hi;
+      L[from + i] = this.hp[0].step(Math.tanh(l * 0.8 * this.gain)).hi * out; R[from + i] = this.hp[1].step(Math.tanh(r * 0.8 * this.gain)).hi * out;
     }
   }
 }
