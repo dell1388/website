@@ -49,7 +49,7 @@ import { Live } from './live.js';
 import { load, save, loadJSON, saveJSON } from './base/core/storage.js';
 import { Fx } from './fx.js';
 import { Spotted } from './spotted.js';
-import { G, QUICK, RANGEFINDER, CRUISE, STOP, step as geared, pace, rounded, zeroed, sighted, marks } from './gunnery.js';
+import { G, RANGEFINDER, CRUISE, STOP, step as geared, pace, rounded, zeroed, sighted, marks } from './gunnery.js';
 import { SPOT, CLASSES, ROUND_MARK } from './spotting.js';
 import { Hits, CRIT } from './hits.js';
 import { Pile } from './pile.js';
@@ -790,7 +790,7 @@ class Game {
   /** An HE shell goes off at `p`: a bang, and whoever stands close by feels it. `but`: the one it hit has had its share. */
   _burst(p, b, but) {
     const k = b.gun / 105; this.fx.light(p, 600 * k, '#ff9a3c'); this.fx.sparks(p, new Vector3(0, 1, 0), Math.round(26 * k), 15); this.fx.puff(p, Math.ceil(9 * k), { v: [0, 3, 0], spread: 3.4 * k, size: 1.1 * k, grow: 3 * k, life: 1.9, c: [0.2, 0.18, 0.16], a: 0.55, rise: 0.8 });
-    if (b.by.reloadTime > QUICK) { this.audio.thud(clamp(1.3 - this._px(p) / 1200, 0.15, 1.3)); }
+    if (!b.by.spec.tap) { this.audio.thud(clamp(1.3 - this._px(p) / 1200, 0.15, 1.3)); }
     if (b.ghost) { return; }
     const far = reach(b.gun);
     for (const t of this.battle ? this.battle.against(b.by) : b.team === 'player' ? this.foes : [this.me]) {

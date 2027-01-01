@@ -33,8 +33,7 @@
  *
  * January 1, 2027, all the owner's word: "the tanks need to take longer to kill each other". Health is what it was (the Breda 501 1,400, 1,100
  * before); the HSTV-L does 100 damage (300 before), the Strv 103 650 (450) with a steadier gun (gunnery.js), the Maus has 270 mm in front and on the
- * hull's sides (plates.js). "Normalize all tier one dpm to 3k, tier 2 to 4K and tier 3 to 6K": that is what every `reload` of yours below is worked
- * out from, with the main shell and, for a clip, its gaps: shells * damage * 60 / (reload + gaps). Change a damage or a gap and the reload has to follow.
+ * hull's sides (plates.js). How long yours take to load is worked out from that damage: see DPM, below the table.
  */
 
 /** Damage and penetration each vary by this share either way, shell by shell. */
@@ -84,16 +83,16 @@ export const PLAYER_TANKS = {
     name: 'T-34-57', nation: 'USSR', kind: 'Medium', role: 'Medium tank · 57 mm',
     tip: 'Sloped all round, with a thin, sharp gun. Good at everything, best at nothing.',
     cls: 'medium', camo: 0.15, view: 150,
-    hp: 1050, speed: 226, turn: 1.25, ford: 1.3, reload: 4.4, damage: 220, r: 16, muzzle: 30, shell: 990, traverse: 5,
+    tier: 1, hp: 1050, speed: 226, turn: 1.25, ford: 1.3, damage: 220, r: 16, muzzle: 30, shell: 990, traverse: 5,
     hull: [45, 45, 40], turret: [53, 53, 45], slope: { hull: 60, turret: 20 }, gun: 57, pen: 145, round: 'BR-271',
     also: [{ ammo: 'he', round: 'O-271U', pen: 12, damage: 290, shell: 700 }],
     engine: { cyl: 12, idle: 600, max: 1800, rough: 1.1, diesel: true, pipe: 1.5, cogs: 1.3 },
   },
   is3: {
     name: 'IS-3', nation: 'USSR', kind: 'Heavy', role: 'Heavy tank · 122 mm',
-    tip: 'A pike for a nose and a turret like a bowl. Let them hit it. Then six seconds to load.',
+    tip: 'A pike for a nose and a turret like a bowl. Let them hit it while you load.',
     cls: 'heavy', camo: 0.1, view: 142,
-    hp: 2100, speed: 129, turn: 0.75, ford: 1.3, reload: 6.45, damage: 430, r: 18, muzzle: 52, shell: 795, traverse: 3,
+    tier: 2, hp: 2100, speed: 129, turn: 0.75, ford: 1.3, damage: 430, r: 18, muzzle: 52, shell: 795, traverse: 3,
     hull: [110, 110, 60], turret: [249, 150, 90], slope: { hull: 60, turret: 45 }, gun: 122, brake: true, pen: 205, round: 'BR-471B',
     also: [{ ammo: 'he', round: 'OF-471', pen: 42, damage: 560, shell: 800 }],
     engine: { cyl: 12, idle: 580, max: 2000, rough: 1.1, diesel: true, pipe: 1.7, cogs: 1.2 },
@@ -102,7 +101,7 @@ export const PLAYER_TANKS = {
     name: 'IS-7', nation: 'USSR', kind: 'Heavy', role: 'Heavy tank · 130 mm',
     tip: 'A wall from the front, thick even at the side. Nothing about it is quick.',
     cls: 'heavy', camo: 0.06, view: 145,
-    hp: 2500, speed: 130, turn: 0.6, ford: 1.5, reload: 8, damage: 800, r: 18, muzzle: 62, shell: 900, traverse: 2.6,
+    tier: 3, hp: 2500, speed: 130, turn: 0.6, ford: 1.5, damage: 800, r: 18, muzzle: 62, shell: 900, traverse: 2.6,
     hull: [150, 150, 60], turret: [320, 203, 99], slope: { hull: 65 }, gun: 130, pen: 309, round: 'BR-482B',
     also: [{ ammo: 'he', round: 'OF-482M', pen: 46, damage: 1010, shell: 900 }],
     engine: { cyl: 12, idle: 560, max: 1850, rough: 1.15, diesel: true, pipe: 2, cogs: 1.2 },
@@ -111,16 +110,16 @@ export const PLAYER_TANKS = {
     name: 'M22 Locust', nation: 'USA', kind: 'Light', role: 'Airborne tank · 37 mm',
     tip: 'The smallest thing here. Its shells only sting, so hit sides and turrets, and never stand still.',
     cls: 'light', camo: 0.22, view: 162,
-    hp: 800, speed: 284, turn: 1.7, ford: 1.07, reload: 2.4, damage: 120, r: 12, muzzle: 17, shell: 884, traverse: 6,
+    tier: 1, hp: 800, speed: 284, turn: 1.7, ford: 1.07, tap: true, damage: 120, r: 12, muzzle: 17, shell: 884, traverse: 6,
     hull: [25, 13, 10], turret: [25, 25, 25], slope: { hull: 65 }, gun: 37, pen: 79, round: 'M51',
     also: [{ ammo: 'he', round: 'M63', pen: 5, damage: 150, shell: 792 }],
     engine: { cyl: 6, idle: 700, max: 2800, rough: 1, pipe: 1.5 },
   },
   sheridan: {
     name: 'M551 Sheridan', nation: 'USA', kind: 'Light', role: 'Light tank · 152 mm',
-    tip: 'A huge shell on a tin tank. It can finish a Tiger with one. Twenty-four seconds until the next.',
+    tip: 'A huge shell on a tin tank. It can finish a Tiger with one. Then a very long wait for the next.',
     cls: 'light', camo: 0.16, view: 166,
-    hp: 1100, speed: 306, turn: 1.4, ford: 3, reload: 24, damage: 1600, r: 15, muzzle: 25, shell: 683, traverse: 5,
+    tier: 2, hp: 1100, speed: 306, turn: 1.4, ford: 3, damage: 1600, r: 15, muzzle: 25, shell: 683, traverse: 5,
     hull: [31, 25, 19], turret: [25, 25, 25], slope: { hull: 60 }, gun: 152, pen: 380, round: 'M409A1', ammo: 'heat', skip: 'finned',
     also: [{ ammo: 'he', round: 'M657A2', pen: 38, damage: 1900, shell: 683 }],
     engine: { cyl: 6, idle: 700, max: 2800, rough: 0.8, diesel: true, two: true, pipe: 1.6, blow: 1, cogs: 0.8 },
@@ -129,7 +128,7 @@ export const PLAYER_TANKS = {
     name: 'HSTV-L', nation: 'USA', kind: 'Light', role: 'Light tank · 75 mm autocannon',
     tip: 'Very fast, never stops firing, made of foil. Get round behind them.',
     cls: 'light', camo: 0.23, view: 170,
-    hp: 1500, speed: 370, turn: 1.6, ford: 1.07, reload: 1, damage: 100, r: 15, muzzle: 44, shell: 1463, traverse: 9, turbine: true, loud: 0.55,
+    tier: 3, hp: 1500, speed: 370, turn: 1.6, ford: 1.07, tap: true, damage: 100, r: 15, muzzle: 44, shell: 1463, traverse: 9, turbine: true, loud: 0.55,
     hull: [38, 38, 25], turret: [25, 25, 25], slope: { hull: 80 }, gun: 75, pen: 273, round: 'XM885', ammo: 'apfsds',
     also: [{ ammo: 'he', round: 'XM884', pen: 18, damage: 110, shell: 750 }],
   },
@@ -137,25 +136,25 @@ export const PLAYER_TANKS = {
     name: 'AMX-13', nation: 'France', kind: 'Light', role: 'Light tank · 75 mm autoloader',
     tip: 'Six shells in its drums, then it has to hide. Small, quick, and no armor to speak of.',
     cls: 'light', camo: 0.21, view: 165,
-    hp: 900, speed: 261, turn: 1.35, ford: 0.6, reload: 24.9, clip: { size: 6, gap: 1.5 }, damage: 270, r: 14, muzzle: 32, shell: 1000, traverse: 3.4,
+    tier: 1, hp: 900, speed: 261, turn: 1.35, ford: 0.6, clip: { size: 6, gap: 1.5 }, damage: 270, r: 14, muzzle: 32, shell: 1000, traverse: 3.4,
     hull: [40, 20, 15], turret: [40, 20, 20], slope: { hull: 55, turret: 45 }, gun: 75, brake: true, pen: 202, round: 'PCOT-51P',
     also: [{ ammo: 'he', round: 'OE Mle 49', pen: 15, damage: 340, shell: 750 }],
     engine: { cyl: 8, idle: 700, max: 3200, rough: 1, pipe: 1.8 },
   },
   char25: {
     name: 'Char 25t', nation: 'France', kind: 'Autoloader', role: 'Medium tank · 90 mm autoloader',
-    tip: 'The AMX-13 grown up: five 90 mm shells, then twenty seconds without. Sixty-five on the road.',
+    tip: 'The AMX-13 grown up: five 90 mm shells, then a long while without. Sixty-five on the road.',
     cls: 'medium', camo: 0.16, view: 154,
-    hp: 1400, speed: 289, turn: 1.2, ford: 1.1, reload: 20.35, clip: { size: 5, gap: 1.1 }, damage: 330, r: 16, muzzle: 32, shell: 1025, traverse: 3.6,
+    tier: 2, hp: 1400, speed: 289, turn: 1.2, ford: 1.1, clip: { size: 5, gap: 1.1 }, damage: 330, r: 16, muzzle: 32, shell: 1025, traverse: 3.6,
     hull: [50, 25, 30], turret: [50, 25, 20], slope: { hull: 68, turret: 45 }, gun: 90, brake: true, pen: 209, round: 'PCOT-90',
     also: [{ ammo: 'he', round: 'OE-90', pen: 19, damage: 440, shell: 775 }],
     engine: { cyl: 12, idle: 700, max: 2600, rough: 0.9, pipe: 2.1 },
   },
   amx50: {
     name: 'AMX 50 Surbaissé', nation: 'France', kind: 'Autoloader', role: 'Heavy tank · 120 mm autoloader',
-    tip: 'Four big rounds in three seconds, then seventeen seconds with nothing. Its armor stops very little.',
+    tip: 'Four big rounds in three seconds, then a long while with nothing. Its armor stops very little.',
     cls: 'heavy', camo: 0.05, view: 148,
-    hp: 2000, speed: 215, turn: 0.95, ford: 1.2, reload: 17, clip: { size: 4, gap: 1 }, damage: 500, r: 17, muzzle: 61, shell: 1067,
+    tier: 3, hp: 2000, speed: 215, turn: 0.95, ford: 1.2, clip: { size: 4, gap: 1 }, damage: 500, r: 17, muzzle: 61, shell: 1067,
     hull: [60, 30, 30], turret: [90, 60, 40], slope: { hull: 50, turret: 48 }, gun: 120, pen: 320, round: 'AP shell',
     also: [{ ammo: 'he', round: 'HE shell', pen: 40, damage: 650, shell: 900 }],
     engine: { cyl: 12, idle: 720, max: 2600, rough: 0.8, pipe: 2.5 },
@@ -164,7 +163,7 @@ export const PLAYER_TANKS = {
     name: 'Pvkv II', nation: 'Sweden', kind: 'Tank destroyer', role: 'Tank destroyer · 75 mm',
     tip: 'An anti-aircraft gun in an open box. It sees them off from afar; anything that hits it goes through.',
     cls: 'td', camo: 0.18, view: 155,
-    hp: 850, speed: 175, turn: 1.2, ford: 0.9, reload: 6.2, damage: 310, r: 14, muzzle: 31, shell: 925, traverse: 3.4,
+    tier: 1, hp: 850, speed: 175, turn: 1.2, ford: 0.9, damage: 310, r: 14, muzzle: 31, shell: 925, traverse: 3.4,
     hull: [25, 15, 15], turret: [15, 15, 10], slope: { turret: 40 }, gun: 75, pen: 145, round: 'slpprj m/42',
     also: [{ ammo: 'he', round: 'sgr m/38', pen: 12, damage: 390, shell: 825 }],
     engine: { cyl: 6, idle: 650, max: 2200, rough: 1, pipe: 1.9 },
@@ -173,7 +172,7 @@ export const PLAYER_TANKS = {
     name: 'Ikv 103', nation: 'Sweden', kind: 'Tank destroyer', role: 'Assault gun · 105 mm',
     tip: 'No turret and no armor, but its shell goes through nearly anything. Slow in flight: lead them.',
     cls: 'td', camo: 0.25, view: 150,
-    hp: 1050, speed: 243, turn: 1.35, ford: 0.9, reload: 10.5, damage: 700, r: 14, muzzle: 27, shell: 530, traverse: 5, fixedTurret: true,
+    tier: 2, hp: 1050, speed: 243, turn: 1.35, ford: 0.9, damage: 700, r: 14, muzzle: 27, shell: 530, traverse: 5, fixedTurret: true,
     hull: [18, 8, 8], slope: { hull: 50 }, gun: 105, brake: true, pen: 400, round: 'slpsgr m/54', ammo: 'heat', skip: 'finned',
     also: [{ ammo: 'he', round: 'sgr m/54', pen: 23, damage: 820, shell: 400 }],
     engine: { cyl: 4, idle: 650, max: 2400, rough: 1.1, pipe: 1.3 },
@@ -182,7 +181,7 @@ export const PLAYER_TANKS = {
     name: 'Strv 103', nation: 'Sweden', kind: 'Sniper', role: 'Turretless tank · 105 mm',
     tip: 'Shells skip off its nose, but its sides stop nothing. Keep it pointed at them.',
     cls: 'td', camo: 0.24, view: 156,
-    hp: 1800, speed: 230, turn: 1.25, ford: 1.5, reload: 6.5, damage: 650, r: 17, muzzle: 43, shell: 1455, fixedTurret: true,
+    tier: 3, hp: 1800, speed: 230, turn: 1.25, ford: 1.5, damage: 650, r: 17, muzzle: 43, shell: 1455, fixedTurret: true,
     hull: [40, 30, 30], slope: { hull: 78 }, gun: 105, pen: 336, round: 'slpprj m/80', ammo: 'apfsds',
     also: [{ ammo: 'hesh', round: 'slspgr m/61', pen: 127, damage: 840, shell: 732 }, { ammo: 'he', round: 'slsgr m/61A', pen: 25, damage: 810, shell: 680 }],
     engine: { cyl: 12, idle: 640, max: 2500, rough: 0.7, diesel: true, pipe: 1.7, blow: 0.6 },
@@ -191,7 +190,7 @@ export const PLAYER_TANKS = {
     name: 'Celere Sahariano', nation: 'Italy', kind: 'Light', role: 'Fast tank · 47 mm',
     tip: 'Built for the desert: very fast and very flat. A small gun, so run round to their sides.',
     cls: 'light', camo: 0.21, view: 162,
-    hp: 950, speed: 324, turn: 1.35, ford: 1.0, reload: 3, damage: 150, r: 15, muzzle: 19, shell: 630, traverse: 5.5,
+    tier: 1, hp: 950, speed: 324, turn: 1.35, ford: 1.0, damage: 150, r: 15, muzzle: 19, shell: 630, traverse: 5.5,
     hull: [30, 25, 15], turret: [30, 25, 25], slope: { hull: 65, turret: 20 }, gun: 47, pen: 62, round: 'Granata Perforante',
     also: [{ ammo: 'he', round: 'Granata Mod. 35', pen: 5, damage: 200, shell: 565 }],
     engine: { cyl: 12, idle: 700, max: 2400, rough: 0.9, pipe: 2 },
@@ -200,7 +199,7 @@ export const PLAYER_TANKS = {
     name: 'Breda 501', nation: 'Italy', kind: 'Tank destroyer', role: 'Truck gun · 90 mm',
     tip: 'A 90 mm anti-aircraft gun on an armored truck. All gun: it can only fire forward and to the sides.',
     cls: 'light', camo: 0.1, view: 160,
-    hp: 1400, speed: 261, turn: 1.05, ford: 0.7, reload: 5.7, damage: 380, r: 16, muzzle: 31, shell: 758, traverse: 2.6, arc: 1.571,
+    tier: 2, hp: 1400, speed: 261, turn: 1.05, ford: 0.7, damage: 380, r: 16, muzzle: 31, shell: 758, traverse: 2.6, arc: 1.571,
     hull: [30, 8, 8], turret: [30, 5, 5], gun: 90, pen: 152, round: 'Granata Perforante',
     also: [{ ammo: 'he', round: 'Granata Dirompente', pen: 20, damage: 520, shell: 830 }],
     engine: { cyl: 6, idle: 600, max: 2200, rough: 1, pipe: 2.2, wheels: true },
@@ -209,7 +208,7 @@ export const PLAYER_TANKS = {
     name: 'OF-40', nation: 'Italy', kind: 'Medium', role: 'Main battle tank · 105 mm',
     tip: 'Quick, with a turret and a gun that goes through nearly anything. Keep moving: its armor is thin.',
     cls: 'medium', camo: 0.11, view: 156,
-    hp: 1800, speed: 290, turn: 1.3, ford: 1.2, reload: 6.25, damage: 625, r: 17, muzzle: 47, shell: 1478, traverse: 5,
+    tier: 3, hp: 1800, speed: 290, turn: 1.3, ford: 1.2, damage: 625, r: 17, muzzle: 47, shell: 1478, traverse: 5,
     hull: [70, 35, 25], turret: [68, 47, 30], slope: { hull: 55 }, gun: 105, pen: 347, round: 'M392A2', ammo: 'apds',
     also: [{ ammo: 'apfsds', round: 'DM33', pen: 404, damage: 500, shell: 1455 }, { ammo: 'hesh', round: 'M393A2', pen: 127, damage: 780, shell: 732 }],
     engine: { cyl: 10, idle: 680, max: 2300, rough: 0.9, diesel: true, pipe: 1.9, blow: 0.8 },
@@ -218,7 +217,7 @@ export const PLAYER_TANKS = {
     name: 'SARC Mk IV', nation: 'UK', kind: 'Light', role: 'Armored car · 2-pounder',
     tip: 'Four wheels, two guns and nothing between you and them. Drive like it.',
     cls: 'light', camo: 0.2, view: 166,
-    hp: 750, speed: 364, turn: 1.35, ford: 0.6, reload: 2.7, damage: 135, r: 12, muzzle: 14, shell: 792, traverse: 5.5,
+    tier: 1, hp: 750, speed: 364, turn: 1.35, ford: 0.6, damage: 135, r: 12, muzzle: 14, shell: 792, traverse: 5.5,
     hull: [12, 6, 6], turret: [12, 6, 6], gun: 40, pen: 80, round: 'Shot Mk I APC',
     also: [{ ammo: 'he', round: 'HE/T Mk II', pen: 5, damage: 170, shell: 792 }],
     engine: { cyl: 8, idle: 700, max: 3600, rough: 0.9, pipe: 2.2, wheels: true, cogs: 1.2 },
@@ -227,16 +226,16 @@ export const PLAYER_TANKS = {
     name: 'Conway', nation: 'UK', kind: 'Tank destroyer', role: 'Tank destroyer · 120 mm',
     tip: 'A 120 with a shell that goes through anything, in a tall turret that needs hiding.',
     cls: 'td', camo: 0.03, view: 150,
-    hp: 1600, speed: 117, turn: 0.8, ford: 1.45, reload: 8.4, damage: 560, r: 18, muzzle: 56, shell: 1463, traverse: 2.2,
+    tier: 2, hp: 1600, speed: 117, turn: 0.8, ford: 1.45, damage: 560, r: 18, muzzle: 56, shell: 1463, traverse: 2.2,
     hull: [76, 51, 38], turret: [132, 47, 30], slope: { hull: 57, turret: 20 }, gun: 120, pen: 502, round: 'L15A3', ammo: 'apds',
     also: [{ ammo: 'hesh', round: 'L31', pen: 152, damage: 820, shell: 792 }],
     engine: { cyl: 12, idle: 640, max: 2350, rough: 0.8, pipe: 2.8 },
   },
   fv4005: {
     name: 'FV4005', nation: 'UK', kind: 'Heavy hitter', role: 'Tank destroyer · 183 mm',
-    tip: 'If it goes through, it kills. Then thirty seconds of hiding behind a tin turret.',
+    tip: 'If it goes through, it kills. Then the longest reload of all, hiding behind a tin turret.',
     cls: 'td', camo: 0.01, view: 144,
-    hp: 1850, speed: 150, turn: 0.7, ford: 1.45, reload: 30, damage: 3000, r: 18, muzzle: 62, shell: 762, traverse: 1.1,
+    tier: 3, hp: 1850, speed: 150, turn: 0.7, ford: 1.45, damage: 3000, r: 18, muzzle: 62, shell: 762, traverse: 1.1,
     hull: [76, 51, 38], turret: [14, 14, 14], slope: { hull: 57 }, gun: 183, pen: 228, round: 'L1', ammo: 'hesh',
     engine: { cyl: 12, idle: 640, max: 2350, rough: 0.8, pipe: 2.8 },
   },
@@ -244,7 +243,7 @@ export const PLAYER_TANKS = {
     name: 'Sd.Kfz. 234/2 Puma', nation: 'Germany', kind: 'Light', role: 'Armored car · 50 mm',
     tip: 'Eight wheels and eighty on the clock. Bites hard for its size and dies fast.',
     cls: 'light', camo: 0.17, view: 170,
-    hp: 900, speed: 387, turn: 1.3, ford: 1.2, reload: 3.5, damage: 175, r: 15, muzzle: 29, shell: 835, traverse: 5,
+    tier: 1, hp: 900, speed: 387, turn: 1.3, ford: 1.2, damage: 175, r: 15, muzzle: 29, shell: 835, traverse: 5,
     hull: [30, 8, 10], turret: [30, 10, 10], slope: { hull: 55, turret: 40 }, gun: 50, brake: true, pen: 106, round: 'PzGr 39',
     also: [{ ammo: 'he', round: 'SprGr 38', pen: 8, damage: 230, shell: 550 }],
     engine: { cyl: 12, idle: 650, max: 2250, rough: 0.9, diesel: true, pipe: 1.8, wheels: true },
@@ -253,7 +252,7 @@ export const PLAYER_TANKS = {
     name: 'Tiger II', nation: 'Germany', kind: 'Heavy', role: 'Heavy tank · 88 mm',
     tip: 'The long 88 behind 150 mm of sloped steel. Keep your nose to them: the sides are half as thick.',
     cls: 'heavy', camo: 0.03, view: 148,
-    hp: 2000, speed: 135, turn: 0.65, ford: 1.75, reload: 6, damage: 400, r: 18, muzzle: 52, shell: 1000, traverse: 2.4,
+    tier: 2, hp: 2000, speed: 135, turn: 0.65, ford: 1.75, damage: 400, r: 18, muzzle: 52, shell: 1000, traverse: 2.4,
     hull: [150, 80, 80], turret: [185, 80, 80], slope: { hull: 50 }, gun: 88, brake: true, pen: 237, round: 'PzGr 39/43',
     also: [{ ammo: 'he', round: 'SprGr 43', pen: 11, damage: 520, shell: 750 }],
     engine: { cyl: 12, idle: 600, max: 2300, rough: 0.9, pipe: 2.3 },
@@ -262,12 +261,25 @@ export const PLAYER_TANKS = {
     name: 'Maus', nation: 'Germany', kind: 'Heavy', role: 'Superheavy tank · 128 mm',
     tip: 'A hundred and eighty-eight tons. Hardly a gun here gets through its front. It walks, so pick your road.',
     cls: 'heavy', camo: 0, view: 140,
-    hp: 4000, speed: 37, turn: 0.45, ford: 2, reload: 10, damage: 1000, r: 22, muzzle: 45, shell: 950, traverse: 1.6,
+    tier: 3, hp: 4000, speed: 37, turn: 0.45, ford: 2, damage: 1000, r: 22, muzzle: 45, shell: 950, traverse: 1.6,
     hull: [270, 270, 150], turret: [270, 210, 210], slope: { hull: 55, turret: 10 }, gun: 128, pen: 272, round: 'PzGr 43',
     also: [{ ammo: 'he', round: 'SprGr', pen: 37, damage: 1250, shell: 880 }],
     engine: { cyl: 12, idle: 520, max: 1900, rough: 1.1, pipe: 2.7, links: 0.4 },
   },
 };
+
+/**
+ * How long yours take to load. Each tier has its damage a minute in the 5v5, and round that the harder a shell hits the less of it a tank gets:
+ * both the owner's (January 1, 2027: "Normalize all tier one dpm to 3k, tier 2 to 4K and tier 3 to 6K", then "scale the dpm of each tank by
+ * alpha damage, higher alpha should have less dpm"). DPM is the average of a tier. STEEP is how much the shell counts, and ours: 0 makes them all the
+ * same, 0.15 takes a tenth off for every doubling of the damage, 1 would give all of them the same reload. Worked out with the main shell, all
+ * of them going through, and the gaps of a clip, which stay as they are. Nothing else sets a `reload` of yours.
+ */
+export const DPM = { 1: 3000, 2: 4000, 3: 6000 }, STEEP = 0.15;
+for (const [tier, mean] of Object.entries(DPM)) {
+  const all = Object.values(PLAYER_TANKS).filter((s) => s.tier === +tier), share = (s) => s.damage ** -STEEP, sum = all.reduce((n, s) => n + share(s), 0);
+  for (const s of all) { const { size, gap } = s.clip || { size: 1, gap: 0 }; s.reload = Math.round(((size * s.damage * 60) / ((mean * all.length * share(s)) / sum) - (size - 1) * gap) * 100) / 100; }
+}
 
 export const DEFAULT_TANK = 'is7';
 
