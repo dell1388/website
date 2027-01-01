@@ -272,13 +272,17 @@ export const PLAYER_TANKS = {
  * How long yours take to load. Each tier has its damage a minute in the 5v5, and round that the harder a shell hits the less of it a tank gets:
  * both the owner's (January 1, 2027: "Normalize all tier one dpm to 3k, tier 2 to 4K and tier 3 to 6K", then "scale the dpm of each tank by
  * alpha damage, higher alpha should have less dpm"). DPM is the average of a tier. STEEP is how much the shell counts, and ours: 0 makes them all the
- * same, 0.15 takes a tenth off for every doubling of the damage, 1 would give all of them the same reload. Worked out with the main shell, all
+ * same, 0.15 takes a tenth off for every doubling of the damage, 1 would give all of them the same reload. CLIP is the share of that left to a
+ * tank that fires from a clip ("autoloaders should have a slight bias against them"; how much is ours), and the others get none of it. Worked out with the main shell, all
  * of them going through, and the gaps of a clip, which stay as they are. Nothing else sets a `reload` of yours.
  */
-export const DPM = { 1: 3000, 2: 4000, 3: 6000 }, STEEP = 0.15;
+export const DPM = { 1: 3000, 2: 4000, 3: 6000 }, STEEP = 0.15, CLIP = 0.9;
 for (const [tier, mean] of Object.entries(DPM)) {
   const all = Object.values(PLAYER_TANKS).filter((s) => s.tier === +tier), share = (s) => s.damage ** -STEEP, sum = all.reduce((n, s) => n + share(s), 0);
-  for (const s of all) { const { size, gap } = s.clip || { size: 1, gap: 0 }; s.reload = Math.round(((size * s.damage * 60) / ((mean * all.length * share(s)) / sum) - (size - 1) * gap) * 100) / 100; }
+  for (const s of all) {
+    const { size, gap } = s.clip || { size: 1, gap: 0 }, dpm = ((mean * all.length * share(s)) / sum) * (s.clip ? CLIP : 1);
+    s.reload = Math.round(((size * s.damage * 60) / dpm - (size - 1) * gap) * 100) / 100;
+  }
 }
 
 export const DEFAULT_TANK = 'is7';
