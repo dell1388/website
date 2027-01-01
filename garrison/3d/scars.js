@@ -19,11 +19,14 @@ import { Mesh, BufferGeometry, BufferAttribute, MeshLambertMaterial, CanvasTextu
 import { KINDS } from './shells.js';
 import { CELLS, paint, clamp, step } from './scarart.js';
 
-/** m across for a gun of 1 m, and the least and most; `long`: how many times as long as wide; `way`: laid along the shell's path. */
+/**
+ * m across for a gun of 1 m, and the least and most; `long`: how many times as long as wide; `way`: laid along the shell's path. About as big as the real thing:
+ * the hole itself comes out as wide as the shell, a dart's a third of it. They are there to be found, not to catch the eye (the owner, January 2027).
+ */
 const SIZE = {
-  hole: { by: 6.2, least: 0.44, most: 0.95, way: true }, dart: { by: 4, least: 0.36, most: 0.52, way: true }, gouge: { by: 5.8, least: 0.42, most: 0.9, way: true }, nick: { by: 4, least: 0.36, most: 0.52, way: true },
-  scrape: { by: 3, least: 0.2, most: 0.42, long: 4, way: true }, star: { by: 11, least: 0.75, most: 1.9 }, blown: { by: 11, least: 0.75, most: 1.9 }, jet: { by: 6.5, least: 0.5, most: 1 }, splash: { by: 6.5, least: 0.5, most: 1 },
-  smear: { by: 8, least: 0.75, most: 1.4 }, stove: { by: 8, least: 0.75, most: 1.4 }, punch: { by: 3.4, least: 0.24, most: 0.6, way: true },
+  hole: { by: 4.4, least: 0.17, most: 0.85, way: true }, dart: { by: 1.9, least: 0.12, most: 0.3, way: true }, gouge: { by: 3.7, least: 0.15, most: 0.7, way: true }, nick: { by: 1.8, least: 0.12, most: 0.3, way: true },
+  scrape: { by: 1.5, least: 0.07, most: 0.28, long: 5, way: true }, star: { by: 6.5, least: 0.3, most: 1.2 }, blown: { by: 6.5, least: 0.3, most: 1.2 }, jet: { by: 3.4, least: 0.2, most: 0.6 }, splash: { by: 3.4, least: 0.2, most: 0.6 },
+  smear: { by: 3.6, least: 0.3, most: 0.7 }, stove: { by: 3.9, least: 0.3, most: 0.75 }, punch: { by: 2.5, least: 0.1, most: 0.48, way: true },
 };
 /** The oldest make room: on one tank. */
 const MOST = 28;
@@ -95,7 +98,7 @@ export class Scars {
     const s = SIZE[kind], inv = new Matrix4().copy(part.group.matrixWorld).invert(), at = o.clone().addScaledVector(along, t).applyMatrix4(inv), N = new Vector3(...n).normalize(), v = way.clone().transformDirection(inv);
     const wide = clamp((s.by * gun) / 1000, s.least, s.most), slant = Math.min(1, Math.abs(N.dot(v))), long = wide * (s.long || (s.way ? clamp(1 / Math.max(0.3, slant), 1, 1.7) : 1));
     const U = v.clone().addScaledVector(N, -v.dot(N)); if (!s.way || U.length() < 0.15) { const a = Math.random() * 6.283, e = Math.abs(N.y) < 0.9 ? new Vector3(0, 1, 0) : new Vector3(1, 0, 0), x = e.cross(N).normalize(), y = N.clone().cross(x); U.copy(x).multiplyScalar(Math.cos(a)).addScaledVector(y, Math.sin(a)); } U.normalize();
-    const V = N.clone().cross(U), flip = Math.random() < 0.5 ? -1 : 1, deep = clamp(Math.max(wide, long * 0.5) * 0.45, 0.14, 0.5); if (kind === 'scrape') { at.addScaledVector(U, long * 0.36); }
+    const V = N.clone().cross(U), flip = Math.random() < 0.5 ? -1 : 1, deep = clamp(Math.max(wide, long * 0.5) * 0.5, 0.08, 0.5); if (kind === 'scrape') { at.addScaledVector(U, long * 0.36); }
     const cells = CELLS[kind], cell = cells[Math.floor(Math.random() * cells.length)], ax = [U, V, N].map((e, k) => { const h = [long / 2, wide / 2, deep][k]; return [e.x / h, e.y / h, e.z / h, -(e.x * at.x + e.y * at.y + e.z * at.z) / h]; }), a = part.geometry.attributes.position.array, g = part.geometry.attributes.normal.array, pos = [], nor = [], uv = [], dir = [], R = Math.hypot(long / 2, wide / 2, deep);
     for (let i = 0; i < a.length; i += 9) {
       if (Math.min(a[i], a[i + 3], a[i + 6]) > at.x + R || Math.max(a[i], a[i + 3], a[i + 6]) < at.x - R || Math.min(a[i + 1], a[i + 4], a[i + 7]) > at.y + R || Math.max(a[i + 1], a[i + 4], a[i + 7]) < at.y - R || Math.min(a[i + 2], a[i + 5], a[i + 8]) > at.z + R || Math.max(a[i + 2], a[i + 5], a[i + 8]) < at.z - R) { continue; }
@@ -125,7 +128,8 @@ function coat(look) {
     const { color, lie } = paintings(); Object.assign(s.uniforms, { uChar: look.char, uFlash: look.flash, uColor: { value: color }, uLie: { value: lie } });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 at; attribute vec4 along; varying vec3 vAt; varying vec4 vAlong;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = at; vAlong = vec4(normalMatrix * along.xyz, along.w);');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt; varying vec4 vAlong; uniform sampler2D uColor, uLie; uniform float uChar, uFlash;')
-      .replace('#include <map_fragment>', `vec3 lie = texture2D(uLie, vAt.xy).rgb; diffuseColor = vec4(texture2D(uColor, vAt.xy).rgb, lie.b * vAt.z); if (diffuseColor.a < 0.01) discard;
+      .replace('#include <map_fragment>', `// a mark only a few pixels across fades out: it would flicker
+        vec3 lie = texture2D(uLie, vAt.xy).rgb; vec2 wide = fwidth(vAt.xy) * 4.0; diffuseColor = vec4(texture2D(uColor, vAt.xy).rgb, lie.b * vAt.z * (1.0 - smoothstep(0.16, 0.45, min(wide.x, wide.y)))); if (diffuseColor.a < 0.01) discard;
         diffuseColor.rgb = mix(mix(diffuseColor.rgb, diffuseColor.rgb * 0.3, uChar), vec3(1.0, 0.93, 0.8), uFlash);`)
       .replace('#include <normal_fragment_maps>', `{ vec3 T = normalize(vAlong.xyz - normal * dot(normal, vAlong.xyz)), B = cross(normal, T) * vAlong.w; vec2 q = lie.rg * 2.0 - 1.0; normal = normalize(T * q.x + B * q.y + normal * sqrt(max(0.05, 1.0 - dot(q, q)))); }`);
   };
