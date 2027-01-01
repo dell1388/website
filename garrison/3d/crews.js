@@ -13,7 +13,7 @@ import { M, DEEP, ray } from './block.js';
 import { Modules, BREAK } from './modules.js';
 import { Hulled } from './hulls.js';
 import { lays } from './laying.js';
-import { AIM, SPREAD, QUICK, G, STOP } from './gunnery.js';
+import { AIM, SPREAD, QUICK, SOLO, G, STOP } from './gunnery.js';
 import { SPOT } from './spotting.js';
 import { Vector3 } from './vendor/three.js';
 
@@ -73,7 +73,7 @@ const Bodied = (Base) => class extends Base {
 
   /** By how much longer it takes to load than its spec says: shells burnt or out of their racks, and what a 5v5 asks (battle.js). */
   get loads() { return this.inside.load * this.slower; }
-  slower = 1;
+  slower = SOLO;
 
   /** The shell it fires from now on, one of rounds(). */
   load3(round) { this.round = round; this.pen = round.pen; this.damage = round.damage; this.shellSpeed3 = round.shell; }
@@ -433,7 +433,7 @@ export class Foe extends Bodied(Hulled(Enemy)) {
     // the farther off you are the longer it takes over the next one: its guns are truer here than on the flat map, and
     // this way as many shells find you in a minute as there
     const wide = this.ai.spread * Math.hypot(player.x - this.x, player.y - this.y) / M;
-    this.layT = (this.reloadTime * this.inside.load) / Math.max(0.2, 1 - Math.exp(-2.4 / (wide * wide)));
+    this.layT = (this.reloadTime * this.loads) / Math.max(0.2, 1 - Math.exp(-2.4 / (wide * wide)));
     return this.shoot();
   }
 

@@ -52,7 +52,7 @@ export function sheet(id) {
   const swing = tips ? 'the whole tank aims' : arc && arc[0] !== arc[1] ? `${n(arc[0] * deg)}° left, ${n(arc[1] * deg)}° right` : arc ? `${n(arc[0] * deg)}° to each side` : 'all the way round';
   return (kept[id] = [
     { title: 'Shells', shells: all.map((r) => ({ kind: KINDS[r.ammo].name, name: r.round.startsWith(KINDS[r.ammo].name) ? '' : r.round, pen: r.pen, damage: r.damage, speed: r.shell })), note: 'Damage and what it goes through vary by 10% from shell to shell.', rows: [] },
-    { title: 'Gun', rows: [
+    { title: 'Gun', note: 'Loading as in the 5v5. Outside it every gun loads twice as fast.', rows: [
       row('Caliber', `${s.gun} mm`),
       ...(clip ? [num('Shells in a clip', clip.size, ''), num('Between shells', clip.gap, ' s', { digits: 2, less: true }), num('New clip', s.reload, ' s', { digits: 2, less: true })] : [num('Reload', s.reload, ' s', { digits: 2, less: true })]),
       num('Shells a minute', (60 * shots) / cycle, '', { digits: 1 }), num('Damage a minute', (first.damage * 60 * shots) / cycle, '', { more: `with ${KINDS[first.ammo].name}, if all go through` }),

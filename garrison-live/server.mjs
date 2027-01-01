@@ -176,9 +176,9 @@ class Fight {
     for (const p of this.players) { p.c.fight = this; p.c.p = p; p.c.told = undefined; keys.set(p.key, { fight: this, p }); p.c.send({ t: 'pair', you: p.i, key: p.key, deck, who: this.who, host: this.host, map }); }
   }
 
-  /** Shells it may have fired in a row, and how many a second it gets back: a fifth more than the gun can do, for what arrives bunched up. */
-  _most(s) { return s.clip ? s.clip.size + 1 : Math.max(2, Math.ceil(1.5 / s.reload)); }
-  _pace(s) { return 1.2 * (s.clip ? s.clip.size / (s.reload + s.clip.gap * (s.clip.size - 1)) : 1 / s.reload); }
+  /** Shells it may have fired in a row, and how many a second it gets back: four fifths more than the gun can do, for what arrives bunched up. */
+  _most(s) { return s.clip ? s.clip.size + 1 : Math.max(2, Math.ceil(2.25 / s.reload)); }
+  _pace(s) { return 1.8 * (s.clip ? s.clip.size / (s.reload + s.clip.gap * (s.clip.size - 1)) : 1 / s.reload); }
 
   /** `but`: the one who doesn't need telling. */
   tell(o, extra, but) { const f = pack(o); for (const p of this.players) { if (p.c && p !== but) { p.c.ws.put(f, extra); } } }

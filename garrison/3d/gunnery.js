@@ -63,7 +63,9 @@ export const AIM = {
 /** `hull`, `turret`: rad/s at which each counts in full, less than that by its share. `tap`: the share of `shot` an autocannon has. */
 export const SPREAD = { hull: 0.7, turret: 0.9, tap: 0.25 };
 /** s: a gun that loads quicker than this only taps: it kicks less, and breaks less inside. */
-export const QUICK = 1.5;
+export const QUICK = 2.5;
+/** A tank's `reload` (base/content/tanks.js) is the 5v5's; outside it everybody loads twice as fast, the owner's word (January 2027). Between two shells of one clip it is the same. */
+export const SOLO = 1 / 2;
 
 /** `delay`: s from the click to the answer; `step`: m it is rounded to, and the least it says; `shows`: s the answer stays by the crosshair. */
 export const RANGEFINDER = { delay: 1, step: 25, shows: 3 };
