@@ -297,6 +297,9 @@ A baby-name picker with a public side and a private one.
   out, so pairs look random; half-placed names are kept in `localStorage`.
   Unisex names are in both lists. Plus a review pool for public suggestions
   and a combined dashboard (agreement, overlap, splits, Ben-vs-Sarah scatter).
+  **My list** can remove a name from the girls' or boys' list for both of them
+  (`removed` in `names.json`). Its place in both rankings is kept, so it can be
+  put back; public voting and scores don't change.
 
 ```
 baby-names/

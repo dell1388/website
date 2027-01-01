@@ -157,7 +157,7 @@ class IpBook:
 # The parts of the log the Admin tab can show on their own.
 KINDS = {
     'votes': ('vote', 'vote_skip'),
-    'names': ('suggest_name', 'add_name', 'edit_name', 'delete_name'),
+    'names': ('suggest_name', 'add_name', 'edit_name', 'delete_name', 'remove_name', 'restore_name'),
     'ranker': ('place', 'take_out', 'rank_pick', 'rank_skip', 'rank_undo', 'rank_restart'),
     'logins': ('login', 'logout'),
     'admin': ('nickname', 'mute', 'unmute', 'admin_change', 'board', 'board_undo'),
@@ -382,6 +382,13 @@ def votable(n, list_gender):
     return bool(n) and covers(n['gender'], list_gender) and not n.get('hidden')
 
 
+def gone(n, g):
+    """Whether Ben or Sarah took this name off one of their own lists. The mark is in names.json,
+    {"removed": {"girl": {"by": .., "at": ..}}}. The name keeps its place in `sorted`
+    in rankings.json, only out of sight, so putting it back needs no new picks."""
+    return g in (n.get('removed') or {})
+
+
 def low_spot(n, block=1):
     """Where to insert `block` names into a list of `n` so that they sit in
     the middle of the bottom quartile (87.5% of the way down)."""
@@ -487,6 +494,11 @@ class Store:
                 n['gender'] = 'unisex'
             if n.get('status') not in STATUSES:
                 n['status'] = 'family'
+            if 'removed' in n:      # only means something while the name is one of theirs
+                marks = n.pop('removed')
+                marks = {g: m for g, m in marks.items() if g in GENDERS and isinstance(m, dict)} if isinstance(marks, dict) else {}
+                if marks and n['status'] == 'family':
+                    n['removed'] = marks
             clean.append(n)
         self.names = sorted(clean, key=lambda n: n['name'].lower())
         by = {n['name']: n for n in self.names}
@@ -566,9 +578,20 @@ class Store:
             return dict(other) if other else {'r': ELO_START, 'w': 0, 'l': 0}
         return lists[g][name]
 
-    def list_view(self, lst):
+    def list_view(self, lst, g):
         # `bottom` is always empty; pages loaded before the bin was removed read it.
-        return {'sorted': lst['sorted'], 'bottom': []}
+        out = {n['name'] for n in self.names if gone(n, g)}
+        return {'sorted': [nm for nm in lst['sorted'] if nm not in out], 'bottom': []}
+
+    def removed(self, g):
+        """{name: who took it off this list, and when}"""
+        return {n['name']: n['removed'][g] for n in self.names if gone(n, g)}
+
+    def private_name(self, name, g):
+        n = self.find(name)
+        if g not in GENDERS or not n or n['status'] != 'family' or not covers(n['gender'], g):
+            raise ApiError(400, 'That name is not in this list.')
+        return n
 
     # -- public actions
     def public_view(self, hidden=False):
@@ -627,6 +650,12 @@ class Store:
                     existing['status'] = 'family'
                     self.save('%s promoted %s' % (by, existing['name']))
                     return {'name': existing['name'], 'existed': True, 'promoted': True}
+                back = [g for g in GENDERS if status == 'family' and covers(gender, g) and gone(existing, g)]
+                if back:
+                    for g in back:
+                        self.unmark(existing, g)
+                    self.save('%s put back %s' % (by, existing['name']))
+                    return {'name': existing['name'], 'existed': True, 'restored': True}
                 return {'name': existing['name'], 'existed': True}
             if status == 'pending' and (sum(1 for x in self.names if x['status'] == 'pending') >= MAX_PENDING
                                         or len(self.names) >= MAX_NAMES):
@@ -648,7 +677,7 @@ class Store:
             return {
                 'me': user,
                 'names': self.names,
-                'rankings': {u: dict(self.rankings[u], **{g: self.list_view(self.rankings[u][g]) for g in GENDERS})
+                'rankings': {u: dict(self.rankings[u], **{g: self.list_view(self.rankings[u][g], g) for g in GENDERS})
                              for u in USERS},
                 'public': self.public_view(),
             }
@@ -664,11 +693,12 @@ class Store:
             raise ApiError(400, 'bad list')
         with self.lock:
             lst = self.rankings[user][gender]
-            n = self.find(name)
-            if not n or n['status'] != 'family' or not covers(n['gender'], gender):
-                raise ApiError(400, 'That name is not in this list.')
+            n = self.private_name(name, gender)
+            if gone(n, gender):
+                raise ApiError(409, '%s was removed from this list. Reload the page.' % n['name'])
+            view = lambda: {'list': self.list_view(lst, gender), 'removed': self.removed(gender)}
             if n['name'] in lst['sorted']:
-                return {'ok': True, 'already': True, 'list': self.list_view(lst)}
+                return dict(view(), ok=True, already=True)
             if position == 'bottom':   # an older page, from when there was a bin
                 lst['sorted'].insert(low_spot(len(lst['sorted'])), n['name'])
             else:
@@ -681,7 +711,8 @@ class Store:
                         pos = int(position)
                     except (TypeError, ValueError):
                         raise ApiError(400, 'bad position')
-                    pos = max(0, min(pos, len(lst['sorted'])))
+                    seen = self.list_view(lst, gender)['sorted']    # the page counts without the removed names
+                    pos = lst['sorted'].index(seen[max(0, pos)]) if pos < len(seen) else len(lst['sorted'])
                 lst['sorted'].insert(pos, n['name'])
             try:
                 comparisons = max(0, min(int(comparisons or 0), 50))
@@ -689,7 +720,7 @@ class Store:
                 comparisons = 0
             self.rankings[user]['stats']['comparisons'] += comparisons
             self.save()
-            return {'ok': True, 'list': self.list_view(lst)}
+            return dict(view(), ok=True)
 
     def rerank(self, user, gender, name, comparisons=0):
         """Take a name out of a list. Undo also takes back its `comparisons`."""
@@ -697,6 +728,9 @@ class Store:
             raise ApiError(400, 'bad list')
         with self.lock:
             lst = self.rankings[user][gender]
+            n = self.find(name)
+            if n and gone(n, gender):       # a page from before it was removed: keep its place
+                raise ApiError(409, '%s was removed from this list. Reload the page.' % n['name'])
             if name in lst['sorted']:
                 lst['sorted'].remove(name)
                 try:
@@ -707,6 +741,32 @@ class Store:
                 stats['comparisons'] = max(0, stats['comparisons'] - back)
                 self.save()
             return {'ok': True}
+
+    def unmark(self, n, g):
+        n['removed'] = {k: v for k, v in n['removed'].items() if k != g}
+        if not n['removed']:
+            del n['removed']
+
+    def remove(self, user, gender, name):
+        """Take a name off the girls' or boys' list for both of them: no more in the
+        rankers, rankings or dashboard. Nothing is lost (see gone), and the public side stays."""
+        with self.lock:
+            n = self.private_name(name, gender)
+            if not gone(n, gender):
+                n['removed'] = dict(n.get('removed') or {}, **{gender: {'by': user, 'at': day_of(time.time())}})
+                self.save('%s removed %s' % (user, n['name']))
+            return self.after_change(user, gender)
+
+    def restore(self, user, gender, name):
+        with self.lock:
+            n = self.private_name(name, gender)
+            if gone(n, gender):
+                self.unmark(n, gender)
+                self.save('%s put back %s' % (user, n['name']))
+            return self.after_change(user, gender)
+
+    def after_change(self, user, gender):
+        return {'ok': True, 'list': self.list_view(self.rankings[user][gender], gender), 'removed': self.removed(gender)}
 
     def update_name(self, user, name, fields):
         with self.lock:
@@ -1313,6 +1373,7 @@ ACTIONS = {
     ('GET', '/private/state'): 'load_private',
     ('POST', '/private/place'): 'place', ('POST', '/private/rerank'): 'take_out',
     ('POST', '/private/add'): 'add_name', ('POST', '/private/update'): 'edit_name',
+    ('POST', '/private/remove'): 'remove_name', ('POST', '/private/restore'): 'restore_name',
     ('POST', '/private/delete'): 'delete_name', ('POST', '/private/sync'): 'sync',
     ('GET', '/admin/state'): 'load_admin', ('GET', '/admin/log'): 'load_admin',
     ('POST', '/admin/ip'): 'admin_change', ('POST', '/admin/device'): 'admin_change',
@@ -1624,15 +1685,26 @@ def make_handler(store, git, cfg, actions, book, board):
                 return self.send(200, out)
             if path == '/private/rerank':
                 with store.lock:
-                    lst = store.rankings[u][g]['sorted'] if g in GENDERS else []
+                    lst = store.list_view(store.rankings[u][g], g)['sorted'] if g in GENDERS else []
                     self.note(was_rank=lst.index(name) + 1 if name in lst else None, of=len(lst),
                               picks_undone=short(b.get('comparisons')))
                     out = store.rerank(u, g, name, b.get('comparisons'))
                 return self.send(200, out)
+            if path in ('/private/remove', '/private/restore'):
+                with store.lock:
+                    seen = lambda: store.list_view(store.rankings[u][g], g)['sorted'] if g in GENDERS else []
+                    lst = seen()
+                    out = (store.remove if path == '/private/remove' else store.restore)(u, g, name)
+                    nm = store.find(name)['name']
+                    if path == '/private/restore':
+                        lst = seen()
+                    self.note(name=nm, rank=lst.index(nm) + 1 if nm in lst else None, of=len(lst))
+                return self.send(200, out)
             if path == '/private/add':
                 self.note(origin=short(b.get('origin') or None), meaning=short(b.get('meaning') or None, 80))
                 out = store.add_name(name, g, u, 'family', b.get('origin'), b.get('meaning'))
-                self.note(name=out['name'], already_there=out['existed'] or None, promoted=out.get('promoted'))
+                self.note(name=out['name'], already_there=out['existed'] or None, promoted=out.get('promoted'),
+                          restored=out.get('restored'))
                 return self.send(200, out)
             if path == '/private/update':
                 fields = {k: b[k] for k in ('gender', 'status', 'origin', 'meaning') if k in b}

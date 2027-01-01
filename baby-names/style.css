@@ -95,6 +95,7 @@ nav a.private { border-style: dashed; }
 }
 
 .flash { min-height: 24px; text-align: center; }
+.flash.stays { position: sticky; top: 8px; z-index: 2; padding: 6px 10px; background: var(--paper-3); border: 2px solid var(--ink); border-radius: 2px; }
 
 /* ---- lists ---- */
 ol.names, ul.names { list-style: none; display: grid; }
@@ -105,6 +106,11 @@ ol.names, ul.names { list-style: none; display: grid; }
 .names li:last-child { border-bottom: 0; }
 .names li .n { font: 600 13px/1.3 var(--font-label); color: var(--ink-soft); }
 .names li .nm { min-width: 0; overflow-wrap: anywhere; }
+.names li .acts { display: flex; gap: 8px; }
+.names .rm { min-width: 84px; }
+.names .rm.armed { color: #fff; background: var(--bad); border-color: var(--bad); }
+.names li.ghost { background: var(--paper-2); }
+.names li.ghost .nm { color: var(--ink-soft); }
 
 /* ---- admin ---- */
 .names.people { margin-top: 8px; }

@@ -82,6 +82,8 @@ function report(what, info) {
 }
 
 const covers = (g, list) => g === list || g === 'unisex';
+const isGone = (n, list) => !!(n.removed && n.removed[list]);    // one of us took it off our list
+const onOurs = (n, list) => n.status === 'family' && covers(n.gender, list) && !isGone(n, list);
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const shuffle2 = (a, b) => (Math.random() < 0.5 ? [a, b] : [b, a]);
 const pts = (n, g) => n.scores[g];   // public { r, w, l }; a unisex name has one per list
@@ -126,6 +128,16 @@ async function loadPublic() { pub = await api('/names'); }
 async function loadPrivate() { priv = await api('/private/state'); }
 
 function myLists(user = me) { return priv.rankings[user]; }
+
+/** Take in the server's copy of my list and of the names removed from it (by either of us). */
+function takeList(g, r) {
+  myLists()[g].sorted = r.list.sorted;
+  for (const n of r.removed ? priv.names : []) {
+    const { [g]: _, ...marks } = n.removed || {};
+    if (r.removed[n.name]) { marks[g] = r.removed[n.name]; }
+    n.removed = marks;
+  }
+}
 
 /** Score 0-100 for one person's view of a name in one list (null = unranked). */
 function scorer(user, g) {
@@ -515,7 +527,7 @@ function answered(c, { rival, cut }, wins) {
 
 function queueFor(g) {
   const placed = new Set(myLists()[g].sorted);
-  return priv.names.filter((n) => n.status === 'family' && covers(n.gender, g) && !placed.has(n.name));
+  return priv.names.filter((n) => onOurs(n, g) && !placed.has(n.name));
 }
 
 /** Drop names that can't be placed any more, restart ones whose bounds moved, top up at random. */
@@ -541,6 +553,39 @@ function loadProgress(user, g) {
     return JSON.parse(store(progressKey(user, g)) || '[]')
       .filter((c) => c && typeof c.name === 'string' && str(c.above) && str(c.below) && Number.isInteger(c.comps));
   } catch (e) { return []; }
+}
+
+/**
+ * A name was removed from our list: its own picks are set aside, and names in
+ * progress that were measured against it go by its neighbour instead, so they
+ * keep their picks. `S` is the sorted list from before.
+ */
+function dropFromRanker(g, nm, S) {
+  const i = S.indexOf(nm);
+  const [up, down] = [S[i - 1] ?? null, i < 0 ? null : S[i + 1] ?? null];
+  const mend = (c) => ({ ...c, above: c.above === nm ? up : c.above, below: c.below === nm ? down : c.below });
+  const clean = (cs) => cs.filter((c) => c.name !== nm).map(mend);
+  const saved = loadProgress(me, g);
+  const mine = saved.filter((c) => c.name === nm);
+  if (mine.length) { store(`${progressKey(me, g)}.aside.${nm}`, JSON.stringify(mine)); }
+  store(progressKey(me, g), JSON.stringify(clean(saved)));
+  if (ranking && ranking.user === me && ranking.gender === g) {
+    ranking.active = clean(ranking.active);
+    ranking.hist = ranking.hist.filter((e) => e.before.name !== nm).map((e) => ({ ...e, before: mend(e.before) }));
+    if (ranking.question && [ranking.question.name, ranking.question.rival].includes(nm)) { ranking.question = null; }
+  }
+}
+
+/** It is back: so are the picks it had. */
+function backInRanker(g, nm) {
+  const key = `${progressKey(me, g)}.aside.${nm}`;
+  let mine = [];
+  try { mine = JSON.parse(store(key) || '[]'); localStorage.removeItem(key); } catch (e) { /* then it starts over */ }
+  if (!mine.length) { return; }
+  store(progressKey(me, g), JSON.stringify([...loadProgress(me, g).filter((c) => c.name !== nm), ...mine]));
+  if (ranking && ranking.user === me && ranking.gender === g) {
+    ranking.active = [...mine, ...ranking.active.filter((c) => c.name !== nm)];
+  }
 }
 
 // { user, gender, active, question, hist, note }, survives leaving the page and coming back.
@@ -590,7 +635,7 @@ async function viewRank() {
         gender: R.gender, name: c.name, position: spot, comparisons: c.comps, after: spot === 0 ? null : S[spot - 1],
       });
       // The server's copy wins: it already includes anything another tab did.
-      list().sorted = r.list.sorted;
+      takeList(R.gender, r);
       R.note = `Saved: ${c.name} → #${r.list.sorted.indexOf(c.name) + 1} of ${r.list.sorted.length}`;
       R.active = R.active.filter((x) => x.name !== c.name);
       const last = R.hist.findLast((e) => e.before.name === c.name);
@@ -598,6 +643,9 @@ async function viewRank() {
       keep();
       return true;
     } catch (e) {
+      if (e.status === 409) {   // removed from our list meanwhile, on another device
+        try { await loadPrivate(); R.note = `${c.name} was removed from our list.`; return true; } catch (err) { /* offer a retry */ }
+      }
       // Keep the answers: the same save can be retried without re-ranking.
       say('');
       show(
@@ -680,6 +728,7 @@ async function viewRank() {
       try {
         await api('/private/rerank', { gender: R.gender, name, comparisons: last.saved });
       } catch (e) {
+        if (e.status === 409) { R.hist = R.hist.filter((x) => x.before.name !== name); }   // removed from our list meanwhile
         say(`Couldn't undo ${name}: ${e.message}`, true);
         return;
       } finally { busy = false; }
@@ -712,27 +761,115 @@ async function viewRank() {
 
 async function viewList() {
   keyHandler = null;
+  await loadPrivate();       // the other one may have removed or put back names
+  const title = h('h2', { style: 'margin:0' });
+  const msg = h('p', { class: 'flash note', role: 'status' }, ' ');
   const body = h('div');
-  const draw = () => {
+  // A long page: the line stays in sight wherever they are on it.
+  const say = (text, err) => { msg.textContent = text || ' '; msg.className = `flash ${err ? 'err' : 'note'}${text ? ' stays' : ''}`; };
+  let ghosts = [];           // removed just now, newest first: { nm, i, after }. Their rows stay, with Undo.
+  let busy = false;
+  let disarm = () => {};
+
+  const save = async (fn) => {
+    if (busy) { return; }
+    busy = true;
+    disarm();
+    try { say(''); await fn(); } catch (e) { say(e.message, true); } finally { busy = false; }
+  };
+  const remove = (nm) => save(async () => {
+    const g = gender;
+    const S = myLists()[g].sorted;
+    const i = S.indexOf(nm);
+    const r = await api('/private/remove', { gender: g, name: nm });
+    dropFromRanker(g, nm, S);
+    takeList(g, r);
+    if (g !== gender) { return; }
+    ghosts.unshift({ nm, i, after: i > 0 ? S[i - 1] : null });
+    draw();
+    const undo = body.querySelector('li.ghost button[data-new]');
+    if (undo) { undo.focus({ preventScroll: true }); }
+  });
+  const restore = (nm) => save(async () => {
+    const g = gender;
+    const r = await api('/private/restore', { gender: g, name: nm });
+    takeList(g, r);
+    backInRanker(g, nm);
+    if (g !== gender) { return; }
+    ghosts = ghosts.filter((x) => x.nm !== nm);
+    draw();
+    const at = myLists()[g].sorted.indexOf(nm);
+    say(at < 0 ? `${nm} is back, not ranked yet.` : `${nm} is back at #${at + 1}.`);
+  });
+  const rerank = (nm) => save(async () => {
+    await api('/private/rerank', { gender, name: nm });
     const L = myLists()[gender];
-    const queue = queueFor(gender);
-    const rerank = (nm) => async () => {
-      await api('/private/rerank', { gender, name: nm });
-      L.sorted = L.sorted.filter((x) => x !== nm);
-      draw();
-    };
-    const item = (nm, n) => h('li', {}, h('span', { class: 'n' }, n), h('span', { class: 'nm' }, nm),
-      h('button', { type: 'button', class: 'btn ghost small', onclick: rerank(nm), title: 'Take it out and rank it again' }, 'Re-rank'));
+    L.sorted = L.sorted.filter((x) => x !== nm);
+    draw();
+  });
+
+  /** Removing takes two taps on the same button, so one stray tap does nothing. */
+  const removeBtn = (nm) => {
+    const btn = h('button', { type: 'button', class: 'btn ghost small danger rm', 'aria-label': `Remove ${nm} from our list`, onclick: () => {
+      if (btn.classList.contains('armed')) {
+        if (settled()) { remove(nm); }    // a double tap is still one tap
+        return;
+      }
+      disarm();
+      btn.classList.add('armed');
+      btn.textContent = 'Sure?';
+      btn.setAttribute('aria-label', `Really remove ${nm}? Press again`);
+      shown();
+      const timer = setTimeout(() => disarm(), 4000);
+      disarm = () => {
+        clearTimeout(timer);
+        btn.classList.remove('armed');
+        btn.textContent = 'Remove';
+        btn.setAttribute('aria-label', `Remove ${nm} from our list`);
+        disarm = () => {};
+      };
+    } }, 'Remove');
+    return btn;
+  };
+  const ghost = (nm) => h('li', { class: 'ghost' }, h('span', { class: 'n' }), h('span', { class: 'nm' }, h('s', {}, nm), ' removed'),
+    h('button', { type: 'button', class: 'btn small', 'data-new': nm === ghosts[0].nm, 'aria-label': `Undo: put ${nm} back`, onclick: () => restore(nm) }, 'Undo'));
+
+  const draw = () => {
+    disarm();
+    const g = gender;
+    const S = myLists()[g].sorted;
+    const queue = queueFor(g);
+    const gone = priv.names.filter((n) => n.status === 'family' && covers(n.gender, g) && isGone(n, g));
+    ghosts = ghosts.filter((x) => gone.some((n) => n.name === x.nm));
+    title.textContent = `${cap(me)}'s ${g} list`;
+
+    const rows = S.map((nm, i) => ({ nm, n: i + 1 }));
+    for (const x of ghosts.filter((y) => y.i >= 0)) {   // newest first, so each finds the neighbour it had
+      const at = x.after == null ? 0 : rows.findIndex((r) => r.nm === x.after) + 1;
+      rows.splice(x.after != null && !at ? Math.min(x.i, rows.length) : at, 0, { nm: x.nm });
+    }
+    const waiting = new Set(queue.map((n) => n.name));
+    const missed = new Set(ghosts.filter((x) => x.i < 0).map((x) => x.nm));
+
     body.replaceChildren(
-      h('h3', {}, `Sorted (${L.sorted.length})`),
-      L.sorted.length ? h('ol', { class: 'names' }, L.sorted.map((nm, i) => item(nm, `#${i + 1}`)))
+      h('h3', {}, `Sorted (${S.length})`),
+      rows.length ? h('ol', { class: 'names' }, rows.map(({ nm, n }) => (n ? h('li', {}, h('span', { class: 'n' }, `#${n}`), h('span', { class: 'nm' }, nm),
+        h('span', { class: 'acts' },
+          h('button', { type: 'button', class: 'btn ghost small', onclick: () => rerank(nm), title: 'Take it out and rank it again' }, 'Re-rank'),
+          removeBtn(nm))) : ghost(nm))))
         : h('p', { class: 'note' }, 'Nothing yet - ', h('a', { href: '#rank' }, 'start ranking'), '.'),
       h('h3', {}, `Not ranked yet (${queue.length})`),
-      queue.length ? h('p', {}, queue.map((n) => n.name).join(', '), ' · ', h('a', { href: '#rank' }, 'rank them'))
-        : h('p', { class: 'note' }, 'All done.'));
+      queue.length ? h('p', {}, h('a', { href: '#rank' }, 'Rank them')) : h('p', { class: 'note' }, 'All done.'),
+      waiting.size + missed.size ? h('ul', { class: 'names' }, priv.names.filter((n) => waiting.has(n.name) || missed.has(n.name)).map(({ name: nm }) => (
+        missed.has(nm) ? ghost(nm) : h('li', {}, h('span', { class: 'n' }, '–'), h('span', { class: 'nm' }, nm), removeBtn(nm))))) : '',
+      gone.length ? h('h3', {}, `Removed (${gone.length})`) : '',
+      gone.length ? h('p', { class: 'note' }, 'Off the list for both of you. Put back, a name returns to its old place in each ranking.') : '',
+      gone.length ? h('ul', { class: 'names' }, gone.map((n) => h('li', {}, h('span', { class: 'n' }),
+        h('span', { class: 'nm' }, n.name, h('span', { class: 'note' }, ` · by ${cap(String(n.removed[g].by || '?'))}`)),
+        h('button', { type: 'button', class: 'btn small', 'aria-label': `Put ${n.name} back`, onclick: () => restore(n.name) }, 'Put back')))) : '');
   };
-  setView(panel(null, h('div', { class: 'row spread' }, h('h2', { style: 'margin:0' }, `${cap(me)}'s ${gender} list`),
-    genderSeg(() => viewList())), body));
+  setView(panel(null, h('div', { class: 'row spread' }, title, genderSeg(() => { ghosts = []; say(''); draw(); })),
+    h('p', { class: 'note' }, 'Remove takes a name off this list for both of you. The public voting keeps it.'), msg, body));
   draw();
 }
 
@@ -822,7 +959,7 @@ async function viewDash() {
     const g = gender;
     const sb = scorer('ben', g), ss = scorer('sarah', g);
     const pr = publicRanks(g, priv.public.names);
-    const rows = priv.names.filter((n) => n.status === 'family' && covers(n.gender, g)).map((n) => {
+    const rows = priv.names.filter((n) => onOurs(n, g)).map((n) => {
       const ben = sb(n.name), sarah = ss(n.name);
       const sc = [ben, sarah].filter(Boolean).map((v) => v.score);
       return { name: n.name, ben, sarah, combined: sc.length ? sc.reduce((a, b) => a + b, 0) / sc.length : null,
@@ -916,7 +1053,7 @@ async function viewNames() {
       try {
         const r = await api('/private/add', { name: name.value, gender: g.value, origin: origin.value, meaning: meaning.value });
         msg.className = 'ok';
-        msg.textContent = r.existed ? (r.promoted ? `${r.name} moved into the family list.` : `${r.name} is already there.`) : `${r.name} added - it's waiting in both rankers.`;
+        msg.textContent = r.existed ? (r.promoted ? `${r.name} moved into the family list.` : r.restored ? `${r.name} is back on our list.` : `${r.name} is already there.`) : `${r.name} added - it's waiting in both rankers.`;
         await loadPrivate(); pub = null; draw();
       } catch (err) { msg.className = 'err'; msg.textContent = err.message; }
     } },
@@ -934,7 +1071,8 @@ async function viewNames() {
           ['girl', 'boy', 'unisex'].map((x) => h('option', { value: x, selected: x === n.gender }, cap(x))));
         const ss = h('select', { 'aria-label': `List for ${n.name}`, onchange: act(() => api('/private/update', { name: n.name, status: ss.value })) },
           [['family', 'Our list'], ['public', 'Public only'], ['pending', 'Needs review']].map(([v, l]) => h('option', { value: v, selected: v === n.status }, l)));
-        return h('tr', {}, h('td', {}, n.name, n.addedBy === 'public' ? h('span', { class: 'note' }, ' (public)') : null),
+        return h('tr', {}, h('td', {}, n.name, n.addedBy === 'public' ? h('span', { class: 'note' }, ' (public)') : null,
+          GENDERS.some((x) => isGone(n, x)) ? h('span', { class: 'note' }, ` (removed from ${GENDERS.filter((x) => isGone(n, x)).map((x) => LIST_WORD[x]).join(' and ')})`) : null),
           h('td', {}, gs), h('td', {}, ss),
           h('td', {}, h('button', { type: 'button', class: 'btn ghost small danger', onclick: () => {
             if (confirm(`Delete ${n.name} everywhere, including its rankings and public votes?`)) { act(() => api('/private/delete', { name: n.name }))(); }
@@ -987,7 +1125,9 @@ function inWords(e, nameOf) {
     place: () => `ranked ${v('name')}${on}${i.rank ? ` #${i.rank} of ${i.of}` : ''}`,
     take_out: () => `took ${v('name')} out of the ranking${on}`,
     suggest_name: () => `added ${v('name')} (${v('gender')})${i.already_there ? ', already there' : ''}`,
-    add_name: () => `added ${v('name')} (${v('gender')}) to our list${i.already_there && !i.promoted ? ', already there' : ''}`,
+    add_name: () => `added ${v('name')} (${v('gender')}) to our list${i.restored ? ', put back' : i.already_there && !i.promoted ? ', already there' : ''}`,
+    remove_name: () => `removed ${v('name')} from our list${on}`,
+    restore_name: () => `put ${v('name')} back on our list${on}`,
     edit_name: () => `edited ${v('name')}: ${Object.entries(i.changed || {}).map(([k, c]) => `${k} ${c[0] || 'empty'} → ${c[1] || 'empty'}`).join('; ') || 'no change'}`,
     delete_name: () => `deleted ${v('name')}`,
     login: () => `${e.status >= 400 ? 'failed to log in' : 'logged in'} as ${v('username')}`,

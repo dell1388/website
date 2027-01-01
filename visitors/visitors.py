@@ -679,9 +679,11 @@ def describe(act, i):
                 + (f", next to {near}" if near else '') + (f", picks needed: {i['picks']}" if 'picks' in i else ''))
     if act == 'take_out':
         return f"took {g('name')} out of the ranking{on}" + (f", was #{i['was_rank']}" if 'was_rank' in i else '')
+    if act in ('remove_name', 'restore_name'):
+        return (f"removed {g('name')} from our list" if act == 'remove_name' else f"put {g('name')} back on our list") + on
     if act in ('suggest_name', 'add_name'):
         return (f"{'suggested' if act == 'suggest_name' else 'added'} {g('name')} ({g('gender')})"
-                + (', moved to the family list' if i.get('promoted') else ', already there' if i.get('already_there') else '')
+                + (', moved to the family list' if i.get('promoted') else ', put back on the family list' if i.get('restored') else ', already there' if i.get('already_there') else '')
                 + (' (before this log started, so no IP; time within 5 minutes)' if i.get('from') == 'history' else ''))
     if act == 'edit_name':
         ch = i.get('changed') or {}
@@ -737,7 +739,7 @@ def render_nursery(con, fresh):
               f'<td class="t" data-t="{first}"></td><td class="t" data-t="{last}"></td></tr>'
               for ip, place, cc, users, votes, picks, names, bad, first, last in con.execute("""
                 SELECT ip, MAX(place), MAX(cc), GROUP_CONCAT(DISTINCT NULLIF(user, '')), SUM(act = 'vote' AND status = 200), SUM(act = 'rank_pick'),
-                       SUM(act IN ('suggest_name', 'add_name', 'edit_name', 'delete_name', 'place', 'take_out')), SUM(COALESCE(status, 0) >= 400),
+                       SUM(act IN ('suggest_name', 'add_name', 'edit_name', 'delete_name', 'remove_name', 'restore_name', 'place', 'take_out')), SUM(COALESCE(status, 0) >= 400),
                        MIN(t), MAX(t) FROM nursery WHERE t >= ? AND ip != '' GROUP BY ip ORDER BY COUNT(*) DESC LIMIT 50""", (now - 7 * 86400,))]
     if fresh or not os.path.exists(os.path.join(WWW, 'nursery.csv')):
         write_csv('nursery.csv', ['time_utc', 'ip', 'place', 'country', 'signed_in_as', 'action', 'in_words', 'details', 'status', 'error', 'ms',
