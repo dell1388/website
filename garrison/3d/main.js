@@ -57,6 +57,8 @@ import { paintings } from './scars.js';
 import { Controls } from './controls.js';
 
 const $ = (id) => document.getElementById(id);
+/** What is running, as index.html asks for it. */
+const VERSION = new URL(import.meta.url).searchParams.get('v') || '?';
 const HAZE = '#c9c1b1', FOV = 60, ZOOMS = [2, 4, 8, 16, 25], BACK = [6, 15];
 /** What a thing in the city is made of, for the dust it gives. */
 const STUFF = { bags: 'bags', tent: 'bags', wreck: 'steel', trap: 'steel', press: 'steel', wagon: 'tree', crate: 'tree', bench: 'tree', shelf: 'tree', post: 'tree' };
@@ -265,6 +267,7 @@ class Game {
   pause() {
     if (this.state !== 'play') { return; }
     saveJSON('garrison3d.stats', this.stats); this.quests.save(); save('garrison3d.back', this.back.toFixed(2));
+    $('heard').textContent = `Version ${VERSION} · sight ${this.inScope ? `open at ${this.power}×` : 'shut'} · ${this.controls.said}`;
     this.state = 'paused'; document.body.classList.remove('playing'); this.unfold(false); this.controls.release(); this.controls.firing = false;
     if (this.audio.engine) { this.audio.engineState(0, 0, this.me.spec); } this.audio.ctx?.suspend?.();
   }
@@ -380,7 +383,11 @@ class Game {
   }
 
   /** Shift, or the button on a phone: the sight up or down. Knocked out you have none; asked for just as you climb into another tank, it is up there (Battle.take). */
-  _sight() { const { controls: c, me } = this; if (me.dead) { this.sightT = performance.now(); return; } c.toggled = !c.toggled; }
+  _sight() {
+    const { controls: c, me } = this; if (me.dead) { this.sightT = performance.now(); return; }
+    // by what you see: if it isn't up, it goes up, and a look round that is still on ends
+    const up = c.scoped && !c.down('KeyC'); c.keys.delete('KeyC'); c.toggled = !up; if (up) { c.hold = false; }
+  }
 
   /** Where you aim, and where you look: the same but for a look round. */
   get dirNow() { return this._dir(this.look.yaw, this.look.pitch); }

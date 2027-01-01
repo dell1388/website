@@ -182,6 +182,9 @@ kbd { font: 600 10.5px var(--label); letter-spacing: 0.06em; border: 1.5px solid
 #sameGo, #sameNow { font: 600 12px var(--label); letter-spacing: 0.04em; color: var(--ink); background: none; border: 1.5px solid var(--ink); border-radius: 2px; padding: 5px 10px 6px; cursor: pointer; } #sameGo[aria-pressed='true'], #sameNow.yes { background: #3c8f9c; color: #fff; } #sameGo[hidden] { display: none; } #sameNow { display: none; pointer-events: auto; touch-action: none; margin: 5px auto 3px; } .waits #sameNow { display: block; } #sameNow i { font-style: normal; } #sameNow kbd { color: var(--ink); margin-right: 4px; } .touch #sameNow kbd { display: none; } .touch #sameNow { padding: 8px 14px 9px; }
 #startNow { display: none; pointer-events: auto; touch-action: none; cursor: pointer; margin: 6px auto 3px; font: 400 15px var(--head); color: #fff; background: #3c8f9c; border: 2px solid var(--ink); border-radius: 2px; padding: 5px 14px 6px; } .soon #startNow { display: block; } #startNow kbd { color: var(--ink); margin-right: 5px; } .touch #startNow kbd { display: none; } .touch #startNow { padding: 9px 18px 10px; }
 
+/* what runs, and what the game last heard of the sight's keys and the wheel */
+.card #heard { font: 11px/1.4 var(--label); color: var(--soft); padding-bottom: 10px; } #heard:empty { display: none; }
+
 /* the volume mixer on the card: everything on top, the four groups under it two by two */
 .mixer { padding: 0 18px 14px; font: 600 12px var(--label); letter-spacing: 0.08em; color: var(--soft); } .mixer-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
 #soundGo { font: 600 12px var(--label); letter-spacing: 0.08em; padding: 5px 10px 6px; color: var(--paper); background: var(--ink); border: 2px solid var(--ink); border-radius: 2px; cursor: pointer; } #soundGo[aria-pressed='false'] { color: var(--ink); background: var(--paper); }

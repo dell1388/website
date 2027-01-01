@@ -19,10 +19,10 @@ export class Wheel {
     // with Shift held most browsers turn the wheel sideways. What it counts in has to be read first: Firefox goes by that
     const lines = e.deltaMode, side = !e.deltaY && e.shiftKey, d = side ? e.deltaX : e.deltaY, raw = Math.abs(side ? e.wheelDeltaX : e.wheelDeltaY) || 0, way = Math.sign(d), size = Math.abs(d); if (!way) { return 0; }
     const gap = e.timeStamp - this.at; this.at = e.timeStamp;
-    if (lines) { return this._new(way) * Math.max(1, Math.round(size / 3)); }
-    const pad = raw && Math.abs(raw / size - 3) < 0.01;                          // three to the px: a touchpad, a Mac, or Firefox
-    if (!pad && raw && raw % 120 === 0) { return this._new(way) * (raw / 120); }
-    const part = pad ? size / WHEEL.px : raw ? raw / 120 : size / WHEEL.px, one = pad ? gap >= WHEEL.stream : part > 0.6 || gap >= WHEEL.rest;
+    if (lines && size >= 1) { return this._new(way) * Math.max(1, Math.round(size / 3)); }
+    const pad = !lines && raw && Math.abs(raw / size - 3) < 0.01;                          // three to the px: a touchpad, a Mac, or Firefox
+    if (!pad && !lines && raw && raw % 120 === 0) { return this._new(way) * (raw / 120); }
+    const part = lines ? size / 3 : pad ? size / WHEEL.px : raw ? raw / 120 : size / WHEEL.px, one = pad ? gap >= WHEEL.stream : part > 0.6 || gap >= WHEEL.rest;
     if (way !== this.way && gap < (pad ? WHEEL.stream : WHEEL.rest) && part < 0.6) { this.undo += part; return this.undo < WHEEL.back ? 0 : this._new(way); }
     this.undo = 0; if (one || way !== this.way) { this._new(way); this.sum = pad ? 0 : part > 0.6 ? 0 : part; return way; }
     this.sum += part; if (this.sum < (pad ? 1 : 1.01)) { return 0; } this.sum = pad ? 0 : this.sum - 1; return way;
@@ -33,16 +33,17 @@ export class Wheel {
 export class Controls {
   constructor(view, on) {
     this.view = view; this.on = on;
-    this.keys = new Set(); this.look = [0, 0]; this.wheel = 0; this.roll = new Wheel();
+    this.keys = new Set(); this.look = [0, 0]; this.wheel = 0; this.roll = new Wheel(); this.heard = {};
     this.firing = false; this.hold = false; this.toggled = false;
     this.stick = [0, 0]; this.touch = false; this.locked = false; this.drag = null; this.noLock = false; this.loose = false; this.raw = true; this.had = false; this.waiting = false; this.asking = null;
     const keys = { KeyW: 1, KeyA: 1, KeyS: 1, KeyD: 1, ArrowUp: 1, ArrowDown: 1, ArrowLeft: 1, ArrowRight: 1, Space: 1, ShiftLeft: 1, ShiftRight: 1, Tab: 1 };
     addEventListener('keydown', (e) => {
+      // the sight first: not to be lost to another key that is held, or to a browser that missed this one coming up and takes the next press for a repeat
+      if (/^(Shift(Left|Right)|KeyZ)$/.test(e.code) && on.playing() && !(e.repeat && this.keys.has(e.code))) { this.keys.add(e.code); this.heard.key = e.timeStamp; if (e.code === 'KeyZ') { this.hold = true; } else { on.sight(); } }
       if (e.ctrlKey || e.metaKey || e.altKey) { if (on.playing() && (e.key === 'Alt' || /^Key[ASDF]$/.test(e.code))) { e.preventDefault(); } return; }       // not the browser's menu, or its save, bookmark and search, by a slip while driving
       if (keys[e.code] && on.playing()) { e.preventDefault(); }
       if (e.repeat) { return; }
       this.keys.add(e.code); if (e.code === 'Space') { this.tap = true; }
-      if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight') && on.playing()) { on.sight(); }
       if (e.code === 'Tab' && on.playing()) { on.chart(); }
       if (e.code === 'KeyX' && on.playing() && !this.touch) { this.free(); }
       if (e.code === 'KeyB') { on.beasts(); }
@@ -54,7 +55,6 @@ export class Controls {
       if (e.code === 'KeyQ' && on.playing()) { on.shell(-1); }
       if (e.code === 'KeyM') { on.mute(); }
       if (e.code === 'KeyY' && on.playing()) { on.reset(); }
-      if (e.code === 'KeyZ' && on.playing()) { this.hold = true; }
       if (e.code === 'KeyV' && on.playing()) { on.zero(); }
       if (e.code === 'KeyR' && on.playing()) { on.gear(1); }
       if (e.code === 'KeyF' && on.playing()) { on.gear(-1); }
@@ -82,7 +82,7 @@ export class Controls {
     });
     view.addEventListener('contextmenu', (e) => e.preventDefault());
     // while the game has the mouse the wheel is the game's too, whatever lies under the hidden pointer
-    addEventListener('wheel', (e) => { if (e.target !== view && !((this.locked || this.noLock) && on.playing())) { return; } e.preventDefault(); this.wheel += this.roll.turn(e); }, { passive: false });
+    addEventListener('wheel', (e) => { if (e.target !== view && !((this.locked || this.noLock) && on.playing())) { return; } e.preventDefault(); this.heard.wheel = e.timeStamp; this.heard.way = e.deltaY || e.deltaX; this.wheel += this.roll.turn(e); }, { passive: false });
     document.addEventListener('pointerlockchange', () => {
       const was = this.locked; this.locked = document.pointerLockElement === view;
       if (this.locked) { this.asking = null; this.waiting = this.noLock = false; this.had = true; this.look = [0, 0]; if (!on.playing() || this.loose) { this.locked = false; document.exitPointerLock(); } return; }
@@ -169,6 +169,8 @@ export class Controls {
   rest() { this.keys.clear(); this.firing = this.tap = this.hold = false; this.stick = [0, 0]; this.look = [0, 0]; }
 
   get scoped() { return this.hold || this.toggled; }
+  /** What was last heard of the wheel and the sight's keys, for when somebody says that the sight won't zoom. */
+  get said() { const now = performance.now(), ago = (t) => (t === undefined ? 'never' : `${((now - t) / 1000).toFixed(1)} s ago`), h = this.heard; return `wheel ${ago(h.wheel)}${h.wheel === undefined ? '' : h.way < 0 ? ', in' : ', out'} · Shift or Z ${ago(h.key)} · mouse ${this.locked ? 'taken' : this.noLock ? 'not given' : 'free'}${this.keys.size ? ` · held: ${[...this.keys].map((k) => k.replace('Key', '')).join(' ')}` : ''}`; }
   down(...c) { return c.some((k) => this.keys.has(k)); }
   get drive() { return clamp((this.down('KeyW') ? 1 : 0) - (this.down('KeyS') ? 1 : 0) + this.stick[1], -1, 1); }
   get turn() { return clamp((this.down('KeyD') ? 1 : 0) - (this.down('KeyA') ? 1 : 0) + this.stick[0], -1, 1); }
