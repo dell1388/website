@@ -15,7 +15,7 @@
  *   battle.js    five against five: the bots, the line-ups, who has won    live.js  the same against players: the queue, and the other side's tanks
  *   maps.js      the grounds that is fought on: field.js, steppe.js  the steppe, its plan and its looks    valley.js, winter.js  the valley    vineyard.js, summer.js  the vineyard    plot.js, stage.js  what both are made with
  *   spotting.js  the rules of spotting, with every number    spotted.js  who looks at what    ghosts.js  a tank that is only half seen
- *   hits.js      the hit markers: what a hit did, at a glance
+ *   scars.js     what shells leave on the armor (its pictures: scarart.js)    hits.js      the hit markers: what a hit did, at a glance
  *   fx.js        smoke, fire, sparks       controls.js   keys, mouse, touch
  *   vendor/three.js   the 3D library, cut down to what is used (see README.md)
  */
@@ -50,6 +50,7 @@ import { Spotted } from './spotted.js';
 import { G, RANGEFINDER, CRUISE, STOP, step as geared, pace, rounded, zeroed, sighted, marks } from './gunnery.js';
 import { SPOT, CLASSES, ROUND_MARK } from './spotting.js';
 import { Hits, CRIT } from './hits.js';
+import { paintings } from './scars.js';
 import { Controls } from './controls.js';
 
 const $ = (id) => document.getElementById(id);
@@ -92,7 +93,7 @@ class Game {
     this.block = buildBlock({ sharp: small ? 0.6 : 1 }); this.start = this.block.world.spawn;
     this.scene.add(this.block.group);
     this.fx = new Fx(this.scene, this.block, HAZE);
-    this.audio = new Audio(); this.hits = new Hits();
+    this.audio = new Audio(); this.hits = new Hits(); paintings();
 
     this.quests = new Quests({ won: (id) => this._won(id), moved: () => this._quest() }); const mine = lastTank(this.quests); this.garage = new Garage(this.block, this.scene, $('signs'), mine, this.quests);
     this.me = new Player(this.block, mine, PLAYER_TANKS[mine], this.start, this.garage.models[mine]);
@@ -184,7 +185,7 @@ class Game {
 
   /** Everything the graphics card has to be told once, told now: else the first look at each thing would hold a picture up. */
   async _warm() {
-    this.gl.compile(this.scene, this.cam); let n = 0;
+    this.gl.compile(this.scene, this.cam); let n = 0; { const q = paintings(); await q.done; this.gl.initTexture(q.color); this.gl.initTexture(q.lie); }
     for (const t of this.block.tiles) { this.gl.initTexture(t.near.material.map); if (++n % 12 === 0) { await new Promise((r) => setTimeout(r)); } }
   }
 
@@ -741,7 +742,7 @@ class Game {
     const { fx, me } = this, foe = tk, mine = tk !== me, dealt = mine && b.by === me;                      // in a 5v5 most hits are neither yours nor on you
     let r = told ? told.r : strike3(hit.plate, b);
     if (!mine && me.shield > 0) { r = { ...r, result: 'stopped', damage: 0 }; }
-    fx.plate(hit.p, hit.plate.n, hit.d, r.result, b.gun); if (b.ammo === 'he' && r.result !== 'ricochet') { this._burst(hit.p, b, tk); } tk.model3.mark(hit.plate.skin, hit.p, hit.plate.n, r.damage > 0);
+    fx.plate(hit.p, hit.plate.n, hit.d, r.result, b.gun); if (b.ammo === 'he' && r.result !== 'ricochet') { this._burst(hit.p, b, tk); } if (r.mm || b.ammo === 'he') { tk.model3.mark(hit.p, hit.plate.n, hit.d, { result: r.result, ammo: b.ammo, gun: b.gun, sheets: hit.plate.thin.filter((q) => !/track/.test(q.name)).length }); }
     const near = clamp(1 - this._px(hit.p) / 1100, 0.3, 1);
     if (r.result === 'ricochet') { this.audio.ricochet(near, r.over); } else if (r.damage) { this.audio.hit(near); } else { this.audio.clang(near); }
     // the whole tank takes the blow

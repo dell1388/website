@@ -18,6 +18,7 @@ import * as west from './west.js';
 import * as allies from './allies.js';
 import * as others from './others.js';
 import { armored } from './plates.js';
+import { Scars } from './scars.js';
 
 const DESIGNS = { ...axis, ...east, ...west, ...allies, ...others };
 
@@ -125,7 +126,7 @@ export class Model {
     this.whole = []; this.through = false; this.clear = Object.assign(this.rim.clone(), { uniforms: this.rim.uniforms, depthTest: false, transparent: true });
     this.root.traverse((o) => { if (o.isMesh && o.material !== this.rim && o !== this.cast) { this.whole.push(o); Object.assign(o.material, { stencilWrite: true, stencilRef: ref, stencilFunc: AlwaysStencilFunc, stencilZPass: ReplaceStencilOp }); } });
     this.due = [0, 0];
-    this.marks = [];
+    this.scars = new Scars(this.look, [this.body, this.turret, this.gun, ...(d.rock ? [this.rocker] : [])].map((group, i) => ({ group, geometry: d.shapes[i].g })));
     this.inv = { hull: new Matrix4(), turret: new Matrix4(), gear: new Matrix4() };
     if (d.tips) { this.tilt(0, 0); }
     this.rest = { ring: this.turret.position.clone() };
@@ -256,23 +257,14 @@ export class Model {
     return { ...main, t: first.t, thin: before, track: first.track, n: out(first), skin: first.part, deep: main.t - first.t, back: first === main ? null : out(main) };
   }
 
-  /** A scar where a shell struck. */
-  mark(part, at, n, through) {
-    const to = part === 'hull' ? this.body : this.turret, inv = this.inv[part], p = at.clone().applyMatrix4(inv), v = n.clone().transformDirection(inv);
-    const m = new Mesher(), u = Math.abs(v.y) < 0.9 ? new Vector3(0, 1, 0).cross(v).normalize() : new Vector3(1, 0, 0), w = v.clone().cross(u);
-    const ring = (r, o) => Array.from({ length: 9 }, (_, i) => { const a = (i / 9) * 6.2832, k = r * (0.75 + Math.random() * 0.45), q = p.clone().addScaledVector(u, Math.cos(a) * k).addScaledVector(w, Math.sin(a) * k).addScaledVector(v, o); return [q.x, q.y, q.z]; });
-    m.fan(ring(through ? 0.26 : 0.2, 0.02), [v.x, v.y, v.z], through ? '#2b2620' : '#8c867a'); m.fan(ring(through ? 0.11 : 0.09, 0.035), [v.x, v.y, v.z], through ? '#060504' : '#c9c2b2');
-    const mesh = new Mesh(m.geometry(), MARKS); to.add(mesh);
-    this.marks.push(mesh);
-    if (this.marks.length > 14) { const old = this.marks.shift(); old.parent.remove(old); old.geometry.dispose(); }
-  }
+  /** What a shell that struck at `p`, on a plate that faces `n`, coming along `d`, leaves there: scars.js. */
+  mark(p, n, d, what) { this.scars.add(p, n, d, what); }
 
   /** As it left the factory. */
   renew() {
     this.mixed = this.kept = false;                                 // or back() would put the last one's thrown turret onto it
     if (this.d.tips) { this.tilt(0, 0); }
-    for (const m of this.marks) { m.parent.remove(m); m.geometry.dispose(); }
-    this.marks = []; this.look.char.value = 0; this.look.flash.value = 0;
+    this.scars.clear(); this.look.char.value = 0; this.look.flash.value = 0;
     this.turret.position.copy(this.rest.ring); this.turret.rotation.set(0, 0, 0); this.gun.position.set(...this.d.trunnion); this.gun.rotation.set(0, 0, 0); this.rocker?.rotation.set(0, 0, 0);
   }
 
@@ -305,4 +297,3 @@ const kept = new WeakMap(), smoothed = (g) => { if (!kept.has(g)) { kept.set(g, 
 const KEEP = 7680;
 
 const NOTHING = new MeshLambertMaterial({ colorWrite: false, depthWrite: false });
-const MARKS = new MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
