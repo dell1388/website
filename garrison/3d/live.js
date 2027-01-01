@@ -432,20 +432,20 @@ export class Duel extends Battle {
   /** You were told of your hit when you saw it; the server knows better what it took, and whether that was the end. */
   _put(w, tk, n, by, hp) {
     const { g } = this, row = w && w.row, dead = hp < 1; if (!row || by !== g.me || (row.damage === n && !!row.dead === dead)) { return; }
-    row.damage = n; row.dead = dead; g._list('dealt'); if (n) { g._note('note', `${n}${row.blast ? ' · BLAST' : ''}`, dead ? 'dealt kill' : 'dealt'); }
+    row.damage = n; row.dead = dead; g._list('dealt'); if (n) { g.hits.again(row); }
   }
   _score(tk, n, by, hp) { if (by && this.hostile(by, tk)) { by.stat.damage += n; if (hp < 1) { by.stat.kills++; } } tk.hp = hp >= 1 ? hp + n : Math.max(n, 1); }
 
   _blast({ o, i, s, by, n, d, hp }) {
     const { g } = this, tk = this.tank(n), from = this.tank(by), b = this.ghosts.get(`${o}:${s}`); if (tk.dead) { return; }
     if (o === this.you) { const w = this.due.get(i); this.due.delete(i); g.cause = w ? w.cause : null; this._put(w, tk, d, from, hp); this._harm(tk, d, UP.clone(), from, hp, 'blast'); if (from !== g.me) { g.cause = null; } return; }
-    if (tk === g.me) { g._log('taken', from, from.spec.name, { blast: true, damage: d, dead: hp < 1, thin: [], ...(b ? { gun: `${b.spec.gun} mm ${KINDS[b.ammo].name} ${b.round}`, far: Math.hypot(tk.x / M - b.from.x, tk.y / M - b.from.z) } : {}) }); g._note('ouch', `${d} · BLAST`, 'taken'); } else { tk.rouse?.(from); }
+    if (tk === g.me) { g._told('taken', from, from.spec.name, { blast: true, damage: d, dead: hp < 1, thin: [], ...(b ? { gun: `${b.spec.gun} mm ${KINDS[b.ammo].name} ${b.round}`, far: Math.hypot(tk.x / M - b.from.x, tk.y / M - b.from.z) } : {}) }); } else { tk.rouse?.(from); }
     this._harm(tk, d, UP.clone(), from, hp, 'blast');
   }
 
   _crash({ o, a, n, d, e, v, w, j, hp, hpa }) {
     const { g } = this, { me } = g, A = this.tank(a), B = this.tank(n); if (A.dead || B.dead) { return; } const tons = [TONS[A.model] || 45, TONS[B.model] || 45], way = new Vector3(w[0], 0, w[1]), row = (damage, dead, t) => ({ ram: true, damage, dead, speed: v, tons: t, thin: [] });
-    const it = A === me ? B : B === me ? A : null; if (it) { const [mine, its, m0, m1, dm, di] = A === me ? [e, d, tons[0], tons[1], hpa < 1, hp < 1] : [d, e, tons[1], tons[0], hp < 1, hpa < 1]; g._log('dealt', it, it.spec.name, row(its, di, [m0, m1])); g._log('taken', it, it.spec.name, row(mine, dm, [m1, m0])); g._note('note', `${its} · RAMMED`, di ? 'dealt kill' : 'dealt'); g._note('ouch', `${mine}`, 'taken'); }
+    const it = A === me ? B : B === me ? A : null; if (it) { const [mine, its, m0, m1, dm, di] = A === me ? [e, d, tons[0], tons[1], hpa < 1, hp < 1] : [d, e, tons[1], tons[0], hp < 1, hpa < 1]; g._told('dealt', it, it.spec.name, row(its, di, [m0, m1])); g._told('taken', it, it.spec.name, row(mine, dm, [m1, m0])); }
     A.hitFlash3 = B.hitFlash3 = 1; if (!B.remote && o !== this.you) { B.shoved(...j); } if (B !== me) { B.rouse(A); } if (A !== me) { A.rouse(B); }
     this._harm(B, d, way, A, hp, 'ram'); this._harm(A, e, way.clone().negate(), B, hpa, 'ram');
   }

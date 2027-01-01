@@ -15,6 +15,7 @@
  *   battle.js    five against five: the bots, the line-ups, who has won    live.js  the same against players: the queue, and the other side's tanks
  *   maps.js      the grounds that is fought on: field.js, steppe.js  the steppe, its plan and its looks    valley.js, winter.js  the valley    vineyard.js, summer.js  the vineyard    plot.js, stage.js  what both are made with
  *   spotting.js  the rules of spotting, with every number    spotted.js  who looks at what    ghosts.js  a tank that is only half seen
+ *   hits.js      the hit markers: what a hit did, at a glance
  *   fx.js        smoke, fire, sparks       controls.js   keys, mouse, touch
  *   vendor/three.js   the 3D library, cut down to what is used (see README.md)
  */
@@ -48,14 +49,11 @@ import { Fx } from './fx.js';
 import { Spotted } from './spotted.js';
 import { G, RANGEFINDER, CRUISE, STOP, step as geared, pace, rounded, zeroed, sighted, marks } from './gunnery.js';
 import { SPOT, CLASSES, ROUND_MARK } from './spotting.js';
+import { Hits, CRIT } from './hits.js';
 import { Controls } from './controls.js';
 
 const $ = (id) => document.getElementById(id);
 const HAZE = '#c9c1b1', FOV = 60, ZOOMS = [2, 4, 8, 16, 25], BACK = [6, 15];
-/** What became of a shell that did nothing. */
-const word = (r) => (r.result === 'ricochet' ? `RICOCHET · ${r.name.toUpperCase()}` : r.result === 'stopped' ? `BLOCKED · ${r.name.toUpperCase()}${r.mm ? ` ${Math.round(r.mm)} MM` : ''}` : '');
-/** What broke, in two words. */
-const CRIT = { track: 'TRACK BROKEN', rack: 'AMMO RACK HIT', fire: 'ON FIRE' };
 /** What a thing in the city is made of, for the dust it gives. */
 const STUFF = { bags: 'bags', tent: 'bags', wreck: 'steel', trap: 'steel', press: 'steel', wagon: 'tree', crate: 'tree', bench: 'tree', shelf: 'tree', post: 'tree' };
 const NEAR = 24;                               // m: from behind the turret, for a spot closer than this the gun climbs no further toward your line of sight
@@ -94,7 +92,7 @@ class Game {
     this.block = buildBlock({ sharp: small ? 0.6 : 1 }); this.start = this.block.world.spawn;
     this.scene.add(this.block.group);
     this.fx = new Fx(this.scene, this.block, HAZE);
-    this.audio = new Audio();
+    this.audio = new Audio(); this.hits = new Hits();
 
     this.quests = new Quests({ won: (id) => this._won(id), moved: () => this._quest() }); const mine = lastTank(this.quests); this.garage = new Garage(this.block, this.scene, $('signs'), mine, this.quests);
     this.me = new Player(this.block, mine, PLAYER_TANKS[mine], this.start, this.garage.models[mine]);
@@ -636,8 +634,7 @@ class Game {
     r.a = taken(me, r.a); r.b = taken(foe, r.b);
     const [mine, its] = r.tons, down = me.hp - r.a < 1, gone = foe.hp - r.b < 1, row = (damage, dead, t) => ({ ram: true, damage, dead, speed: r.speed, tons: t, thin: [] });
     if (!foe.dummy) { me.exposedT = EXPOSED; foe.rouse(me); } me.calm = 0;
-    this._log('dealt', foe, foe.spec.name, row(r.b, gone, [mine, its])); this._log('taken', foe, foe.spec.name, row(r.a, down, [its, mine]));
-    this._note('note', `${r.b} · RAMMED`, gone ? 'dealt kill' : 'dealt'); this._note('ouch', `${r.a}`, 'taken');
+    this._told('dealt', foe, foe.spec.name, row(r.b, gone, [mine, its])); this._told('taken', foe, foe.spec.name, row(r.a, down, [its, mine]));
     foe.hitFlash3 = me.hitFlash3 = 1; const d = new Vector3(hit.nx, 0, hit.ny); this._harm(foe, r.b, d, me, 'ram'); this._harm(me, r.a, d.clone().negate(), battle ? foe : me, 'ram');
   }
 
@@ -754,16 +751,13 @@ class Game {
     const crit = told ? told.crit : me.shield > 0 && !mine ? { broke: [], more: 0 } : tk.inside.take(hit.plate, r, hit.p, hit.d, b);
     r = { ...r, damage: taken(tk, r.damage + (crit.more || 0)) };
     const dead = tk.hp - r.damage < 1; if (dealt || !mine) { this._tells(tk, hit, b, r); }
-    if (dealt || !mine) { this._log(mine ? 'dealt' : 'taken', mine ? tk : b.by, mine ? tk.spec.name : b.spec.name, { ...r, broke: crit.broke, dead, glanced: !!b.glanced, pen: b.pen, gun: `${b.spec.gun} mm ${KINDS[b.ammo].name} ${b.round}`, far: Math.hypot(hit.p.x - b.from.x, hit.p.z - b.from.z) }); }
+    if (dealt || !mine) { this._told(mine ? 'dealt' : 'taken', mine ? tk : b.by, mine ? tk.spec.name : b.spec.name, { ...r, broke: crit.broke, dead, glanced: !!b.glanced, pen: b.pen, gun: `${b.spec.gun} mm ${KINDS[b.ammo].name} ${b.round}`, far: Math.hypot(hit.p.x - b.from.x, hit.p.z - b.from.z) }); }
     if (!dead) { this._broke(tk, crit.broke, hit); }
-    const tail = dead ? '' : crit.broke.map((q) => ` · ${CRIT[q]}`).join('');
     if (dealt) {
       if (r.damage) { this.stats.hit++; }
       if (!foe.dummy) { me.exposedT = EXPOSED; foe.rouse(me); }
-      this._note('note', r.damage ? `${r.damage}${tail}` : tail ? tail.slice(3) : word(r), r.damage ? (dead ? 'dealt kill' : 'dealt') : tail ? 'dealt' : 'none');
     } else if (!mine) {
       me.calm = 0; this.shake += r.damage ? 6 : 3.5; this.struck = { a: Math.atan2(b.from.z - me.y / M, b.from.x - me.x / M), t: 2.2, bad: !!r.damage };
-      this._note('ouch', r.damage ? `${r.damage}${tail}` : tail ? tail.slice(3) : word(r), r.damage || tail ? 'taken' : 'none');
     }
     if (this.battle && b.by !== me) { tk.rouse?.(b.by); }
     if (this.battle && this.battle.net && this.battle.struck(tk, hit, b, r, crit)) { return r; }
@@ -789,7 +783,7 @@ class Game {
       if (t === but || t.dead || Math.hypot(t.x / M - p.x, t.y / M - p.z) > far + 6 || (t === this.me && t.shield > 0)) { continue; }
       const q = p.clone().applyMatrix4(t.model3.inv.hull), { f, b: r, hw } = t.model3.d.foot, d = Math.hypot(Math.max(0, q.x - f, -r - q.x), Math.max(0, Math.abs(q.z) - hw), Math.max(0, q.y - 2)), n = taken(t, blast(b, t, d)); if (n < 1) { continue; }
       const mine = t !== this.me, dealt = mine && b.by === this.me, dead = t.hp - n < 1, row = { blast: true, damage: n, dead, thin: [], gun: `${b.spec.gun} mm ${KINDS[b.ammo].name} ${b.round}`, far: Math.hypot(p.x - b.from.x, p.z - b.from.z) };
-      if (dealt || !mine) { this._log(mine ? 'dealt' : 'taken', mine ? t : b.by, mine ? t.spec.name : b.spec.name, row); this._note(mine ? 'note' : 'ouch', `${n} · BLAST`, mine ? (dead ? 'dealt kill' : 'dealt') : 'taken'); }
+      if (dealt || !mine) { this._told(mine ? 'dealt' : 'taken', mine ? t : b.by, mine ? t.spec.name : b.spec.name, row); }
       if (dealt && !t.dummy) { this.me.exposedT = EXPOSED; t.rouse(this.me); this.cause = { b, whole: false, far: row.far }; } if (!(this.battle && this.battle.net && this.battle.blew(t, n, b))) { this._harm(t, n, new Vector3(0, 1, 0), b.by, 'blast'); }
     }
   }
@@ -846,7 +840,7 @@ class Game {
   /** E: a repair kit. */
   _mend() {
     const { me } = this, slow = me.inside.load; if (me.dead) { return; }
-    if (me.inside.mend()) { me.reload /= slow; if (me.wait) { me.wait /= slow; } this.audio.ui(); this.audio.clang(0.35); this._note('ouch', 'REPAIRED', 'dealt'); } else { this.audio.denied(); }
+    if (me.inside.mend()) { me.reload /= slow; if (me.wait) { me.wait /= slow; } this.audio.ui(); this.audio.clang(0.35); this.hits.tell('REPAIRED'); } else { this.audio.denied(); }
   }
 
   /** The crew mends and the fire eats: yours and theirs. */
@@ -861,7 +855,7 @@ class Game {
     if (this.battle && tk !== this.me && m.by?.team !== 'player') { this._harm(tk, n, new Vector3(0, 1, 0), m.by, 'fire'); return; }                  // set alight by a friend
     const mine = tk !== this.me, dead = tk.hp - n < 1, list = this.logs[mine ? 'dealt' : 'taken'], by = mine ? tk : m.by, last = list[0] && list[0].tank === by && list[0].hits[0], b = m.shell;
     if (last && last.fire) { last.damage += n; last.dead = dead; this._list(mine ? 'dealt' : 'taken'); } else { this._log(mine ? 'dealt' : 'taken', by, mine ? tk.spec.name : b.spec.name, { fire: true, damage: n, dead, thin: [], gun: `${b.spec.gun} mm ${KINDS[b.ammo].name} ${b.round}`, far: Math.hypot(tk.x - b.by.x, tk.y - b.by.y) / M }); }
-    if (!mine) { this.me.calm = 0; } if (dead) { this._note(mine ? 'note' : 'ouch', 'BURNT OUT', mine ? 'dealt kill' : 'taken'); }
+    if (!mine) { this.me.calm = 0; } if (dead) { this.hits.show(mine ? 'dealt' : 'taken', by, { fire: true, damage: 0, dead }); }
     this.cause = mine ? { b } : null; this._harm(tk, n, new Vector3(0, 1, 0), m.by, 'fire');
   }
 
@@ -901,8 +895,8 @@ class Game {
 
   say(a, b) { $('toast').innerHTML = `<b>${a}</b><span>${b}</span>`; $('toast').classList.add('on'); clearTimeout(this.toastT); this.toastT = setTimeout(() => $('toast').classList.remove('on'), 3200); }
 
-  /** What a hit did, in the middle: yours above the crosshair and green, theirs below it and red, grey for one that did nothing. */
-  _note(id, text, tone) { const n = $(id); n.textContent = text; n.className = `note ${tone}`; void n.offsetWidth; n.classList.add('on'); }
+  /** A hit into the log, and up in the middle of the picture. */
+  _told(which, tank, name, hit) { this._log(which, tank, name, hit); this.hits.show(which, tank, hit); }
 
   /**
    * Newest first, five a side: a name and a number. Hits in a row on one tank (or from one) share a line, until
@@ -937,8 +931,8 @@ class Game {
   /** A point in the scene to the screen: [x, y] in CSS px, or null behind you. */
   _screen(p) { const q = p.clone().project(this.cam); return q.z > 1 || q.z < -1 ? null : [(q.x * 0.5 + 0.5) * innerWidth, (-q.y * 0.5 + 0.5) * innerHeight]; }
 
-  /** The mark over it: round while only its shape is sure, its class once it is seen in full. A friend needs none. */
-  _marked(f) { const k = f.ally ? 'friend' : f.lvl < 4 ? '' : f.spec.cls; if (f.tag.kind === k) { return; } f.tag.kind = k; f.tag.mark.firstChild.setAttribute('d', k === 'friend' ? '' : k ? CLASSES[k].path : ROUND_MARK); f.tag.el.classList.toggle('vague', !k); f.tag.el.title = k && CLASSES[k] ? CLASSES[k].name : ''; }
+  /** The mark over it: round while only its shape is sure, its class once it is seen in full. A friend has the same marks as an enemy, in blue, and is always known. */
+  _marked(f) { const k = !f.ally && f.lvl < 4 ? '' : f.spec.cls; if (f.tag.kind === k) { return; } f.tag.kind = k; f.tag.mark.firstChild.setAttribute('d', k ? CLASSES[k].path : ROUND_MARK); f.tag.el.classList.toggle('vague', !k); f.tag.el.title = k && CLASSES[k] ? CLASSES[k].name : ''; }
 
   /** A mark, a name and a health bar to hang over a tank. */
   _tag() {
