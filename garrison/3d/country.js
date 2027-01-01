@@ -11,7 +11,7 @@ import { TILE } from './base/world/world.js';
 import { makeRng, TAU } from './base/core/rng.js';
 import { Mesher, shade, mix } from './mesh.js';
 import { M, metres, prism } from './block.js';
-import { InstancedMesh, MeshLambertMaterial, Matrix4, Quaternion, Vector3, DynamicDrawUsage } from './vendor/three.js';
+import { InstancedMesh, Float32BufferAttribute, MeshLambertMaterial, Matrix4, Quaternion, Vector3, DynamicDrawUsage } from './vendor/three.js';
 
 const SNOW = '#e6e5e0', BARK = '#6d583f', CUT = '#c2a67b', EARTH = '#7f6f57', DARK = '#332e27';
 
@@ -239,13 +239,44 @@ function kinds() {
   return { bare: [a, A, 6, 0.2, 1], bare2: [b, B, 6, 0.2, 1], birch: [c, C, 7.4, 0.2, 1], fir: [...f, 5, 0.2, 1.25], pine: [pine(5, false), pine(5, true), 11, 0.25, 0], pine2: [pine(8, false), pine(8, true), 11, 0.25, 0], pole: [p, p, 4.7, 0.1, 0] };
 }
 
+/* ------------------------------------------------------------------ leaves in front of the sight */
+
+/**
+ * In the sight, what is soft and stands close to your tank isn't drawn (the owner's wish, January 2027): leaves, twigs, vines and grass up to `near` m from it (about
+ * 10 m and half a crown: it goes by where the stem stands), and thinner and thinner from `edge` m farther out. Trunks stay. It takes `time` s to go and to come back. Only the picture on this screen: it hides a tank as it did (Trees.veil).
+ */
+const THIN = { near: 12, edge: 2, time: 0.2 };
+const thin = { value: new Vector3() };                                         // x, z and how much of it is on, 0 to 1
+/** Once a picture: is the sight open, and where the tank stands. */
+export function clearView(on, x, z, dt) { thin.value.set(x, z, Math.min(1, Math.max(0, thin.value.z + (on ? dt : -dt) / THIN.time))); }
+/** Let a material for many of a kind (InstancedMesh) do so: dot by dot, so nothing has to be sorted. `all`: the whole plant goes, else what `leaf` marks. */
+function thins(mat, all) {
+  mat.customProgramCacheKey = () => `thins ${!!all}`;
+  mat.onBeforeCompile = (s) => {
+    s.uniforms.uThin = thin;
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nuniform vec3 uThin; varying float vThin;${all ? '' : ' attribute float leaf;'}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvThin = ${all ? '' : 'leaf * '}uThin.z * (1.0 - smoothstep(${THIN.near.toFixed(1)}, ${(THIN.near + THIN.edge).toFixed(1)}, distance(instanceMatrix[3].xz, uThin.xy)));`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vThin;')
+      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (vThin > 0.002 && vThin >= fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;');
+  };
+  return mat;
+}
+/** Marks what is leaf and twig on a tree: green or snow, or farther than `r` m from the middle of the trunk. */
+function leaves(g, r) {
+  if (g.attributes.leaf) { return g; } const p = g.attributes.position, c = g.attributes.color, l = new Float32Array(p.count);
+  for (let i = 0; i < p.count; i += 3) {
+    const [a, b, d] = [c.getX(i), c.getY(i), c.getZ(i)], far = Math.max(...[0, 1, 2].map((k) => Math.hypot(p.getX(i + k), p.getZ(i + k)))); if (r && (b >= a || d > a * 0.9 || far > r)) { l.fill(1, i, i + 3); }
+  }
+  g.setAttribute('leaf', new Float32BufferAttribute(l, 1)); return g;
+}
+
 const LOT = 12;                                                                // m: trees are filed by squares of this size
 
 export class Trees {
   /** `list`: [{ kind, x, y, r, seed, out }] off the map; `out`: 'forest', 'steppe'..., nothing in the city. `more`: kinds of its own, as kinds() makes them. */
   constructor(list, ground, group, posts, seedOf, more = {}) {
-    const mat = new MeshLambertMaterial({ vertexColors: true }), K = { ...kinds(), ...more }, sets = {};
-    for (const name of Object.keys(K)) { const [near, far, tall, thick, big] = K[name]; sets[name] = { near, far, tall, thick, big, all: [] }; }
+    const mat = thins(new MeshLambertMaterial({ vertexColors: true })), K = { ...kinds(), ...more }, sets = {};
+    for (const name of Object.keys(K)) { const [near, far, tall, thick, big] = K[name]; const r = name === 'pole' ? 0 : /^(bare|birch)/.test(name) ? 0.35 : 0.8; sets[name] = { near: leaves(near, r), far: leaves(far, r), tall, thick, big, all: [] }; }
     list.forEach((a, i) => {
       const n = seedOf(a) % 1000, pick = more[a.kind] ? a.kind : a.kind === 'pole' ? 'pole' : a.kind === 'tree' ? (a.out && n % 5 === 0 ? 'birch' : i % 2 ? 'bare2' : 'bare') : a.out === 'forest' ? (n < 110 ? 'fir' : n < 180 ? 'birch' : n % 2 ? 'pine' : 'pine2') : a.out && n < 420 ? 'birch' : 'fir', s = sets[pick];
       const x = a.x / M, z = a.y / M, k = s.big ? (a.r / M / 3.4) * s.big * (a.out === 'forest' ? 0.72 : 1) : pick === 'pole' ? 1 : 0.86 + (n % 37) / 100;
@@ -354,7 +385,7 @@ export class Grass {
   constructor(world, ground, group, most = 900, reach = 46) {
     const m = new Mesher(), rng = makeRng(77);
     for (let i = 0; i < 7; i++) { const q = rng() * TAU, l = rng.range(0.3, 0.75), w = 0.035, x = rng.range(-0.22, 0.22), z = rng.range(-0.22, 0.22), e = [x + Math.cos(q) * l * 0.45, l, z + Math.sin(q) * l * 0.45], c = rng.pick(['#a8966a', '#94845e', '#b7a77c']), a = [x - Math.sin(q) * w, 0, z + Math.cos(q) * w], b = [x + Math.sin(q) * w, 0, z - Math.cos(q) * w]; for (const s of [1, -1]) { m.tri(a, b, e, [Math.cos(q) * s, 0.4, Math.sin(q) * s], shade(c, 0.6), shade(c, 0.6), c); } }
-    const o = this.mesh = new InstancedMesh(m.geometry(), new MeshLambertMaterial({ vertexColors: true }), most); o.instanceMatrix.setUsage(DynamicDrawUsage); o.frustumCulled = false; o.receiveShadow = true; o.count = 0; group.add(o);
+    const o = this.mesh = new InstancedMesh(m.geometry(), thins(new MeshLambertMaterial({ vertexColors: true }), true), most); o.instanceMatrix.setUsage(DynamicDrawUsage); o.frustumCulled = false; o.receiveShadow = true; o.count = 0; group.add(o);
     Object.assign(this, { world, ground, most, reach, kept: new Map(), at: null });
   }
 

@@ -111,6 +111,7 @@ the words and colors that said whether a shell would go through. Test: `node gar
 
 How the crews see, you and each other, goes by the same rules and figures (`watch`, `3d/spotted.js`): the view range of their own tank, camouflage, walls, hills and leaves. But each keeps to what it has spotted itself, it tells nobody, and it
 only fires at a tank it has made out for what it is (V3), or that has hit it, from however far off. A half-seen one, or the flash of a gun, it goes to look at. Outside the 5v5 a crew has a limit of its own besides (`sight`, `3d/base/entities/enemy.js`).
+In the sight, leaves, vines and grass close to your tank aren't drawn (`THIN`, `3d/country.js`); they hide tanks all the same.
 Hills are in `3d/hills.js`, the forest's mountain (`MOUNTAIN`) with them; its crags past the map's edge are `3d/peak.js`. Crews may be
 moved freely in `ENEMIES`, but `clearings` in the same file holds the ground the ruins were laid out round: changing that moves houses.
 Changed anything in `garrison/3d/`? Run `node ops/bump-garrison.mjs`: it puts every file, new ones too, in the import map one version up.

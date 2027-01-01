@@ -43,6 +43,7 @@ import { Marks, Trails, Snow } from './trace.js';
 import { SEE, haze, PLAIN } from './far.js';
 import { Battle } from './battle.js';
 import { names, groundOf, raze } from './stage.js';
+import { clearView } from './country.js';
 import { MAPS, picked, pick, next } from './maps.js';
 import { Live } from './live.js';
 import { load, save, loadJSON, saveJSON } from './base/core/storage.js';
@@ -310,7 +311,7 @@ class Game {
     } else if (this.state === 'ready') { this.look.yaw += dt * 0.05; }
     for (const k of this.tanks) { k.model3.wind(); }
     this._camera(dt); this._show(dt);
-    this.block.trees.draw(this.cam.position, this.seat.model3.root.position);
+    { const p = this.seat.model3.root.position; this.block.trees.draw(this.cam.position, p); clearView(this.inScope, p.x, p.z, dt); }
     this.block.work(this.seat.x / M, this.seat.y / M, this.state === 'play' && !(this.battle && this.battle.held) ? 3 : 14);
     this.fx.lens(innerHeight * this.sharp, this.cam.fov, this.inScope ? Math.min(16, ZOOMS[this.zoom] * 2) : 0, this.scene.fog); this.fx.step(rest ? 0 : dt, this.cam.position);
     this._shadow(); this.snow.step(rest ? 0 : dt, this.cam, innerHeight * this.sharp); this.trails.step(on ? dt : 0, this.shells);
