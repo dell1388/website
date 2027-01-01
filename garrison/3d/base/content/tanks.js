@@ -10,7 +10,7 @@
  *   clip     { size, gap }: autoloader, `gap` between rounds, `reload` refills the clip
  *   fixedTurret  no turret: the gun points where the hull does
  *   traverse turret turn rate, rad/s (default 6.2)
- *   engine   { cyl, idle, max, rough }: cylinders, revs a minute, how uneven it runs (core/audio.js)
+ *   engine   { cyl, idle, max, rough, ... }: cylinders, revs a minute, how uneven it runs; the rest in motor.js
  *   turbine  a gas turbine instead: a roar and a whistle
  *   brake    its gun has a muzzle brake: a second, sharper front in its sound (guns.js)
  *   loud     how loud the gun is, 1 if not given: less for one that fires so fast that its shots pile up
@@ -83,7 +83,7 @@ export const PLAYER_TANKS = {
     hp: 1050, speed: 226, turn: 1.25, ford: 1.3, reload: 2.1, damage: 220, r: 16, muzzle: 30, shell: 990, traverse: 5,
     hull: [45, 45, 40], turret: [53, 53, 45], slope: { hull: 60, turret: 20 }, gun: 57, pen: 145, round: 'BR-271',
     also: [{ ammo: 'he', round: 'O-271U', pen: 12, damage: 290, shell: 700 }],
-    engine: { cyl: 12, idle: 600, max: 1800, rough: 1.1 },
+    engine: { cyl: 12, idle: 600, max: 1800, rough: 1.1, diesel: true, pipe: 1.5, cogs: 1.3 },
   },
   is3: {
     name: 'IS-3', nation: 'USSR', kind: 'Heavy', role: 'Heavy tank · 122 mm',
@@ -92,7 +92,7 @@ export const PLAYER_TANKS = {
     hp: 2100, speed: 129, turn: 0.75, ford: 1.3, reload: 4.6, damage: 430, r: 18, muzzle: 52, shell: 795, traverse: 3,
     hull: [110, 110, 60], turret: [249, 150, 90], slope: { hull: 60, turret: 45 }, gun: 122, brake: true, pen: 205, round: 'BR-471B',
     also: [{ ammo: 'he', round: 'OF-471', pen: 42, damage: 560, shell: 800 }],
-    engine: { cyl: 12, idle: 580, max: 2000, rough: 1.1 },
+    engine: { cyl: 12, idle: 580, max: 2000, rough: 1.1, diesel: true, pipe: 1.7, cogs: 1.2 },
   },
   is7: {
     name: 'IS-7', nation: 'USSR', kind: 'Heavy', role: 'Heavy tank · 130 mm',
@@ -101,7 +101,7 @@ export const PLAYER_TANKS = {
     hp: 2500, speed: 130, turn: 0.6, ford: 1.5, reload: 4.5, damage: 800, r: 18, muzzle: 62, shell: 900, traverse: 2.6,
     hull: [150, 150, 60], turret: [320, 203, 99], slope: { hull: 65 }, gun: 130, pen: 309, round: 'BR-482B',
     also: [{ ammo: 'he', round: 'OF-482M', pen: 46, damage: 1010, shell: 900 }],
-    engine: { cyl: 12, idle: 560, max: 1850, rough: 1.15 },
+    engine: { cyl: 12, idle: 560, max: 1850, rough: 1.15, diesel: true, pipe: 2, cogs: 1.2 },
   },
   locust: {
     name: 'M22 Locust', nation: 'USA', kind: 'Light', role: 'Airborne tank · 37 mm',
@@ -110,7 +110,7 @@ export const PLAYER_TANKS = {
     hp: 800, speed: 284, turn: 1.7, ford: 1.07, reload: 0.95, damage: 120, r: 12, muzzle: 17, shell: 884, traverse: 6,
     hull: [25, 13, 10], turret: [25, 25, 25], slope: { hull: 65 }, gun: 37, pen: 79, round: 'M51',
     also: [{ ammo: 'he', round: 'M63', pen: 5, damage: 150, shell: 792 }],
-    engine: { cyl: 6, idle: 700, max: 2800, rough: 1 },
+    engine: { cyl: 6, idle: 700, max: 2800, rough: 1, pipe: 1.5 },
   },
   sheridan: {
     name: 'M551 Sheridan', nation: 'USA', kind: 'Light', role: 'Light tank · 152 mm',
@@ -119,7 +119,7 @@ export const PLAYER_TANKS = {
     hp: 1100, speed: 306, turn: 1.4, ford: 3, reload: 8, damage: 1600, r: 15, muzzle: 25, shell: 683, traverse: 5,
     hull: [31, 25, 19], turret: [25, 25, 25], slope: { hull: 60 }, gun: 152, pen: 380, round: 'M409A1', ammo: 'heat', skip: 'finned',
     also: [{ ammo: 'he', round: 'M657A2', pen: 38, damage: 1900, shell: 683 }],
-    engine: { cyl: 6, idle: 700, max: 2800, rough: 0.9 },
+    engine: { cyl: 6, idle: 700, max: 2800, rough: 0.8, diesel: true, two: true, pipe: 1.6, blow: 1, cogs: 0.8 },
   },
   hstvl: {
     name: 'HSTV-L', nation: 'USA', kind: 'Light', role: 'Light tank · 75 mm autocannon',
@@ -136,7 +136,7 @@ export const PLAYER_TANKS = {
     hp: 900, speed: 261, turn: 1.35, ford: 0.6, reload: 8, clip: { size: 6, gap: 1.5 }, damage: 270, r: 14, muzzle: 32, shell: 1000, traverse: 3.4,
     hull: [40, 20, 15], turret: [40, 20, 20], slope: { hull: 55, turret: 45 }, gun: 75, brake: true, pen: 202, round: 'PCOT-51P',
     also: [{ ammo: 'he', round: 'OE Mle 49', pen: 15, damage: 340, shell: 750 }],
-    engine: { cyl: 8, idle: 700, max: 3200, rough: 1 },
+    engine: { cyl: 8, idle: 700, max: 3200, rough: 1, pipe: 1.8 },
   },
   char25: {
     name: 'Char 25t', nation: 'France', kind: 'Autoloader', role: 'Medium tank · 90 mm autoloader',
@@ -145,7 +145,7 @@ export const PLAYER_TANKS = {
     hp: 1400, speed: 289, turn: 1.2, ford: 1.1, reload: 7, clip: { size: 5, gap: 1.1 }, damage: 330, r: 16, muzzle: 32, shell: 1025, traverse: 3.6,
     hull: [50, 25, 30], turret: [50, 25, 20], slope: { hull: 68, turret: 45 }, gun: 90, brake: true, pen: 209, round: 'PCOT-90',
     also: [{ ammo: 'he', round: 'OE-90', pen: 19, damage: 440, shell: 775 }],
-    engine: { cyl: 12, idle: 700, max: 2600, rough: 0.9 },
+    engine: { cyl: 12, idle: 700, max: 2600, rough: 0.9, pipe: 2.1 },
   },
   amx50: {
     name: 'AMX 50 Surbaissé', nation: 'France', kind: 'Autoloader', role: 'Heavy tank · 120 mm autoloader',
@@ -154,7 +154,7 @@ export const PLAYER_TANKS = {
     hp: 2000, speed: 215, turn: 0.95, ford: 1.2, reload: 6, clip: { size: 4, gap: 1 }, damage: 500, r: 17, muzzle: 61, shell: 1067,
     hull: [60, 30, 30], turret: [90, 60, 40], slope: { hull: 50, turret: 48 }, gun: 120, pen: 320, round: 'AP shell',
     also: [{ ammo: 'he', round: 'HE shell', pen: 40, damage: 650, shell: 900 }],
-    engine: { cyl: 12, idle: 720, max: 2600, rough: 0.8 },
+    engine: { cyl: 12, idle: 720, max: 2600, rough: 0.8, pipe: 2.5 },
   },
   pvkv: {
     name: 'Pvkv II', nation: 'Sweden', kind: 'Tank destroyer', role: 'Tank destroyer · 75 mm',
@@ -163,7 +163,7 @@ export const PLAYER_TANKS = {
     hp: 850, speed: 175, turn: 1.2, ford: 0.9, reload: 2.6, damage: 310, r: 14, muzzle: 31, shell: 925, traverse: 3.4,
     hull: [25, 15, 15], turret: [15, 15, 10], slope: { turret: 40 }, gun: 75, pen: 145, round: 'slpprj m/42',
     also: [{ ammo: 'he', round: 'sgr m/38', pen: 12, damage: 390, shell: 825 }],
-    engine: { cyl: 6, idle: 650, max: 2200, rough: 1 },
+    engine: { cyl: 6, idle: 650, max: 2200, rough: 1, pipe: 1.9 },
   },
   ikv103: {
     name: 'Ikv 103', nation: 'Sweden', kind: 'Tank destroyer', role: 'Assault gun · 105 mm',
@@ -172,7 +172,7 @@ export const PLAYER_TANKS = {
     hp: 1050, speed: 243, turn: 1.35, ford: 0.9, reload: 4.8, damage: 700, r: 14, muzzle: 27, shell: 530, traverse: 5, fixedTurret: true,
     hull: [18, 8, 8], slope: { hull: 50 }, gun: 105, brake: true, pen: 400, round: 'slpsgr m/54', ammo: 'heat', skip: 'finned',
     also: [{ ammo: 'he', round: 'sgr m/54', pen: 23, damage: 820, shell: 400 }],
-    engine: { cyl: 4, idle: 650, max: 2400, rough: 1.1 },
+    engine: { cyl: 4, idle: 650, max: 2400, rough: 1.1, pipe: 1.3 },
   },
   strv103: {
     name: 'Strv 103', nation: 'Sweden', kind: 'Sniper', role: 'Turretless tank · 105 mm',
@@ -181,7 +181,7 @@ export const PLAYER_TANKS = {
     hp: 1800, speed: 230, turn: 1.25, ford: 1.5, reload: 2.5, damage: 450, r: 17, muzzle: 43, shell: 1455, fixedTurret: true,
     hull: [40, 30, 30], slope: { hull: 78 }, gun: 105, pen: 336, round: 'slpprj m/80', ammo: 'apfsds',
     also: [{ ammo: 'hesh', round: 'slspgr m/61', pen: 127, damage: 580, shell: 732 }, { ammo: 'he', round: 'slsgr m/61A', pen: 25, damage: 560, shell: 680 }],
-    engine: { cyl: 12, idle: 640, max: 2500, rough: 0.7 },
+    engine: { cyl: 12, idle: 640, max: 2500, rough: 0.7, diesel: true, pipe: 1.7, blow: 0.6 },
   },
   sahariano: {
     name: 'Celere Sahariano', nation: 'Italy', kind: 'Light', role: 'Fast tank · 47 mm',
@@ -190,7 +190,7 @@ export const PLAYER_TANKS = {
     hp: 950, speed: 324, turn: 1.35, ford: 1.0, reload: 1.05, damage: 150, r: 15, muzzle: 19, shell: 630, traverse: 5.5,
     hull: [30, 25, 15], turret: [30, 25, 25], slope: { hull: 65, turret: 20 }, gun: 47, pen: 62, round: 'Granata Perforante',
     also: [{ ammo: 'he', round: 'Granata Mod. 35', pen: 5, damage: 200, shell: 565 }],
-    engine: { cyl: 12, idle: 700, max: 2400, rough: 0.9 },
+    engine: { cyl: 12, idle: 700, max: 2400, rough: 0.9, pipe: 2 },
   },
   breda: {
     name: 'Breda 501', nation: 'Italy', kind: 'Tank destroyer', role: 'Truck gun · 90 mm',
@@ -199,7 +199,7 @@ export const PLAYER_TANKS = {
     hp: 1100, speed: 261, turn: 1.05, ford: 0.7, reload: 2.9, damage: 380, r: 16, muzzle: 31, shell: 758, traverse: 2.6, arc: 1.571,
     hull: [30, 8, 8], turret: [30, 5, 5], gun: 90, pen: 152, round: 'Granata Perforante',
     also: [{ ammo: 'he', round: 'Granata Dirompente', pen: 20, damage: 520, shell: 830 }],
-    engine: { cyl: 6, idle: 600, max: 2200, rough: 1 },
+    engine: { cyl: 6, idle: 600, max: 2200, rough: 1, pipe: 2.2, wheels: true },
   },
   of40: {
     name: 'OF-40', nation: 'Italy', kind: 'Medium', role: 'Main battle tank · 105 mm',
@@ -208,7 +208,7 @@ export const PLAYER_TANKS = {
     hp: 1800, speed: 290, turn: 1.3, ford: 1.2, reload: 3.2, damage: 625, r: 17, muzzle: 47, shell: 1478, traverse: 5,
     hull: [70, 35, 25], turret: [68, 47, 30], slope: { hull: 55 }, gun: 105, pen: 347, round: 'M392A2', ammo: 'apds',
     also: [{ ammo: 'apfsds', round: 'DM33', pen: 404, damage: 500, shell: 1455 }, { ammo: 'hesh', round: 'M393A2', pen: 127, damage: 780, shell: 732 }],
-    engine: { cyl: 10, idle: 680, max: 2300 },
+    engine: { cyl: 10, idle: 680, max: 2300, rough: 0.9, diesel: true, pipe: 1.9, blow: 0.8 },
   },
   sarc: {
     name: 'SARC Mk IV', nation: 'UK', kind: 'Light', role: 'Armored car · 2-pounder',
@@ -217,7 +217,7 @@ export const PLAYER_TANKS = {
     hp: 750, speed: 364, turn: 1.35, ford: 0.6, reload: 1.0, damage: 135, r: 12, muzzle: 14, shell: 792, traverse: 5.5,
     hull: [12, 6, 6], turret: [12, 6, 6], gun: 40, pen: 80, round: 'Shot Mk I APC',
     also: [{ ammo: 'he', round: 'HE/T Mk II', pen: 5, damage: 170, shell: 792 }],
-    engine: { cyl: 8, idle: 700, max: 3600, rough: 0.8 },
+    engine: { cyl: 8, idle: 700, max: 3600, rough: 0.9, pipe: 2.2, wheels: true, cogs: 1.2 },
   },
   conway: {
     name: 'Conway', nation: 'UK', kind: 'Tank destroyer', role: 'Tank destroyer · 120 mm',
@@ -226,7 +226,7 @@ export const PLAYER_TANKS = {
     hp: 1600, speed: 117, turn: 0.8, ford: 1.45, reload: 4.4, damage: 560, r: 18, muzzle: 56, shell: 1463, traverse: 2.2,
     hull: [76, 51, 38], turret: [132, 47, 30], slope: { hull: 57, turret: 20 }, gun: 120, pen: 502, round: 'L15A3', ammo: 'apds',
     also: [{ ammo: 'hesh', round: 'L31', pen: 152, damage: 820, shell: 792 }],
-    engine: { cyl: 12, idle: 640, max: 2350, rough: 0.9 },
+    engine: { cyl: 12, idle: 640, max: 2350, rough: 0.8, pipe: 2.8 },
   },
   fv4005: {
     name: 'FV4005', nation: 'UK', kind: 'Heavy hitter', role: 'Tank destroyer · 183 mm',
@@ -234,7 +234,7 @@ export const PLAYER_TANKS = {
     cls: 'td', camo: 0.01, view: 144,
     hp: 1850, speed: 150, turn: 0.7, ford: 1.45, reload: 7, damage: 3000, r: 18, muzzle: 62, shell: 762, traverse: 1.1,
     hull: [76, 51, 38], turret: [14, 14, 14], slope: { hull: 57 }, gun: 183, pen: 228, round: 'L1', ammo: 'hesh',
-    engine: { cyl: 12, idle: 640, max: 2350, rough: 0.9 },
+    engine: { cyl: 12, idle: 640, max: 2350, rough: 0.8, pipe: 2.8 },
   },
   puma: {
     name: 'Sd.Kfz. 234/2 Puma', nation: 'Germany', kind: 'Light', role: 'Armored car · 50 mm',
@@ -243,7 +243,7 @@ export const PLAYER_TANKS = {
     hp: 900, speed: 387, turn: 1.3, ford: 1.2, reload: 1.4, damage: 175, r: 15, muzzle: 29, shell: 835, traverse: 5,
     hull: [30, 8, 10], turret: [30, 10, 10], slope: { hull: 55, turret: 40 }, gun: 50, brake: true, pen: 106, round: 'PzGr 39',
     also: [{ ammo: 'he', round: 'SprGr 38', pen: 8, damage: 230, shell: 550 }],
-    engine: { cyl: 12, idle: 650, max: 2250, rough: 0.9 },
+    engine: { cyl: 12, idle: 650, max: 2250, rough: 0.9, diesel: true, pipe: 1.8, wheels: true },
   },
   tiger2: {
     name: 'Tiger II', nation: 'Germany', kind: 'Heavy', role: 'Heavy tank · 88 mm',
@@ -252,7 +252,7 @@ export const PLAYER_TANKS = {
     hp: 2000, speed: 135, turn: 0.65, ford: 1.75, reload: 3.0, damage: 400, r: 18, muzzle: 52, shell: 1000, traverse: 2.4,
     hull: [150, 80, 80], turret: [185, 80, 80], slope: { hull: 50 }, gun: 88, brake: true, pen: 237, round: 'PzGr 39/43',
     also: [{ ammo: 'he', round: 'SprGr 43', pen: 11, damage: 520, shell: 750 }],
-    engine: { cyl: 12, idle: 600, max: 2300, rough: 1 },
+    engine: { cyl: 12, idle: 600, max: 2300, rough: 0.9, pipe: 2.3 },
   },
   maus: {
     name: 'Maus', nation: 'Germany', kind: 'Heavy', role: 'Superheavy tank · 128 mm',
@@ -261,7 +261,7 @@ export const PLAYER_TANKS = {
     hp: 4000, speed: 37, turn: 0.45, ford: 2, reload: 7, damage: 1000, r: 22, muzzle: 45, shell: 950, traverse: 1.6,
     hull: [200, 185, 150], turret: [220, 210, 210], slope: { hull: 55, turret: 10 }, gun: 128, pen: 272, round: 'PzGr 43',
     also: [{ ammo: 'he', round: 'SprGr', pen: 37, damage: 1250, shell: 880 }],
-    engine: { cyl: 12, idle: 520, max: 1900, rough: 1.1 },
+    engine: { cyl: 12, idle: 520, max: 1900, rough: 1.1, pipe: 2.7, links: 0.4 },
   },
 };
 

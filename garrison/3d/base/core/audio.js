@@ -1,8 +1,9 @@
 import { load, save } from './storage.js';
 import { shot } from '../../guns.js';
+import { Running, engineOf } from '../../motor.js';
 
 /**
- * Procedural audio - no asset files. The guns are worked out sample by sample in ../../guns.js;
+ * Procedural audio - no asset files. The guns are worked out sample by sample in ../../guns.js, the engine in ../../motor.js;
  * everything else is synthesised with WebAudio, so new sounds are just new little functions on this class.
  *
  * Every other sound is built from two parts, `_noise` (blasts, rumble, debris) and `_tone`
@@ -10,7 +11,7 @@ import { shot } from '../../guns.js';
  * an echo made to sound like a street of tall ruins. A compressor at the end holds
  * the lot together.
  */
-const VOLUME = 0.72;
+const VOLUME = 0.72, ENGINE = 0.78;    // ENGINE: about as loud flat out as the one before it
 const SOUND = 2700;                   // px/s: a shot across the map is seen before it is heard
 // somebody else's gun: how loud beside yours, and how it falls off. The deep ones carry anyway, so they get a little less
 const aloof = (near, cal) => 0.95 * Math.pow(near, 0.25) * (1.2 - 0.4 * Math.min(1, cal / 183));
@@ -160,106 +161,26 @@ export class Audio {
 
   /* --------------------------------------------------------------- engine, air */
 
-  /**
-   * A piston engine heard at its exhaust: a loop of `turns` turns of the crank, one thud for
-   * every cylinder that fires, `hz` of them a second. No two cylinders are quite as strong and
-   * none is quite on time, the same way each turn; that lope, not the note, is what makes it a
-   * big engine and not a hum.
-   */
-  _cylinders(cyl, hz, rough = 1) {
-    const sr = this.ctx.sampleRate, turns = Math.max(4, Math.round((hz * 1.8) / cyl)), count = cyl * turns;
-    const n = Math.round((count / hz) * sr), buf = this.ctx.createBuffer(1, n, sr), d = buf.getChannelData(0);
-    const force = Array.from({ length: cyl }, () => 1 + (Math.random() - 0.5) * 1.05 * rough), late = Array.from({ length: cyl }, () => (Math.random() - 0.5) * 0.26 * rough);
-    const len = Math.floor(sr * Math.min(0.05, 2.6 / hz));
-    for (let i = 0; i < count; i++) {
-      const c = i % cyl, at = Math.round(((i + late[c] + (Math.random() - 0.5) * 0.05) / hz) * sr);
-      const a = force[c] * (0.88 + Math.random() * 0.24), f = 74 + 26 * force[c];
-      let lp = 0;
-      for (let k = 0; k < len; k++) {
-        const t = k / sr;
-        lp += (Math.random() * 2 - 1 - lp) * 0.42;                                         // the gas behind the thud
-        const v = a * ((1 - Math.exp(-t * 2400)) * Math.exp(-t * 88) * Math.sin(TAU * f * t * (1 - t * 3)) + lp * 1.5 * Math.exp(-t * 105));
-        d[(((at + k) % n) + n) % n] += v;
-      }
-    }
-    let top = 0; for (let i = 0; i < n; i++) { top = Math.max(top, Math.abs(d[i])); }
-    for (let i = 0; i < n; i++) { d[i] /= top; }
-    return buf;
-  }
-
-  /** Track links coming down on the road wheels, ten to the second: steel on steel, dull. */
-  _links() {
-    const sr = this.ctx.sampleRate, n = sr * 2, buf = this.ctx.createBuffer(1, n, sr), d = buf.getChannelData(0);
-    for (let i = 0; i < 20; i++) {
-      const at = Math.floor(((i + Math.random() * 0.24) / 10) * sr), a = 0.5 + Math.random() * 0.5, f = 260 + Math.random() * 190;
-      let lp = 0;
-      for (let k = 0; k < sr * 0.07; k++) {
-        const t = k / sr;
-        lp += (Math.random() * 2 - 1 - lp) * 0.4;
-        d[(at + k) % n] += a * (lp * Math.exp(-t * 95) + 0.4 * Math.exp(-t * 60) * Math.sin(TAU * f * t) + 0.14 * Math.exp(-t * 80) * Math.sin(TAU * f * 2.7 * t));
-      }
-    }
-    return buf;
-  }
-
+  /** The engine is worked out sample by sample (../../motor.js) on the browser's sound thread, or on this one where there is none. */
   _buildEngine() {
-    const c = this.ctx;
-    const amp = (v, to) => { const g = c.createGain(); g.gain.value = v; g.connect(to); return g; };
-    const filter = (type, f, q, to, db = 0) => { const b = c.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; b.gain.value = db; b.connect(to); return b; };
-    const loop = (buf, to) => { const s = c.createBufferSource(); s.buffer = buf; s.loop = true; s.connect(to); s.start(0, Math.random() * buf.duration); return s; };
-    // exhaust: the pipe and the hull give it its hollow places, whatever the revs
-    const gain = amp(0, filter('highpass', 30, 0.6, this.mix));
-    const soft = c.createWaveShaper(), curve = new Float32Array(513);
-    for (let i = 0; i < 513; i++) { curve[i] = Math.tanh((i / 256 - 1) * 1.8); }
-    soft.curve = curve;
-    const tone = filter('lowpass', 500, 0.5, gain);
-    soft.connect(filter('peaking', 64, 1.1, filter('peaking', 150, 1.2, filter('peaking', 430, 0.8, tone, 12), 1), 6));
-    const low = amp(1, soft), high = amp(0, soft);
-    // gears, fan, intake
-    const works = amp(0, this.mix), hiss = filter('bandpass', 900, 0.7, works); loop(this.white, hiss);
-    const tracks = amp(0, this.mix), links = loop(this._links(), filter('lowpass', 2200, 0.5, tracks));
-    // a gas turbine has no beat at all: a roar, and two whistles that take their time to wind up
-    const jet = amp(0, this.mix), roar = filter('bandpass', 420, 0.55, amp(1, jet)); loop(this.brown, amp(2.4, roar)); loop(this.white, amp(0.35, roar));
-    const whine = [1, 1.51].map((k) => { const o = c.createOscillator(); o.type = 'sine'; o.connect(amp(k === 1 ? 0.07 : 0.027, jet)); o.start(); return [o, k]; });
-    this.engine = { gain, tone, low, high, works, hiss, tracks, links, jet, roar, whine, kind: '', runs: [] };
+    const c = this.ctx, e = this.engine = { fitted: null, now: null, out: c.createGain(), node: null, speed: 0, throttle: 0 };
+    e.out.gain.value = ENGINE; e.out.connect(this.rest);
+    const here = () => {
+      const it = new Running(c.sampleRate), n = c.createScriptProcessor(1024, 0, 2); n.onaudioprocess = ({ outputBuffer: b }) => it.run(b.getChannelData(0), b.getChannelData(1), e.speed, e.throttle);
+      n.connect(e.out); e.fit = (m) => it.fit(m); e.set = () => {}; e.node = n; if (e.now) { e.fit(e.now); }
+    };
+    if (!c.audioWorklet) { here(); return; }
+    c.audioWorklet.addModule(new URL(`../../motor.js${new URL(import.meta.url).search}`, import.meta.url)).then(() => {
+      const n = new AudioWorkletNode(c, 'garrison-motor', { numberOfInputs: 0, outputChannelCount: [2] }), [s, t] = ['speed', 'throttle'].map((k) => n.parameters.get(k));
+      n.connect(e.out); e.fit = (m) => n.port.postMessage(m); e.set = () => { s.value = e.speed; t.value = e.throttle; }; e.node = n; if (e.now) { e.fit(e.now); }
+    }).catch(here);
   }
 
-  /** Put this tank's own engine in: its cylinders, turning over slowly and fast. */
-  _fitEngine(e, spec) {
-    const m = spec.engine || {}, kind = `${m.cyl || 12}/${m.rough || 1}`;
-    if (e.kind === kind) { return; }
-    e.kind = kind;
-    for (const r of e.runs) { r.src.stop(); r.src.disconnect(); }
-    e.runs = [[36, e.low], [92, e.high]].map(([hz, to]) => {
-      const src = this.ctx.createBufferSource();
-      src.buffer = (this.blocks ||= {})[`${kind}/${hz}`] ||= this._cylinders(m.cyl || 12, hz, m.rough || 1);
-      src.loop = true; src.connect(to); src.start();
-      return { src, hz };
-    });
-  }
-
-  /** speed01, throttle: 0..1. `spec.engine` has its cylinders and revs. */
+  /** speed01, throttle: 0..1. `spec.engine` has its cylinders, revs and the rest. */
   engineState(speed01, throttle, spec = {}) {
-    const e = this.engine;
-    if (!e) { return; }
-    const t = this.ctx.currentTime, set = (p, v, k = 0.12) => p.setTargetAtTime(v, t, k);
-    const m = { cyl: 12, idle: 650, max: 2100, ...(spec.engine || {}) };
-    if (!spec.turbine) { this._fitEngine(e, spec); }
-    const load = throttle * 0.75, revs = clamp01(speed01 * 0.72 + throttle * 0.28);
-    const rpm = m.idle + (m.max - m.idle) * revs;
-    // A four-stroke fires each cylinder every other turn, and each bank of the V has a pipe of
-    // its own, so the beat you hear is half the engine's: a V12 at 1850 turns gives 92 a second.
-    const hz = (rpm / 240) * m.cyl, mix = clamp01((hz - 48) / 44);
-    const piston = spec.turbine ? 0 : 1, jet = 1 - piston;
-    for (const r of e.runs) { set(r.src.playbackRate, hz / r.hz, 0.14); }
-    set(e.low.gain, Math.cos((mix * Math.PI) / 2)); set(e.high.gain, Math.sin((mix * Math.PI) / 2));
-    set(e.tone.frequency, 480 + revs * 700 + load * 900);
-    set(e.gain.gain, piston * (0.075 + revs * 0.03 + load * 0.035), 0.18);
-    set(e.hiss.frequency, 600 + revs * 700); set(e.works.gain, piston * (0.004 + revs * revs * 0.018 + load * 0.008));
-    set(e.links.playbackRate, 0.4 + speed01 * 1.9); set(e.tracks.gain, speed01 * (0.03 + speed01 * 0.05));
-    const spool = 0.3 + revs * 0.65;
-    for (const [o, k] of e.whine) { set(o.frequency, (700 + spool * 1900) * k, 0.55); }
-    set(e.roar.frequency, 260 + spool * 560, 0.4); set(e.jet.gain, jet * (0.012 + spool * 0.16), 0.35);     // steady, so it is kept under the pistons, which beat
+    const e = this.engine, t = this.ctx ? this.ctx.currentTime : 0; if (!e) { return; }
+    if (e.fitted !== spec) { e.fitted = spec; e.now = engineOf(spec); if (e.node) { e.fit(e.now); } }
+    e.speed = clamp01(speed01); e.throttle = clamp01(throttle); if (e.node) { e.set(); }
     if (t > this.nextRumble) {
       if (this.nextRumble) { this._farGuns(t); }
       this.nextRumble = t + 5 + Math.random() * 11;
