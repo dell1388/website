@@ -171,7 +171,7 @@ class Game {
   }
 
   /** Into a 5v5, in the tank you are in; and out of it again, to the Motor Pool. */
-  fight(map = next()) { if (this.battle || this.state === 'left') { return; } this.live.quit(); if (!this.fielded.has(map)) { this.field5([map], () => this.fight(map)); return; } if (this.me.dead) { this.me.home(); } this.enter(new Battle(this, { map })); this.say('Five against five', `${MAPS[map].name} · last side standing · nothing mends`); }
+  fight(map = next(), flip = Math.random() < 0.5) { if (this.battle || this.state === 'left') { return; } this.live.quit(); if (!this.fielded.has(map)) { this.field5([map], () => this.fight(map, flip)); return; } if (this.me.dead) { this.me.home(); } this.enter(new Battle(this, { map, flip })); this.say('Five against five', `${MAPS[map].name} · last side standing · nothing mends`); }
   enter(battle) { this.battle = battle; this.fit(); this.gl.compile(this.scene, this.cam); this._entry(); this.welcomed = true; this.play(); }
   leave() { if (this.battle) { this.pause(); this.battle.end(); this._entry(); this.room = 'hub'; const id = this.next; this.next = null; if (id) { this.drive(id); } } }
   /** Your tank outside a 5v5, whatever you fight in just now: the one you came in, or the one you have chosen since for the next game. */

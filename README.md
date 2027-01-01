@@ -80,7 +80,7 @@ Its bots drive the tech
 tree's tanks with the same numbers as the player. How they think is `3d/bots.js`, which says at its top what it does and what it may know (only what each has seen itself): how fast they fire is `PACE`, how each kind
 goes about it `KINDS`, the ways they take `ROUTES` in the map's plan; how long a fight lasts is `TIME`. The crews of the rest of Garrison think their old way (`3d/base/entities/enemy.js`).
 
-No way into a 5v5 is open before the page has loaded and the city is built (`Game.open5`), and no battle starts before its map is whole, on the graphics card too (`Game.field5`, which says how far it is, and offers another try if it fails). Against a player that is both maps before the queue; a phone, which has room for one, loads the drawn one once somebody is found.
+Your side starts in the west or in the east, by chance: `Game.fight` draws it against bots, the server against players. No way into a 5v5 is open before the page has loaded and the city is built (`Game.open5`), and no battle starts before its map is whole, on the graphics card too (`Game.field5`, which says how far it is, and offers another try if it fails). Against a player that is both maps before the queue; a phone, which has room for one, loads the drawn one once somebody is found.
 
 Knocked out in a 5v5, you look on over a teammate's turret (fire: the next one) and take that tank over with E, or the button on a phone: `Battle.take` puts a new `Player` in the bot's place, with the tank as it is (`Player._relieve`,
 `3d/crews.js`), and leaves your last one behind as a wreck. The battle goes on meanwhile, and you can do it again until nobody is left. `game.me` is always the tank you are in; `battle.mine` is the one you came in.

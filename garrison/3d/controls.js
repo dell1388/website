@@ -3,10 +3,27 @@ import { clamp } from './base/core/rng.js';
 
 const PATIENCE = 2200;                                                  // ms to go on asking for the mouse
 
+/**
+ * The wheel, in steps: 1 towards you, -1 away. A notch of a wheel is one step. A touchpad, or a wheel that runs smoothly, sends one push in many small
+ * pieces: the first is a step, and then one for every `px` more, until it has been still for `rest` ms or turns round.
+ */
+const WHEEL = { px: 100, rest: 140 };
+export class Wheel {
+  constructor() { this.at = -1e9; this.way = 0; this.sum = 0; }
+  turn(e, now = performance.now()) {
+    // with Shift held most browsers turn the wheel sideways
+    const side = Math.abs(e.deltaX) > Math.abs(e.deltaY), lines = e.deltaMode, d = side ? e.deltaX : e.deltaY, whole = side ? e.wheelDeltaX : e.wheelDeltaY, way = Math.sign(d); if (!way || (side && !e.shiftKey)) { return 0; }
+    const on = now - this.at < WHEEL.rest && way === this.way; this.at = now; this.way = way;
+    if (lines || (whole && whole % 120 === 0)) { this.sum = 0; return way; }
+    if (!on) { this.sum = 0; return way; }
+    this.sum += Math.abs(d); if (this.sum < WHEEL.px) { return 0; } this.sum = 0; return way;
+  }
+}
+
 export class Controls {
   constructor(view, on) {
     this.view = view; this.on = on;
-    this.keys = new Set(); this.look = [0, 0]; this.wheel = 0;
+    this.keys = new Set(); this.look = [0, 0]; this.wheel = 0; this.roll = new Wheel();
     this.firing = false; this.hold = false; this.toggled = false;
     this.stick = [0, 0]; this.touch = false; this.locked = false; this.drag = null; this.noLock = false; this.loose = false; this.raw = true; this.had = false; this.waiting = false; this.asking = null;
     const keys = { KeyW: 1, KeyA: 1, KeyS: 1, KeyD: 1, ArrowUp: 1, ArrowDown: 1, ArrowLeft: 1, ArrowRight: 1, Space: 1, ShiftLeft: 1, ShiftRight: 1, Tab: 1 };
@@ -54,7 +71,7 @@ export class Controls {
       else if (this.noLock) { const x = e.clientX, y = e.clientY; if (this.last) { this.look[0] += x - this.last[0]; this.look[1] += y - this.last[1]; } this.last = [x, y]; this.edge = [x / innerWidth, y / innerHeight]; }
     });
     view.addEventListener('contextmenu', (e) => e.preventDefault());
-    view.addEventListener('wheel', (e) => { e.preventDefault(); this.wheel += Math.sign(e.deltaY); }, { passive: false });
+    view.addEventListener('wheel', (e) => { e.preventDefault(); this.wheel += this.roll.turn(e); }, { passive: false });
     document.addEventListener('pointerlockchange', () => {
       const was = this.locked; this.locked = document.pointerLockElement === view;
       if (this.locked) { this.asking = null; this.waiting = this.noLock = false; this.had = true; this.look = [0, 0]; if (!on.playing() || this.loose) { this.locked = false; document.exitPointerLock(); } return; }

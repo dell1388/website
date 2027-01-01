@@ -51,7 +51,7 @@ export function lineUp(mine) {
 /* ------------------------------------------------------------------ the fight */
 
 export class Battle {
-  /** `plan`: { map }, one of MAPS; and for a battle with other players in it (live.js) the line-ups, where each of `us` and `them` and you yourself stand, `flip` for you in the east, and what the other tanks are made of. */
+  /** `plan`: { map, flip }, one of MAPS and whether you start in the east; and for a battle with other players in it (live.js) the line-ups, where each of `us` and `them` and you yourself stand, and what the other tanks are made of. */
   constructor(game, plan = {}) {
     const g = this.g = game, { me } = g; this.mine = me; this.phase = 'ready'; this.t = TIME.ready; this.left = TIME.fight; this.quietT = 0; this.told = {};
     const ground = this.ground = enter(g, MAPS[plan.map] || MAPS.steppe), { west: WEST, east: EAST } = ground.starts;
