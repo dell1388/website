@@ -934,11 +934,11 @@ class Game {
   /** The mark over it: round while only its shape is sure, its class once it is seen in full. A friend has the same marks as an enemy, in blue, and is always known. */
   _marked(f) { const k = !f.ally && f.lvl < 4 ? '' : f.spec.cls; if (f.tag.kind === k) { return; } f.tag.kind = k; f.tag.mark.firstChild.setAttribute('d', k ? CLASSES[k].path : ROUND_MARK); f.tag.el.classList.toggle('vague', !k); f.tag.el.title = k && CLASSES[k] ? CLASSES[k].name : ''; }
 
-  /** A mark, a name and a health bar to hang over a tank. */
+  /** Three rows to hang over a tank: its mark, large; its name; its health. */
   _tag() {
-    const el = document.createElement('div'); el.className = 'tag'; el.innerHTML = '<svg class="mark" viewBox="-10 -10 20 20"><path /></svg><b></b> <span></span><div class="bar"><i></i><em></em></div>'; $('tags').append(el);
+    const el = document.createElement('div'); el.className = 'tag'; el.innerHTML = '<svg class="mark" viewBox="-10 -10 20 20"><path /></svg><div><b></b> <span></span></div><div class="bar"><i></i><em></em></div>'; $('tags').append(el);
     const arrow = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); arrow.setAttribute('viewBox', '-150 -150 300 300'); arrow.innerHTML = '<path d="M-13 -112L0 -130L13 -112L0 -118Z" />'; $('eyes').append(arrow);
-    return { el, mark: el.children[0], name: el.children[1], info: el.children[2], bar: el.querySelector('i'), hp: el.querySelector('em'), arrow };
+    return { el, mark: el.children[0], name: el.querySelector('b'), info: el.querySelector('span'), bar: el.querySelector('i'), hp: el.querySelector('em'), arrow };
   }
 
   _hud(dt) {
@@ -963,11 +963,12 @@ class Game {
     $('kmh').textContent = Math.round(Math.abs(me.speed) * 0.45); $('score').textContent = `${this.score[0]} : ${this.score[1]}`;
     this._laid(at, f);
     // the crews: a tag over each one you can see, an arrow toward each that sees you and is not in the picture
-    let eyes = 0, loaded = false; const taken = [];                    // two tags never on top of each other
-    for (const f of foes) {
+    // two tags never on top of each other: the one you point at and the nearest stay over their tanks, others move up, and where there is no room left only the mark stays
+    let eyes = 0, loaded = false; const touch = document.body.classList.contains('touch'), tall = touch ? 50 : 62, most = touch ? 1 : 2, taken = [], far = (f) => (f === this.over ? -1 : Math.hypot(f.x - this.seat.x, f.y - this.seat.y) * (f.tag.slim ? 1.15 : 1));
+    for (const f of foes.slice().sort((a, b) => far(a) - far(b))) {
       f.eyesT = f.seen && (!f.quarry || f.quarry === me) ? 0.35 : (f.eyesT || 0) - dt; const sees = playing && !me.dead && !f.dead && f.eyesT > 0, seen = f.ally || f.visible; if (sees) { eyes++; loaded ||= f.reload <= 0.8; }
       let at = null;
-      if (playing && seen && f.near && !f.dead) { at = this._screen(f.model3.point('body', [0, 3.9, 0])); if (at && (at[0] < -20 || at[0] > innerWidth + 20)) { at = null; } if (at) { at[1] = Math.max(at[1], 78); for (let i = 0; i < taken.length; i++) { const q = taken[i]; if (Math.abs(q[0] - at[0]) < 125 && Math.abs(q[1] - at[1]) < 34) { at[1] = q[1] - 35; i = -1; if (at[1] < 40) { break; } } } taken.push(at); } }
+      if (playing && seen && f.near && !f.dead) { at = this._screen(f.model3.point('body', [0, 3.9, 0])); if (at && (at[0] < -20 || at[0] > innerWidth + 20)) { at = null; } if (at) { const top = tall + (touch && Math.abs(at[0] - innerWidth / 2) < 165 ? 80 : 38), own = at[1] = Math.max(at[1], top); for (let i = 0; i < taken.length; i++) { const q = taken[i]; if (Math.abs(q[0] - at[0]) < 120 && Math.abs(q[1] - at[1]) < tall) { at[1] = q[1] - tall - 1; i = -1; if (at[1] < top || at[1] < own - tall * (most + 0.5)) { break; } } } const slim = at[1] < top || at[1] < own - tall * (most + 0.5); if (slim) { at[1] = own + 17; } else { taken.push(at); } if (f.tag.slim !== slim) { f.tag.slim = slim; f.tag.el.classList.toggle('slim', slim); } } }
       put(f.tag.el, at); f.tag.el.classList.toggle('eyes', sees);
       if (at) { this._marked(f); }
       if (at && !f.ally && f.lvl < 4) { const k = clamp(f.hpSeen ?? 1, 0, 1), hp = `${Math.ceil(k * 100)}%`; f.tag.bar.style.transform = `scaleX(${k})`; if (f.tag.hp.textContent !== hp) { f.tag.hp.textContent = hp; } f.tag.info.textContent = ''; }
