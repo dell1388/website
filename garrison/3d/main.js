@@ -1028,20 +1028,19 @@ class Game {
 
   /** Tanks and pads on a map. X, Y: from px to its own. */
   _marks(g, X, Y, u) {
-    const { me } = this, v = u;
+    const { me } = this;
     if (this.battle) { const e = this.block.world.edge; g.save(); g.strokeStyle = '#c8432d'; g.lineWidth = 2 * u; g.setLineDash([7 * u, 5 * u]); g.strokeRect(X(e.x0), Y(e.y0), X(e.x1) - X(e.x0), Y(e.y1) - Y(e.y0)); g.restore(); }
     for (const t of this.battle ? [] : this.pads.list) { g.fillStyle = t.shut ? '#8d8778' : t.accent; g.strokeStyle = '#262a1d'; g.lineWidth = 1.4 * u; g.beginPath(); g.arc(X(t.x), Y(t.y), 4.6 * u, 0, 7); g.fill(); g.stroke(); }
-    const tank = (tk, c, big = 1) => {
-      const u = v * big; g.save(); g.translate(X(tk.x), Y(tk.y)); g.rotate(tk.angle); g.fillStyle = c; g.strokeStyle = '#262a1d'; g.lineWidth = u; g.beginPath(); g.rect(-5.5 * u, -3.4 * u, 11 * u, 6.8 * u); g.fill(); g.stroke(); g.restore();
-      g.lineWidth = 1.8 * u; g.beginPath(); g.moveTo(X(tk.x), Y(tk.y)); g.lineTo(X(tk.x) + Math.cos(tk.turret) * 10 * u, Y(tk.y) + Math.sin(tk.turret) * 10 * u); g.stroke();
-    };
-    for (const f of this.allies) { if (!f.dead) { tank(f, '#3c8f9c'); } }
+    const sign = (f, k, c) => { g.save(); g.translate(X(f.x), Y(f.y)); g.scale(0.85 * u, 0.85 * u); g.fillStyle = c; g.strokeStyle = '#262a1d'; g.lineWidth = 2.6; g.lineJoin = 'round'; g.stroke(MARK[k]); g.fill(MARK[k]); g.restore(); };
+    for (const f of this.allies) { if (!f.dead) { sign(f, f.spec.cls, '#3fb0c4'); } }
     for (const f of this.foes) {
       const ago = this.time - f.seenT; if (f.dead || !(ago <= 10)) { continue; }
-      if (f.visible) { g.save(); g.translate(X(f.x), Y(f.y)); g.scale(0.85 * u, 0.85 * u); g.fillStyle = '#c8532d'; g.strokeStyle = '#262a1d'; g.lineWidth = 2.6; g.lineJoin = 'round'; const m = MARK[f.lvl === 4 ? f.spec.cls : '']; g.stroke(m); g.fill(m); g.restore(); } else { g.globalAlpha = 1 - ago / 10; g.strokeStyle = '#c8532d'; g.lineWidth = 2 * u; g.beginPath(); g.arc(X(f.seenAt.x), Y(f.seenAt.y), 6 * u, 0, 7); g.stroke(); g.globalAlpha = 1; }
+      if (f.visible) { sign(f, f.lvl === 4 ? f.spec.cls : '', '#c8532d'); } else { g.globalAlpha = 1 - ago / 10; g.strokeStyle = '#c8532d'; g.lineWidth = 2 * u; g.beginPath(); g.arc(X(f.seenAt.x), Y(f.seenAt.y), 6 * u, 0, 7); g.stroke(); g.globalAlpha = 1; }
     }
     // you, on a light patch so that you find yourself
-    if (!me.dead || !this.battle) { g.fillStyle = 'rgba(255, 252, 238, 0.85)'; g.beginPath(); g.arc(X(me.x), Y(me.y), 9.5 * u, 0, 7); g.fill(); tank(me, '#4f7a1f', 1.3); }
+    if (!me.dead || !this.battle) { g.fillStyle = 'rgba(255, 252, 238, 0.85)'; g.beginPath(); g.arc(X(me.x), Y(me.y), 9.5 * u, 0, 7); g.fill();
+      const b = 1.3 * u; g.save(); g.translate(X(me.x), Y(me.y)); g.rotate(me.angle); g.fillStyle = '#4f7a1f'; g.strokeStyle = '#262a1d'; g.lineWidth = b; g.beginPath(); g.rect(-5.5 * b, -3.4 * b, 11 * b, 6.8 * b); g.fill(); g.stroke(); g.restore();
+      g.lineWidth = 1.8 * b; g.beginPath(); g.moveTo(X(me.x), Y(me.y)); g.lineTo(X(me.x) + Math.cos(me.turret) * 10 * b, Y(me.y) + Math.sin(me.turret) * 10 * b); g.stroke(); }
   }
 
   /** The corner map: all of whatever map this is, north up. The ground is shrunk to its size once, the marks go on it anew each time. */
