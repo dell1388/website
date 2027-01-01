@@ -17,11 +17,12 @@
  *         - AMX 50: tankarchives.com (hull sides). Strv 103: H. Hogman, hhogman.se (front)
  *   WT    War Thunder's armour tables (old-wiki.warthunder.com; Conway's turret and the Sheridan: wiki.warthunder.com)
  *   WOT   World of Tanks
+ *   OWN   the site owner's own number (Maus, January 2027: 220, 200 and 185 before; the foot of its side is as it was)
  *   GUESS nobody says, or they say something no single plate can stand for: ours, by its neighbours and by what plays well
  */
 import { zones, slabRings, hull2 } from './parts.js';
 
-const DOC = 'document', WT = 'War Thunder', GUESS = 'guess';
+const DOC = 'document', WT = 'War Thunder', GUESS = 'guess', OWN = 'the owner';
 
 /**
  * For each tank its volumes in the order its design lists them (axis.js, east.js, west.js): the plates of each by the
@@ -192,8 +193,8 @@ export const PLATES = {
     tracks: [5, GUESS], wheels: true,
   },
   maus: {
-    hull: [{ up: P('lower front', 200, WT), mid: P('lower front', 200, WT), low: P('lower front', 200, WT), side: P('lower side', 100, WT), rear: P('lower rear', 150, WT), roof: P('floor', 60, WT), belly: P('floor', 60, WT) }, { up: P('glacis', 200, WT), mid: P('glacis', 200, WT), low: P('lower front', 200, WT), side: P('upper side', 185, WT), rear: P('rear', 150, WT), roof: P('hull roof', 60, WT), belly: P('floor', 60, WT) }, ...[1, 1].map(() => ({ up: P('side foot', 105, WT), mid: P('side foot', 105, WT), low: P('side foot', 105, WT), side: P('side foot', 105, WT), rear: P('side foot', 105, WT), roof: P('side foot', 105, WT), belly: P('side foot', 105, WT) }))],
-    turret: [{ mid: P('turret front', 220, WT), up: P('turret front', 220, WT), side: P('turret side', 210, WT), rear: P('turret rear', 210, WT), roof: P('turret roof', 65, WT) }, { up: P('turret front', 220, WT), mid: P('turret front', 220, WT), low: P('turret front', 220, WT), side: P('turret side', 210, WT), rear: P('turret front', 220, WT), roof: P('turret roof', 65, WT) }, { mid: P('mantlet', 250, WT) }],
+    hull: [{ up: P('lower front', 270, OWN), mid: P('lower front', 270, OWN), low: P('lower front', 270, OWN), side: P('lower side', 100, WT), rear: P('lower rear', 150, WT), roof: P('floor', 60, WT), belly: P('floor', 60, WT) }, { up: P('glacis', 270, OWN), mid: P('glacis', 270, OWN), low: P('lower front', 270, OWN), side: P('upper side', 270, OWN), rear: P('rear', 150, WT), roof: P('hull roof', 60, WT), belly: P('floor', 60, WT) }, ...[1, 1].map(() => ({ up: P('side foot', 105, WT), mid: P('side foot', 105, WT), low: P('side foot', 105, WT), side: P('side foot', 105, WT), rear: P('side foot', 105, WT), roof: P('side foot', 105, WT), belly: P('side foot', 105, WT) }))],
+    turret: [{ mid: P('turret front', 270, OWN), up: P('turret front', 270, OWN), side: P('turret side', 210, WT), rear: P('turret rear', 210, WT), roof: P('turret roof', 65, WT) }, { up: P('turret front', 270, OWN), mid: P('turret front', 270, OWN), low: P('turret front', 270, OWN), side: P('turret side', 210, WT), rear: P('turret front', 270, OWN), roof: P('turret roof', 65, WT) }, { mid: P('mantlet', 250, WT) }],
     tracks: [30, WT],
   },
   fv4005: {

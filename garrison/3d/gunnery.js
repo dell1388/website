@@ -38,7 +38,7 @@ export const AIM = {
   amx50:       gun(0.2,  1,     2,    1.2,  1.2,   2),
   pvkv:        gun(0.14, 1,     2.6,  1.56, 1.56,  2.6),
   ikv103:      gun(0.17, 1.1,   2.2,  1.32, 1.32,  2.2),
-  strv103:     gun(0.1,  1,     4,    2.4,  2.4,   4),                       // no turret: it aims with the hull, so `hull` is what laying the gun costs it, and `turret` only what tipping it up and down does
+  strv103:     gun(0.1,  1,     2.5,  1.4,  1.4,   2.5),                     // no turret: it aims with the hull, so `hull` is what laying the gun costs it, and `turret` only what tipping it up and down does
   sahariano:   gun(0.2,  0.8,   1.2,  0.72, 0.72,  1.2),
   breda:       gun(0.15, 1.2,   3,    1.8,  1.8,   3),
   of40:        gun(0.15, 0.9,   1,    0.6,  0.6,   1),
