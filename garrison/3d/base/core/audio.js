@@ -1,4 +1,4 @@
-import { load, save } from './storage.js';
+import { load, loadJSON, save, saveJSON } from './storage.js';
 import { shot } from '../../guns.js';
 import { Running, engineOf } from '../../motor.js';
 
@@ -17,6 +17,10 @@ const SOUND = 2700;                   // px/s: a shot across the map is seen bef
 const aloof = (near, cal) => 0.95 * Math.pow(near, 0.25) * (1.2 - 0.4 * Math.min(1, cal / 183));
 const TAU = Math.PI * 2;
 
+/** The mixer's sliders, 0 to 1 each; 1 is as loud as it was made. */
+export const GROUPS = ['all', 'engine', 'guns', 'hits', 'rest'];
+/** What a slider does to the sound: an ear hears half the slider as about half as loud. */
+const taper = (v) => v * v;
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 
 export class Audio {
@@ -24,6 +28,8 @@ export class Audio {
     this.ctx = null;
     this.master = null;
     this.muted = load('garrison.muted') === '1';
+    const kept = loadJSON('garrison3d.volumes', {}) || {};
+    this.volume = Object.fromEntries(GROUPS.map((k) => [k, Number.isFinite(kept[k]) ? clamp01(kept[k]) : 1]));
     this.started = false;
     this.engine = null;
     this.nextRumble = 0;
@@ -54,48 +60,73 @@ export class Audio {
   toggleMute() {
     this.muted = !this.muted;
     save('garrison.muted', this.muted ? '1' : '0');
-    if (this.master) {
-      this.master.gain.cancelScheduledValues(this.ctx.currentTime);
-      this.master.gain.linearRampToValueAtTime(this.muted ? 0 : VOLUME, this.ctx.currentTime + 0.15);
-    }
+    this._level();
     return this.muted;
   }
+
+  /** One slider of the mixer, 0 to 1. */
+  setVolume(group, v) { this.volume[group] = clamp01(v); saveJSON('garrison3d.volumes', this.volume); this._level(); }
+
+  /** Put every fader where its slider is. */
+  _level() {
+    if (!this.master) { return; }
+    const t = this.ctx.currentTime, v = this.volume, to = (g, x) => { g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(x, t, 0.04); };
+    to(this.master, this.muted ? 0 : VOLUME * taper(v.all)); to(this.gunsOut, taper(v.guns)); to(this.gunsEcho, taper(v.guns));
+    for (const k of ['hits', 'rest']) { to(this.sides[k].level, taper(v[k])); to(this.sides[k].echo, taper(v[k])); }
+    if (this.engine) { to(this.engine.out, this.lone ? 0 : ENGINE * taper(v.engine)); }
+  }
+
+  /** Something to hear a slider by: what it stands for, and nothing else running. `spec`: your tank. */
+  sample(group, spec) {
+    if (!this.ctx) { return; }
+    const lone = group !== 'engine' && group !== 'all'; if (lone !== !!this.lone) { this.lone = lone; this._level(); }
+    if (group === 'engine' || group === 'all') { this.engineState(0.55, 0.9, spec); } else { this.engineState(0, 0, spec); }
+    if (group === 'guns' || group === 'all') { this.fire(spec); }
+    if (group === 'hits') { this.hit(0.8); this.later = setTimeout(() => this.clang(0.8), 380); }
+    if (group === 'rest') { this.ui(); this.tick(1); this.later = setTimeout(() => this.tick(3), 260); }
+  }
+
+  /** No more samples: the engine is part of the game again. */
+  sampled(spec) { clearTimeout(this.later); this.engineState(0, 0, spec); if (this.lone) { this.lone = false; this._level(); } }
 
   /* ------------------------------------------------------------------ the mix */
 
   _buildMix() {
     const c = this.ctx;
     this.master = c.createGain();
-    this.master.gain.value = this.muted ? 0 : VOLUME;
+    this.master.gain.value = this.muted ? 0 : VOLUME * taper(this.volume.all);
     const comp = c.createDynamicsCompressor();
     comp.threshold.value = -12; comp.ratio.value = 5; comp.knee.value = 8;
     comp.attack.value = 0.012; comp.release.value = 0.28;
     // a gun ducks all the rest for a moment (_duck); that is most of what makes it big
     this.rest = c.createGain(); comp.connect(this.rest); this.rest.connect(this.master); this.master.connect(c.destination);
-    this.mix = comp;
+
+    // Two sides of the mixer share the compressor and the street: hits, and the rest. Each has its way in, its clipper and its
+    // send. A sound goes to the rest, unless it is one of HITS, below.
+    const side = (k) => { const level = c.createGain(), echo = c.createGain(); level.gain.value = echo.gain.value = taper(this.volume[k]); level.connect(comp); return { level, echo }; };
+    this.sides = { hits: side('hits'), rest: side('rest') };
 
     // The guns come squeezed (guns.js), so they go past the compressor, through a stop that only bends what several at once pile up.
     this.guns = c.createGain(); this.guns.gain.value = 0.5;
-    const stop = c.createWaveShaper(), bend = new Float32Array(2049), full = c.createGain(); full.gain.value = 2.6;
+    const stop = c.createWaveShaper(), bend = new Float32Array(2049), full = c.createGain(); full.gain.value = 2.6; this.gunsOut = c.createGain(); this.gunsOut.gain.value = taper(this.volume.guns); this.gunsEcho = c.createGain(); this.gunsEcho.gain.value = taper(this.volume.guns);
     for (let i = 0; i < 2049; i++) { const v = (i / 1024 - 1) * 2, a = Math.abs(v), top = 1; bend[i] = (a < 0.8 ? v : Math.sign(v) * (0.8 + (top - 0.8) * Math.tanh((a - 0.8) / (top - 0.8)))) / 2; }
-    stop.curve = bend; this.guns.connect(stop); stop.connect(full); full.connect(this.master);
+    stop.curve = bend; this.guns.connect(stop); stop.connect(full); full.connect(this.gunsOut); this.gunsOut.connect(this.master);
 
     // Blasts go through a soft clipper: it thickens them, and gives a low thump the
     // overtones a phone or laptop speaker needs to hint at it.
-    this.blast = c.createWaveShaper();
     const curve = new Float32Array(1025);
     for (let i = 0; i < 1025; i++) { curve[i] = Math.tanh((i / 512 - 1) * 2.2); }
-    this.blast.curve = curve;
-    this.blast.connect(comp);
-
-    this.echo = c.createConvolver();
-    this.echo.buffer = this._streetEcho();
-    const back = c.createGain(); back.gain.value = 0.9;
-    this.echo.connect(back); back.connect(comp);
+    const street = c.createConvolver(), back = c.createGain(); back.gain.value = 0.9;
+    street.buffer = this._streetEcho(); street.connect(back); back.connect(comp); this.gunsEcho.connect(street);
+    for (const o of Object.values(this.sides)) { o.blast = c.createWaveShaper(); o.blast.curve = curve; o.blast.connect(o.level); o.echo.connect(street); }
+    this.among('rest');
 
     this.white = this._noiseBuffer(3);
     this.brown = this._noiseBuffer(5, true);
   }
+
+  /** From here on sounds go to this side of the mixer. Gives the one before. */
+  among(k) { const was = this.side, o = this.sides[k]; this.side = k; this.mix = o.level; this.blast = o.blast; this.echo = o.echo; return was; }
 
   _noiseBuffer(sec, brown = false) {
     const n = Math.floor(this.ctx.sampleRate * sec);
@@ -164,7 +195,7 @@ export class Audio {
   /** The engine is worked out sample by sample (../../motor.js) on the browser's sound thread, or on this one where there is none. */
   _buildEngine() {
     const c = this.ctx, e = this.engine = { fitted: null, now: null, out: c.createGain(), node: null, speed: 0, throttle: 0 };
-    e.out.gain.value = ENGINE; e.out.connect(this.rest);
+    e.out.gain.value = ENGINE * taper(this.volume.engine); e.out.connect(this.rest);
     const here = () => {
       const it = new Running(c.sampleRate), n = c.createScriptProcessor(1024, 0, 2); n.onaudioprocess = ({ outputBuffer: b }) => it.run(b.getChannelData(0), b.getChannelData(1), e.speed, e.throttle);
       n.connect(e.out); e.fit = (m) => it.fit(m); e.set = () => {}; e.node = n; if (e.now) { e.fit(e.now); }
@@ -248,7 +279,7 @@ export class Audio {
   }
 
   /** Everything but the guns steps back for a moment, by `k`. */
-  _duck(t, k) { const g = this.rest.gain; g.cancelScheduledValues(t); g.setTargetAtTime(1 - k, t, 0.008); g.setTargetAtTime(1, t + 0.12, 0.22); }
+  _duck(t, k) { k *= taper(this.volume.guns); const g = this.rest.gain; g.cancelScheduledValues(t); g.setTargetAtTime(1 - k, t, 0.008); g.setTargetAtTime(1, t + 0.12, 0.22); }
 
   /** Your gun. */
   fire(spec) {
@@ -263,7 +294,7 @@ export class Audio {
     const c = this.ctx, near = Math.max(0.2, 1 - d / 1300), t = c.currentTime + d / SOUND;
     const g = c.createGain(), dull = c.createBiquadFilter(), back = c.createGain();
     g.gain.value = aloof(near, spec.gun) * (spec.loud || 1); dull.type = 'lowpass'; dull.frequency.value = 300 + 4200 * near * near; back.gain.value = 0.5 - near * 0.35;
-    g.connect(dull); dull.connect(this.guns); dull.connect(back); back.connect(this.echo);
+    g.connect(dull); dull.connect(this.guns); dull.connect(back); back.connect(this.gunsEcho);
     this._shot(t, spec, g, g.gain.value * near); if (near > 0.5) { this._duck(t, near * 0.4); }
   }
 
@@ -395,3 +426,7 @@ export class Audio {
     for (const at of [0, 0.13]) { this._tone(t + at, 0.16, 0.3, { type: 'triangle', f0: 105, f1: 70, send: 0.15 }); }
   }
 }
+
+/** What the mixer calls hits: shells striking, tanks going up, hulls running into things. */
+const HITS = ['boom', 'hit', 'clang', 'ricochet', 'hurt', 'thud'];
+for (const k of HITS) { const play = Audio.prototype[k]; Audio.prototype[k] = function (...a) { if (!this.ctx) { return; } const was = this.among('hits'); try { play.apply(this, a); } finally { this.among(was); } }; }

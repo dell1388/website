@@ -24,6 +24,7 @@ import { ENEMY_TANKS, PLAYER_TANKS } from './base/content/tanks.js';
 import { ENEMIES } from './base/content/site.js';
 import { TILE } from './base/world/world.js';
 import { Audio } from './base/core/audio.js';
+import { Mixer } from './mixer.js';
 import { clamp, angleDelta } from './base/core/rng.js';
 import { buildBlock, planOf, ray, M } from './block.js';
 import { Player, Foe, leg, BACK as BACK_SHARE } from './crews.js';
@@ -124,7 +125,7 @@ class Game {
     addEventListener('keydown', (e) => { if (this.beasts.open) { if (e.code === 'Escape') { this.beasts.toggle(false); } return; } if (this.tree.open) { if (e.code === 'Escape') { this.tree.toggle(false); } return; } if (this.battle && this.battle.phase === 'done') { if (e.code === 'Escape') { this.leave(); } return; } if (e.code === 'Enter' && this.state !== 'play' && e.target === document.body) { this.play(); } });
     addEventListener('resize', () => this.fit());
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.state === 'play') { this.pause(); } });
-    $('mute').classList.toggle('off', this.audio.muted);
+    $('mute').classList.toggle('off', this.audio.muted); this.mixer = new Mixer(this);
     this.fit(); this._camera(0.016, true);
     addEventListener('pageshow', (e) => { if (e.persisted && this.state === 'left') { this.state = 'paused'; document.body.classList.remove('left'); this.controls.keys.clear(); this.pads.back(); } });
     this.frames = [];
@@ -251,7 +252,7 @@ class Game {
 
   play() {
     if (!this.built || this.state === 'play' || this.state === 'left' || (this.battle && this.battle.phase === 'done')) { return; }
-    this.audio.start(); this.audio.resume(); this.audio.prepare([this.me.spec], 3); this.audio.prepare([...Object.values(ENEMY_TANKS), ...Object.values(PLAYER_TANKS)]); this.state = 'play'; document.activeElement?.blur?.(); this.controls.grab();
+    this.mixer.end(); this.audio.start(); this.audio.resume(); this.audio.prepare([this.me.spec], 3); this.audio.prepare([...Object.values(ENEMY_TANKS), ...Object.values(PLAYER_TANKS)]); this.state = 'play'; document.activeElement?.blur?.(); this.controls.grab();
     this.controls.tap = false; document.body.classList.add('playing'); $('go').textContent = 'BACK TO THE TANK'; this.last = performance.now();
     if (!this.welcomed) { this.welcomed = true; this.say('The Motor Pool', 'shoot a tank to take it · stand on a pad to open its page'); this.room = 'hub'; }
   }
@@ -286,7 +287,7 @@ class Game {
     this.look.yaw = a; this.look.pitch = -0.06; this.reach = undefined; this.marks.lift(); this.swapT = 0.3; this.letGo = true; this.audio.ui();
   }
 
-  mute() { this.audio.start(); $('mute').classList.toggle('off', this.audio.toggleMute()); }
+  mute() { this.audio.start(); $('mute').classList.toggle('off', this.audio.toggleMute()); this.mixer.paint(); }
 
   frame(t) {
     const ms = t - this.last; this.last = t;

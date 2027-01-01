@@ -12,9 +12,10 @@ export function notch(a) { if (!a.ctx) { return; } a._noise(a.ctx.currentTime, 0
 
 /** Forty tonnes into something: `k` 0 to 1, how hard. `steel`: another tank, not masonry. */
 export function crunch(a, k, steel) {
-  if (!a.ctx) { return; } const t = a.ctx.currentTime;
+  if (!a.ctx) { return; } const t = a.ctx.currentTime, was = a.among('hits');
   a.thud(0.4 + k * 0.6); a._noise(t, 0.25 + k * 0.35, 0.1 + 0.25 * k, { type: 'bandpass', f0: steel ? 620 : 380, f1: steel ? 240 : 120, q: 0.9, attack: 0.002, send: 0.25 });
   if (steel) { a._tone(t, 0.5, 0.1 + 0.2 * k, { type: 'triangle', f0: 142, f1: 118, send: 0.35 }); }
+  a.among(was);
 }
 
 /** What flies up where a hull met something, at `p`. */
