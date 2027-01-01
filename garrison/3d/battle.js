@@ -149,7 +149,7 @@ export class Battle {
   }
 
   /** You want the tank you look on over. Heard at the next tick. */
-  ask() { if (this.g.me.dead) { this.asked = true; } }
+  ask() { if (this.g.me.dead) { this.asked = true; this.askedAt = performance.now(); } }
   /** Can you have it? Not if somebody is in it. */
   get free() { return this.phase === 'fight' && !!this.watch && !this.watch.dead && !this.watch.human; }
 
@@ -164,7 +164,7 @@ export class Battle {
     // to everybody else nothing has changed: it is the same tank
     for (const b of g.crews) { if (b.quarry === bot) { b.quarry = me; } const k = b.known && b.known.get(bot); if (k) { b.known.delete(bot); b.known.set(me, k); } const v = b.spied && b.spied.get(bot); if (v) { b.spied.delete(bot); b.spied.set(me, v); } }
     for (const s of g.shells) { if (s.by === bot) { s.by = me; } }
-    this.watch = null; this.waitT = this.goneT = undefined; g.controls.takeFire(); g.controls.toggled = g.controls.hold = false; g.letGo = true;
+    this.watch = null; this.waitT = this.goneT = undefined; g.controls.takeFire(); g.controls.hold = g.controls.down('KeyZ'); g.controls.toggled = this.askedAt !== undefined && g.sightT >= this.askedAt; g.letGo = true;
     me.model3.outline('#262a1d', 1.3); me.model3.ring(true); me.model3.fineLines(true); g.zoomOf = null; g.wasV = undefined; g.wasLoading = false; g.lands = null; g.struck = null; g.redT = 0; g.showT = 0; g._named(); this._pips(); g.audio.ui();
     g.say(me.spec.name, 'yours now · its crew is out of it');
   }

@@ -113,7 +113,7 @@ class Game {
     this.rams = new Rams(RAM); this.aim = new Vector3(); this.layTo = this.dirNow; this.time = 0; const was = loadJSON('garrison3d.score'); this.score = [0, 1].map((i) => (was && was[i] > 0 ? Math.floor(was[i]) : 0)); this.state = 'ready'; this.reachM = small ? SEE.small : SEE.reach; haze(this.scene, this.reachM); this.showT = 0; this.stats = { fired: 0, hit: 0, px: 0, opened: 0, ...loadJSON('garrison3d.stats') }; this.logs = { dealt: [], taken: [] }; this.swapT = 0;
     this.plan = planOf(this.block, small ? 1.5 : 2); this.map = $('map'); this.chart = $('chart');
     this.controls = new Controls(this.view, {
-      playing: () => this.state === 'play', pause: () => this.pause(), mute: () => this.mute(), reset: () => { if (this.battle) { this.say('No way back', 'in a 5v5 you fight on from where you are'); return; } this.me.home(); this.look.yaw = this.start.angle; }, chart: () => this.unfold(), loose: (on) => document.body.classList.toggle('loose', on), beasts: () => { if (!this.tree.open) { this.beasts.toggle(!this.beasts.open); } }, tree: () => { if (!this.beasts.open) { this.tree.toggle(); } }, log: () => $('log').classList.toggle('shut'), gear: (by) => this._gear(by), throttle: () => { this.me.cruise = STOP; }, find: () => this._find(), zero: () => this._zero(), same: () => { if (this.live.waiting) { this.live.only(); } }, take: () => { if (this.battle && this.me.dead) { this.battle.ask(); } else if (this.live.asks) { this.live.now(); } else { this._mend(); } }, mend: () => this._mend(), shell: (i) => this._arm(i),
+      playing: () => this.state === 'play', pause: () => this.pause(), mute: () => this.mute(), reset: () => { if (this.battle) { this.say('No way back', 'in a 5v5 you fight on from where you are'); return; } this.me.home(); this.look.yaw = this.start.angle; }, chart: () => this.unfold(), loose: (on) => document.body.classList.toggle('loose', on), beasts: () => { if (!this.tree.open) { this.beasts.toggle(!this.beasts.open); } }, tree: () => { if (!this.beasts.open) { this.tree.toggle(); } }, log: () => $('log').classList.toggle('shut'), gear: (by) => this._gear(by), throttle: () => { this.me.cruise = STOP; }, sight: () => this._sight(), find: () => this._find(), zero: () => this._zero(), same: () => { if (this.live.waiting) { this.live.only(); } }, take: () => { if (this.battle && this.me.dead) { this.battle.ask(); } else if (this.live.asks) { this.live.now(); } else { this._mend(); } }, mend: () => this._mend(), shell: (i) => this._arm(i),
     });
     for (const id of ['go', 'curtain']) { $(id).addEventListener('click', (e) => { if (id === 'go' || e.target === $('curtain')) { e.stopPropagation(); this.play(); } }); }
     this.beasts = new Beasts(this); $('beastsGo').addEventListener('click', (e) => { e.stopPropagation(); this.beasts.toggle(true); }); $('logGo').addEventListener('click', () => $('log').classList.toggle('shut'));
@@ -333,7 +333,7 @@ class Game {
   /** News from the server while no pictures are drawn, as in a tab behind another: the battle goes on all the same. */
   unseen() {
     const b = this.battle, t = performance.now(), ms = t - this.last; if (!b || !b.net || this.loading || b.phase === 'done' || ms < 120 || !['play', 'paused'].includes(this.state)) { return; }
-    this.last = t; this.controls.rest(); this._catchUp(ms / 1000); this.fx.step(Math.min(0.1, ms / 1000), this.cam.position); this.trails.step(ms / 1000, this.shells);
+    this.last = t; if (document.hidden) { this.controls.rest(); } this._catchUp(ms / 1000); this.fx.step(Math.min(0.1, ms / 1000), this.cam.position); this.trails.step(ms / 1000, this.shells);
   }
 
   /** Show everything `k` of the way from the tick before to the last one. */
@@ -368,7 +368,7 @@ class Game {
     const scope = this.controls.scoped && !this.me.dead && !free;
     // put down, or in another tank, the sight goes back to its first step (the owner's wish); a look round doesn't put it down
     if (!this.controls.scoped || this.me.dead || this.zoomOf !== this.me.model) { this.zoom = this.opens; this.zoomOf = this.me.model; }
-    if (w) { if (this.inScope) { const was = this.zoom; this.zoom = clamp(this.zoom - w, 0, ZOOMS.length - 1); if (this.zoom !== was) { notch(this.audio); } } else { this.back = clamp(this.back + w * 1.2, ...BACK); } }
+    if (w) { if (scope) { const was = this.zoom; this.zoom = clamp(this.zoom - w, 0, ZOOMS.length - 1); if (this.zoom !== was) { notch(this.audio); } } else { this.back = clamp(this.back + w * 1.2, ...BACK); } }
     if (scope !== this.inScope) {
       // go on looking at the same spot from the other eye
       this.inScope = scope; document.body.classList.toggle('scoped', scope);
@@ -378,6 +378,9 @@ class Game {
     }
     this.scopeK = scope;
   }
+
+  /** Shift, or the button on a phone: the sight up or down. Knocked out you have none; asked for just as you climb into another tank, it is up there (Battle.take). */
+  _sight() { const { controls: c, me } = this; if (me.dead) { this.sightT = performance.now(); return; } c.toggled = !c.toggled; }
 
   /** Where you aim, and where you look: the same but for a look round. */
   get dirNow() { return this._dir(this.look.yaw, this.look.pitch); }

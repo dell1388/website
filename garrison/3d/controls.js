@@ -4,20 +4,30 @@ import { clamp } from './base/core/rng.js';
 const PATIENCE = 2200;                                                  // ms to go on asking for the mouse
 
 /**
- * The wheel, in steps: 1 towards you, -1 away. A notch of a wheel is one step. A touchpad, or a wheel that runs smoothly, sends one push in many small
- * pieces: the first is a step, and then one for every `px` more, until it has been still for `rest` ms or turns round.
+ * The wheel, in steps: 1 towards you, -1 away. A notch is a step, whatever mouse, browser, page zoom or scaling it comes through:
+ *
+ *   whole notches      most mice. A busy page gets several of them as one event, and they all count.
+ *   parts of a notch   a fine wheel. The first part is the step, the next comes a full notch on.
+ *   no notches at all  a touchpad, and most mice on a Mac. Pieces that come quicker than `stream` ms are one push: a step at once, then one for every `px`.
+ *
+ * A wheel that springs back a little when you let go has not been turned back: that takes `back`, a share of a notch.
  */
-const WHEEL = { px: 100, rest: 140 };
+const WHEEL = { px: 100, stream: 45, rest: 400, back: 0.4 };
 export class Wheel {
-  constructor() { this.at = -1e9; this.way = 0; this.sum = 0; }
-  turn(e, now = performance.now()) {
-    // with Shift held most browsers turn the wheel sideways
-    const side = Math.abs(e.deltaX) > Math.abs(e.deltaY), lines = e.deltaMode, d = side ? e.deltaX : e.deltaY, whole = side ? e.wheelDeltaX : e.wheelDeltaY, way = Math.sign(d); if (!way || (side && !e.shiftKey)) { return 0; }
-    const on = now - this.at < WHEEL.rest && way === this.way; this.at = now; this.way = way;
-    if (lines || (whole && whole % 120 === 0)) { this.sum = 0; return way; }
-    if (!on) { this.sum = 0; return way; }
-    this.sum += Math.abs(d); if (this.sum < WHEEL.px) { return 0; } this.sum = 0; return way;
+  constructor() { this.at = -1e9; this.way = 0; this.sum = 0; this.undo = 0; }
+  turn(e) {
+    // with Shift held most browsers turn the wheel sideways. What it counts in has to be read first: Firefox goes by that
+    const lines = e.deltaMode, side = !e.deltaY && e.shiftKey, d = side ? e.deltaX : e.deltaY, raw = Math.abs(side ? e.wheelDeltaX : e.wheelDeltaY) || 0, way = Math.sign(d), size = Math.abs(d); if (!way) { return 0; }
+    const gap = e.timeStamp - this.at; this.at = e.timeStamp;
+    if (lines) { return this._new(way) * Math.max(1, Math.round(size / 3)); }
+    const pad = raw && Math.abs(raw / size - 3) < 0.01;                          // three to the px: a touchpad, a Mac, or Firefox
+    if (!pad && raw && raw % 120 === 0) { return this._new(way) * (raw / 120); }
+    const part = pad ? size / WHEEL.px : raw ? raw / 120 : size / WHEEL.px, one = pad ? gap >= WHEEL.stream : part > 0.6 || gap >= WHEEL.rest;
+    if (way !== this.way && gap < (pad ? WHEEL.stream : WHEEL.rest) && part < 0.6) { this.undo += part; return this.undo < WHEEL.back ? 0 : this._new(way); }
+    this.undo = 0; if (one || way !== this.way) { this._new(way); this.sum = pad ? 0 : part > 0.6 ? 0 : part; return way; }
+    this.sum += part; if (this.sum < (pad ? 1 : 1.01)) { return 0; } this.sum = pad ? 0 : this.sum - 1; return way;
   }
+  _new(way) { this.way = way; this.sum = this.undo = 0; return way; }
 }
 
 export class Controls {
@@ -32,7 +42,7 @@ export class Controls {
       if (keys[e.code] && on.playing()) { e.preventDefault(); }
       if (e.repeat) { return; }
       this.keys.add(e.code); if (e.code === 'Space') { this.tap = true; }
-      if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight') && on.playing()) { this.toggled = !this.toggled; }
+      if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight') && on.playing()) { on.sight(); }
       if (e.code === 'Tab' && on.playing()) { on.chart(); }
       if (e.code === 'KeyX' && on.playing() && !this.touch) { this.free(); }
       if (e.code === 'KeyB') { on.beasts(); }
@@ -71,7 +81,8 @@ export class Controls {
       else if (this.noLock) { const x = e.clientX, y = e.clientY; if (this.last) { this.look[0] += x - this.last[0]; this.look[1] += y - this.last[1]; } this.last = [x, y]; this.edge = [x / innerWidth, y / innerHeight]; }
     });
     view.addEventListener('contextmenu', (e) => e.preventDefault());
-    view.addEventListener('wheel', (e) => { e.preventDefault(); this.wheel += this.roll.turn(e); }, { passive: false });
+    // while the game has the mouse the wheel is the game's too, whatever lies under the hidden pointer
+    addEventListener('wheel', (e) => { if (e.target !== view && !((this.locked || this.noLock) && on.playing())) { return; } e.preventDefault(); this.wheel += this.roll.turn(e); }, { passive: false });
     document.addEventListener('pointerlockchange', () => {
       const was = this.locked; this.locked = document.pointerLockElement === view;
       if (this.locked) { this.asking = null; this.waiting = this.noLock = false; this.had = true; this.look = [0, 0]; if (!on.playing() || this.loose) { this.locked = false; document.exitPointerLock(); } return; }
@@ -151,7 +162,7 @@ export class Controls {
     for (const k of ['touchend', 'touchcancel']) { fire.addEventListener(k, () => { this.firing = false; slide = null; }); }
     for (const id of ['map', 'chart']) { document.getElementById(id).addEventListener('touchstart', (e) => { e.preventDefault(); this.touch = true; this.on.chart(); }, { passive: false }); }
     for (const [id, f] of Object.entries({ tMend: () => this.on.mend(), tShell: () => this.on.shell(-1), tRange: () => this.on.find(), tZero: () => this.on.zero(), tUp: () => this.on.gear(1), tDown: () => this.on.gear(-1) })) { document.getElementById(id).addEventListener('touchstart', (e) => { e.preventDefault(); f(); }, { passive: false }); }
-    scope.addEventListener('touchstart', (e) => { e.preventDefault(); this.toggled = !this.toggled; }, { passive: false });
+    scope.addEventListener('touchstart', (e) => { e.preventDefault(); this.on.sight(); }, { passive: false });
   }
 
   /** Hands off. */
