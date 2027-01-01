@@ -7,6 +7,7 @@
  */
 import { Vector3 } from './vendor/three.js';
 import { KINDS } from './shells.js';
+import { QUICK } from './gunnery.js';
 
 /** All that can be tuned. Chances are per hit, times in seconds. */
 export const BREAK = {
@@ -87,7 +88,7 @@ export class Modules {
    * Returns what broke, and `more`: damage to add.
    */
   take(hit, r, p, d, b, rnd = Math.random) {
-    const m = this.tank.model3, T = m.d.track, W = m.d.wheels, out = { broke: [], more: 0 }, quick = b.by && b.by.reloadTime < 1;
+    const m = this.tank.model3, T = m.d.track, W = m.d.wheels, out = { broke: [], more: 0 }, quick = b.by && b.by.reloadTime < QUICK;
     for (const q of hit.thin) {
       if (!q.track) { continue; }
       const at = p.clone().addScaledVector(d, Math.max(0, q.t - hit.t)).applyMatrix4(m.inv.hull), end = at.x > W.x[0] + 0.1 || at.x < W.x[W.x.length - 1] - 0.1 || at.x > T.front[0] - 0.4;

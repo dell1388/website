@@ -13,7 +13,7 @@ import { M, DEEP, ray } from './block.js';
 import { Modules, BREAK } from './modules.js';
 import { Hulled } from './hulls.js';
 import { lays } from './laying.js';
-import { AIM, SPREAD, G, STOP } from './gunnery.js';
+import { AIM, SPREAD, QUICK, G, STOP } from './gunnery.js';
 import { SPOT } from './spotting.js';
 import { Vector3 } from './vendor/three.js';
 
@@ -220,9 +220,9 @@ const Bodied = (Base) => class extends Base {
     let r; do { r = 0.42 * Math.sqrt(-2 * Math.log(1 - Math.random())); } while (r > 1);
     const a = Math.random() * TAU, u = new Vector3(-d.z, 0, d.x).normalize(), v = u.clone().cross(d); r *= Math.tan(this.spread);
     d.addScaledVector(u, Math.cos(a) * r).addScaledVector(v, Math.sin(a) * r).normalize();
-    this.blooms.shot += AIM[this.model].shot * (this.reloadTime < 1 ? SPREAD.tap : 1);
+    this.blooms.shot += AIM[this.model].shot * (this.reloadTime < QUICK ? SPREAD.tap : 1);
     this.kickT = 1;
-    const rel = this.yaw, big = (this.spec.gun / 105) * (this.reloadTime < 1 ? 0.3 : 1);                // an autocannon taps
+    const rel = this.yaw, big = (this.spec.gun / 105) * (this.reloadTime < QUICK ? 0.3 : 1);                // an autocannon taps
     this.kick(Math.cos(rel) * 0.62 * big, -Math.sin(rel) * 0.75 * big);
     if (Math.abs(this.speed) > 8) { this.speed -= 6 * big * Math.cos(rel); }                                  // standing still, the brakes hold it
     return { p: o.clone(), v: d.clone().multiplyScalar(this.shellSpeed3), team: this.team, by: this, spec: this.spec, gun: this.spec.gun, ammo: this.round.ammo, skip: this.round.skip, round: this.round.round, pen: this.pen, damage: this.damage, life: 2.6, going: this.speed, mag: this.spec.clip ? this.mag : 0, from: o.clone(), tip, inside: tip.distanceTo(o) };
