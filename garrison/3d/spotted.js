@@ -18,6 +18,10 @@ import { Ghosts } from './ghosts.js';
 const DEG = 180 / Math.PI, LINE = { foe: '#e2521f', friend: '#2f93a3', px: 2.4 };
 /** s between two looks past the walls and trees at one tank: yours, and a bot's. In between only the angles and distances change. */
 const EVERY = { you: 0.12, crew: 0.3 };
+/** The line of fire to the tank you point at: s between two looks along it, and s without one before the line round the tank goes, so that it doesn't flicker at a corner. */
+const FIRE = { every: 0.1, hold: 0.25 };
+/** Where a shell might find it: [part, share of its length ahead or behind, height in m (for the turret, over its ring), share of its half width]. */
+const SPOTS = [['turret', 0, 0.4, 0], ['body', 0, 1.2, 0], ['body', 0.8, 1.1, 0], ['body', -0.8, 1.1, 0], ['body', 0.75, 0.8, 0.8], ['body', 0.75, 0.8, -0.8], ['body', -0.75, 0.8, 0.8], ['body', -0.75, 0.8, -0.8], ['turret', 0, 0.75, 0], ['body', 0, 1.3, 0.85], ['body', 0, 1.3, -0.85]];
 /** What of a tank has to be in the clear: turret, roof, both ends, both sides. */
 const PARTS = [['turret', [0, 0.5, 0]], ['turret', [0, 0.9, 0]], ['body', [3, 1.3, 0]], ['body', [-3, 1.3, 0]], ['body', [0, 1.4, 1.4]], ['body', [0, 1.4, -1.4]]];
 
@@ -103,12 +107,36 @@ export class Spotted {
     this.calm = this.swing < SPOT.look.steady.under ? this.calm + dt : 0;
   }
 
-  /** The tank under the crosshair; with the mouse set free, the one under the pointer. Failing one in the clear, one behind whatever is there, if it is `known`. */
+  /** The tank under the crosshair; with the mouse set free, the one under the pointer. Failing one in the clear, one behind whatever is there, if it is `known`. Only with a line of fire to it. */
   _pointed() {
     const { g } = this, free = g.controls.loose && this.at; if (!free && !g.dirNow) { return g.over; }
     const o = free ? g.cam.position : g._from(), d = free ? new Vector3((this.at[0] / innerWidth) * 2 - 1, 1 - (this.at[1] / innerHeight) * 2, 0.5).unproject(g.cam).sub(o).normalize() : g.dirNow;
     let hit = g.over; if (free) { const wall = ray(g.block, o, d, g.reachM); hit = this._first(o, d, wall ? wall.t : g.reachM, (f) => this.shows(f)); }
-    return hit && !hit.dead ? hit : this._first(o, d, g.reachM, (f) => this.known(f));
+    const f = hit && !hit.dead ? hit : this._first(o, d, g.reachM, (q) => this.known(q)); return f && this._open(f, o, d) ? f : null;
+  }
+
+  /**
+   * Is there a line of fire from your gun to any part of `f`? The owner's rule for the line round it (January 2027): what a shell goes through doesn't matter (trees,
+   * vines), what stops one does (houses, walls, hills, other tanks and wrecks). Which is which is what the shells themselves go by (leg in crews.js). Where the gun points, how far
+   * it lifts and how a shell drops don't come into it. `o`, `d`: the line you point along.
+   */
+  _open(f, o, d) {
+    const now = performance.now() / 1000; let q = this.fire; if (!q || q.f !== f) { q = this.fire = { f, due: 0, ok: -9, last: null }; }
+    if (now >= q.due) {
+      q.due = now + FIRE.every; const at = f.model3.plateAt(o, d), { f: ahead, b: behind, hw } = f.model3.d.foot, place = ([part, x, y, z]) => f.model3.point(part, part === 'body' ? [x > 0 ? x * ahead : x * behind, y, z * hw] : [x, y, z]);
+      // the spot you point at, the one that was in the clear last time, and then the rest
+      const ok = (at && this._reaches(f, new Vector3(o.x, o.y, o.z).addScaledVector(d, at.t + 0.1))) || (q.last && this._reaches(f, place(q.last))) || (q.last = SPOTS.find((s) => s !== q.last && this._reaches(f, place(s))) || null);
+      if (ok) { q.ok = now; }
+    }
+    return now - q.ok <= FIRE.hold;
+  }
+
+  /** Would a shell from your gun, flying straight at `p`, get to `f`? */
+  _reaches(f, p) {
+    const { g } = this, from = g.seat.model3.point('gun', [0, 0, 0]), d = p.sub(from).normalize(), h = f.model3.plateAt(from, d); if (!h || ray(g.block, from, d, h.t)) { return false; }
+    // one in the way that your side hasn't noticed isn't given away by it
+    const t = this._first(from, d, h.t - 0.01, (q) => q !== f && this.shows(q)); if (t) { return false; }
+    return !!g.battle || !g.garage.list.some((q) => { const k = q.near && q.model3.plateAt(from, d); return k && k.t < h.t; });
   }
 
   /** The nearest tank on that line that `may` be found, no farther than `t` m. */

@@ -106,7 +106,7 @@ Cruise control is `CRUISE` there: R and F go up and down its steps, W, S or a pu
 
 How you see the enemy is `3d/spotting.js`: for each enemy tank one number from 0 to 1 that your whole side shares, and four levels of it (a shimmer, a grey shape, the tank with a round mark, the tank with its class and
 numbers). Every figure of it is in `SPOT` there, apart from each tank's own `camo`, `view` (m) and `cls` in `3d/base/content/tanks.js`; the marks of the classes are the owner's pick (`CLASSES`). `3d/spotted.js` works out who looks at what,
-`3d/ghosts.js` draws a tank that is only half seen. In a battle between players each browser says what its own tanks see and the server keeps the number for each side, by the same file, and tells only that side. `calculator: true` brings back
+`3d/ghosts.js` draws a tank that is only half seen. The tank you point at gets a line round it, through anything, if a shell from your gun could get to some part of it (`_open`; trees don't stop one). In a battle between players each browser says what its own tanks see and the server keeps the number for each side, by the same file, and tells only that side. `calculator: true` brings back
 the words and colors that said whether a shell would go through. Test: `node garrison-live/test_spotting.mjs`.
 
 How the crews see, you and each other, goes by the same rules and figures (`watch`, `3d/spotted.js`): the view range of their own tank, camouflage, walls, hills and leaves. But each keeps to what it has spotted itself, it tells nobody, and it
