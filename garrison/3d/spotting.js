@@ -49,11 +49,11 @@ export const SPOT = {
 };
 
 /**
- * The marks over a tank and on the map, in a box from -10 to 10. The owner picked these (December 2026, "for now"): a triangle in three pieces, a square
- * in four, a hexagon in six, and for a destroyer the triangle point down. The gaps are twice as wide as they were drawn, or they would close at this size.
+ * The marks over a tank and on the map, in a box from -10 to 10. The owner picked these (December 2026; the bars on January 1, 2027, as light tanks and
+ * destroyers were too much alike): two bars, a square in four pieces, a hexagon in six, and for a destroyer a triangle in three, point down. Gaps are 2 wide: thinner ones close at this size.
  */
 export const CLASSES = {
-  light: { name: 'light tank', path: 'M1 -5.63L7.5 5.63L1 1.88ZM6.5 7.36L-6.5 7.36L0 3.61ZM-1 1.88L-7.5 5.63L-1 -5.63Z' },
+  light: { name: 'light tank', path: 'M-5.5 -8H-1V8H-5.5ZM1 -8H5.5V8H1Z' },
   medium: { name: 'medium tank', path: 'M6.95 1L6.95 6.95L1 6.95L1 1ZM-1 1L-1 6.95L-6.95 6.95L-6.95 1ZM-6.95 -6.95L-1 -6.95L-1 -1L-6.95 -1ZM1 -6.95L6.95 -6.95L6.95 -1L1 -1Z' },
   heavy: { name: 'heavy tank', path: 'M7.87 1L7.87 4.54L4.8 6.32L1.73 1ZM3.07 7.32L0 9.09L-3.07 7.32L0 2ZM-1.73 1L-4.8 6.32L-7.87 4.54L-7.87 1ZM-1.73 -1L-7.87 -1L-7.87 -4.55L-4.8 -6.32ZM0 -9.09L3.07 -7.32L0 -2L-3.07 -7.32ZM4.8 -6.32L7.87 -4.54L7.87 -1L1.73 -1Z' },
   td: { name: 'tank destroyer', path: 'M-1 -1.88L-1 5.63L-7.5 -5.63ZM-6.5 -7.36L6.5 -7.36L0 -3.61ZM7.5 -5.63L1 5.63L1 -1.88Z' },
