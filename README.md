@@ -110,7 +110,7 @@ numbers). Every figure of it is in `SPOT` there, apart from each tank's own `cam
 the words and colors that said whether a shell would go through. Test: `node garrison-live/test_spotting.mjs`.
 
 How the crews see, you and each other, goes by the same rules and figures (`watch`, `3d/spotted.js`): the view range of their own tank, camouflage, walls, hills and leaves. But each keeps to what it has spotted itself, it tells nobody, and it
-only fires at a tank it has made out for what it is (V3), or that has hit it, from however far off. A half-seen one, or the flash of a gun, it goes to look at. Outside the 5v5 a crew has a limit of its own besides (`sight`, `3d/base/entities/enemy.js`).
+only fires at a tank it has made out for what it is (V3), or, outside the 5v5, that has hit it, from however far off. A bot in the 5v5 that is hit by somebody it hasn't spotted only knows the direction: it looks that way for 3 s, zoomed in to 2x, and if it still spots nobody it makes for the nearest cover from there and waits 7 s (`HIT` in `3d/bots.js`). A half-seen one, or the flash of a gun, it goes to look at. Outside the 5v5 a crew has a limit of its own besides (`sight`, `3d/base/entities/enemy.js`).
 In the sight, leaves, vines and grass close to your tank aren't drawn (`THIN`, `3d/country.js`); they hide tanks all the same.
 Hills are in `3d/hills.js`, the forest's mountain (`MOUNTAIN`) with them; its crags past the map's edge are `3d/peak.js`. Crews may be
 moved freely in `ENEMIES`, but `clearings` in the same file holds the ground the ruins were laid out round: changing that moves houses.
