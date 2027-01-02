@@ -6,7 +6,8 @@
  * says what it is (live.js). Then each picture: what is drawn of it (ghosts.js for a tank that is only half seen), and which has a line round it.
  *
  * And the other way round, by the same rules: what each crew makes of the tanks it is up against (watch). That is its own alone, nobody tells it: a
- * tank is only fired at by a crew that has itself seen it for what it is (V3), or that it has just hit.
+ * tank is only fired at by a crew that has itself seen it for what it is (V3); outside the 5v5 also by one it has just hit. A bot that is hit only looks
+ * where that came from, a little zoomed in (bots.js, HIT).
  *
  * Left on each tank: `v`; `lvl`, 0 to 4; `visible`, seen for what it is (V3 and up); `hpSeen`, the share of its health your side last saw; `seenT`, `seenAt`.
  */
@@ -14,6 +15,7 @@ import { Vector3 } from './vendor/three.js';
 import { M, ray } from './block.js';
 import { SPOT, Track, best, level, areaOf, observability, revealed, spotFar, closeness, attention } from './spotting.js';
 import { Ghosts } from './ghosts.js';
+import { angleDelta } from './base/core/rng.js';
 
 const DEG = 180 / Math.PI, LINE = { foe: '#e2521f', friend: '#2f93a3', px: 2.4 };
 /** s between two looks past the walls and trees at one tank: yours, and a bot's. In between only the angles and distances change. */
@@ -81,7 +83,10 @@ export class Spotted {
     if (g.time >= q.due || (f.firedAt > q.at)) { q.due = g.time + (own ? EVERY.you : EVERY.crew); this._past(q, by, f, eye); }
     if (!q.share) { return none; }
     const b = observability({ camo: f.spec.camo || 0, area: q.area * q.share, run: Math.abs(f.speed) / f.maxSpeed, still: f.restT, shot: fresh, veil: q.veil });
-    if (!own) { const c = closeness(d, spotFar(spec.view, 1, b)); return { rate: c * SPOT.look.crew, sees: c > 0, reveal: d < revealed(b), line: true }; }
+    if (!own) {
+      const h = by.hitBy, turn = h ? Math.abs(angleDelta(by.turret, Math.atan2(f.y - by.y, f.x - by.x))) * DEG : 180, there = turn < SPOT.look.edge, zoom = there ? SPOT.look.hit.zoom : 1;
+      const c = closeness(d, spotFar(spec.view, zoom, b)); return { rate: c * (there ? Math.max(SPOT.look.crew, attention({ off: turn, zoom, calm: h.on, alert: true, kmh: by.speed * 0.45 })) : SPOT.look.crew), sees: c > 0, reveal: d < revealed(b), line: true };
+    }
     // through the sight only what is in the picture is brought closer; the rest is what the corner of an eye makes of it
     const at = new Vector3(mid.x, mid.y + 1.3, mid.z), s = at.clone().project(g.cam), inside = s.z < 1 && s.z > -1 && Math.abs(s.x) < 1.04 && Math.abs(s.y) < 1.04, zoom = inside ? own.zoom : 1;
     const c = closeness(d, spotFar(spec.view, zoom, b)), off = !inside && own.zoom > 1 ? 180 : Math.acos(Math.min(1, Math.max(-1, at.sub(own.p).normalize().dot(own.d)))) * DEG;

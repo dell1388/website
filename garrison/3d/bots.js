@@ -64,6 +64,12 @@ const KINDS = {
 const PIKE = new Set(['is3', 'is7']);
 /** s it goes on reckoning with a tank it no longer sees. */
 const MEMORY = 22;
+/**
+ * Hit by somebody it hasn't spotted, it only knows which way the shell came. It turns its sight there, a little zoomed in (SPOT.look.hit), and looks for so many s
+ * (`looks`; at most twice that, the turning included). Whom it spots that way it fights; if nobody, it makes for the nearest place that can't be seen from over there,
+ * within `within` m if there is one, and waits `stays` s. In the open, with nothing to hide behind within the second of them, it gets on with its route for `runs` s, whoever goes on hitting it. The owner's wish (January 2027): before, it fired back from any distance. `hurt`: with less of its health than that it doesn't stop to look.
+ */
+const HIT = { looks: 3, hurt: 0.3, within: [70, 170], runs: 15, stays: 7, most: 35, off: 0.05 };
 /** What a tank shows, for a quick look: hull, turret. */
 const HULL = 1.0, TOP = 2.15, EYE = 2.3, GUN = 1.9;
 const VEIL = 6;                                                              // this many trees in the way hide a tank (crews.js)
@@ -81,7 +87,7 @@ export class Bot extends Foe {
     this.dry = this.maxSpeed; if (ground.ground.deep) { this.wades = (spec.ford || 0) >= ground.ground.deep; }                    // a river it can stand in anywhere, or one it keeps to the fords of
     this.sight3 = spec.view; this.team = side; this.ally = side === 'ally'; this.reload = 0; this.way = way; this.stat = { damage: 0, kills: 0 }; this.left = spec.clip ? spec.clip.size : 0;
     this.quarry = null; this.known = new Map(); this.clock = 0; this.turnOf = n; this.glanceT = Math.random() * 0.15; this.weighT = 0; this.gridT = 0; this.good = 0; this.dull = 0; this.next = null;
-    this.spot = null; this.hide = null; this.ducked = false; this.planT = Math.random() * 0.5; this.over = null; this.stayT = 0; this.sure = 0; this.notice = 1;
+    this.hitBy = null; this.spot = null; this.hide = null; this.ducked = false; this.planT = Math.random() * 0.5; this.over = null; this.stayT = 0; this.sure = 0; this.notice = 1;
     // its plan, from its own end of the field: three to choose from by where it stands, and there it goes on to when it is through. A map that isn't the same from both ends has a set for each
     const west = this.x < ground.world.pxW / 2, own = ground.routes[west ? 'west' : 'east'], k = west || own ? 1 : -1, side3 = clamp(Math.round(((this.y / M - ground.world.pxH / M / 2 - (ground.routes.mid || 0)) * k) / (own ? 50 : 70)), -1, 1) + 1;
     this.legs = (own || ground.routes)[way.plan][side3].map(([x, z]) => ({ x: x * k * M + ground.world.pxW / 2, y: z * k * M + ground.world.pxH / 2 })); this.leg = 0;
@@ -95,8 +101,23 @@ export class Bot extends Foe {
   /** It sees `t` now, or has just been hit by it. */
   _note(t, sees) { const k = this.known.get(t) || this.known.set(t, {}).get(t); k.x = t.x; k.y = t.y; k.vx = t.vx || 0; k.vy = t.vy || 0; k.angle = t.angle; k.at = this.clock; if (sees) { k.seen = this.clock; } return k; }
 
-  /** Somebody hit it. */
-  rouse(by) { if (this.dead || !by || by.dead) { return; } const was = this.known.get(by); this._note(by, false); super.rouse(by); this.hitT = this.clock; if (!this.seen) { this.quarry = by; } if (!was || !this.spot || !this.hide) { this.planT = Math.min(this.planT, 0.1); } }
+  /** Somebody hit it. One it has spotted it knows; of anybody else it only gets the direction. */
+  rouse(by) {
+    if (this.dead || !by || by.dead) { return; } const was = this.known.get(by); this.hitT = this.clock; this.alert = Math.max(this.alert, 6);
+    if (this.spies(by) || far(this, by) < 12) { this._note(by, false); if (!this.seen) { this.quarry = by; } if (!was || !this.spot || !this.hide) { this.planT = Math.min(this.planT, 0.1); } return; }
+    if (this.clock < (this.runT || 0)) { return; }
+    const a = Math.atan2(by.y - this.y, by.x - this.x) + (Math.random() - 0.5) * 2 * HIT.off, old = this.hitBy, from = this._whence(a), q = this.hitBy = { t: by, a, from, t0: this.clock, on: 0, there: 0, at: { x: this.x, y: this.y } };
+    if (old) { q.t0 = old.t0; q.on = old.on; if (old.list) { if (old.to && !old.there && Math.abs(angleDelta(old.a, a)) < 0.5) { Object.assign(q, { list: old.list, i: old.i, best: old.best, to: old.to, from: old.from }); } else { q.on = 99; q.from = [...from, ...old.from.slice(0, 2)]; } } }
+    if (!was || this.clock - (was.seen ?? -99) > 6) { const k = was || this.known.set(by, {}).get(by); Object.assign(k, { x: from[0].x * M, y: from[0].z * M, vx: 0, vy: 0, angle: a + Math.PI }); } this.known.get(by).at = this.clock; if (!this.seen) { this.quarry = by; }
+  }
+
+  /** Where over there, in the direction `a`, a shell can have come from: places with a clear line to it. First the likeliest: just past what it can see. */
+  _whence(a) {
+    const g = this.block.ground, w = this.world, x0 = this.x / M, z0 = this.y / M, y0 = g.height(x0, z0) + TOP, c = Math.cos(a), s = Math.sin(a), all = [];
+    for (let d = 40; d < 900; d += 20) { const x = x0 + c * d, z = z0 + s * d; if (x < 4 || z < 4 || x > w.pxW / M - 4 || z > w.pxH / M - 4) { break; } const y = g.height(x, z); if (this._open(x0, y0, z0, x, y + EYE, z)) { all.push({ x, y, z, d }); } }
+    if (!all.length) { const d = this.sight3, x = clamp(x0 + c * d, 4, w.pxW / M - 4), z = clamp(z0 + s * d, 4, w.pxH / M - 4); return [{ x, y: g.height(x, z), z, d }]; }
+    const one = all.find((o) => o.d > this.sight3 * 0.9) || all[all.length - 1], end = all[all.length - 1], mid = all[(all.indexOf(one) + all.length - 1) >> 1]; return [...new Set([one, mid, end])];
+  }
 
   /** Told where to look, when nothing has happened for a while. */
   hear(p) { if (this.dead || this.seen) { return; } const t = this.rivals.filter((r) => !r.dead).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0]; if (t) { this._note(t, false); this.quarry = t; this.stayT = 0; this.planT = 0; } }
@@ -259,7 +280,7 @@ export class Bot extends Foe {
     const lame = this.inside.lame && threats.length ? { mode: 'hold', face: this._face(Math.atan2(threats[0][1].y - this.y, threats[0][1].x - this.x)) } : null;
     // about to be loaded with somebody in its sights: without a turret it has to turn to them, and a long shot is better from a halt. If the gun can't dip or lift to them there is no use in that: it has to find another place
     const halt = sees && this.open && !(this.short > 0.02) && this.due < 0.9 && (this.spec.fixedTurret || (!this.way.slides && this.reloadTime * this.loads > 3 && far(this, player) > 80)) ? { mode: 'hold', face: Math.atan2(player.y - this.y, player.x - this.x) } : null;
-    this._applyDrive(dt, lame || halt || (threats.length ? this._fight(dt, threats) : this._march(dt)));
+    this._applyDrive(dt, lame || halt || this._struck(dt) || (threats.length ? this._fight(dt, threats) : this._march(dt)));
     return this._lay(dt, player, mark, threats);
   }
 
@@ -280,6 +301,47 @@ export class Bot extends Foe {
     const d = Math.hypot(p.x - this.x, p.y - this.y), off = Math.abs(angleDelta(this.angle, Math.atan2(p.y - this.y, p.x - this.x)));
     if (d < 34 * M && off > 1.75 && this.alert > 0 && clearLine(this.world, this.x, this.y, p.x, p.y, 14)) { return { x: p.x, y: p.y, mode: 'back', speed: 0.42 }; }
     return { x: p.x, y: p.y, mode: 'go', speed };
+  }
+
+  /** Can't it be seen at (x, z) from `o`? The ground, the walls, a wood. */
+  _hidden(x, z, o) {
+    const y = this.block.ground.height(x, z) + TOP; if (!this._open(o.x, o.y + EYE, o.z, x, y, z)) { return true; }
+    const e = new Vector3(o.x, o.y + EYE, o.z), v = new Vector3(x, y, z).sub(e), l = v.length(); return this.block.trees.veil(e, v.normalize(), l) >= VEIL;
+  }
+
+  /** Places all round it from `r` to `most` m off: [x, z, how far]. */
+  _rings(r, most) {
+    const l = [], x = this.x / M, z = this.y / M; for (; r <= most; r += r < 24 ? 6 : 10) { const n = r ? Math.min(14, 5 + Math.round(r / 5)) : 1, a0 = Math.random() * TAU; for (let i = 0; i < n; i++) { const a = a0 + (i / n) * TAU; l.push([x + Math.cos(a) * r, z + Math.sin(a) * r, r]); } }
+    return l;
+  }
+
+  /** Hit from somewhere, and it doesn't know by whom (HIT): look that way, then out of the way. Null if it has something better to do. */
+  _struck(dt) {
+    const q = this.hitBy, done = () => { this.hitBy = null; this.planT = Math.min(this.planT, 0.1); return null; }; if (!q) { return null; }
+    if (q.t.dead || this.spies(q.t) || this.clock - q.t0 > HIT.most) { return done(); } if (this.seen) { return null; }
+    const still = { mode: 'hold', face: this._face(q.a) };
+    if (!q.list) {
+      if (Math.abs(angleDelta(this.turret, q.a)) < 0.15) { q.on += dt; } if (q.on < HIT.looks && this.clock - q.t0 < HIT.looks * 2 && this.hp > this.maxHp * HIT.hurt) { return still; }
+      q.list = this._rings(0, HIT.within[0]); q.i = 0;
+    }
+    // the nearest first, a few a tick, until what is left is farther off than the best is worth
+    for (let n = 5; n > 0 && q.i < q.list.length; n--) {
+      const [x, z, r] = q.list[q.i++], nav = this.world.nav; if (q.best && q.best.s >= -r) { q.i = q.list.length; break; }
+      if (!nav.passable(Math.floor((x * M) / TILE), Math.floor((z * M) / TILE)) || !this._hidden(x, z, q.from[0])) { continue; }
+      const c = -Math.sin(q.a) * 2.2, d = Math.cos(q.a) * 2.2; let s = -r; for (const k of [-1, 1]) { if (!this._hidden(x + c * k, z + d * k, q.from[0])) { s -= 12; } } for (const o of q.from.slice(1)) { if (!this._hidden(x, z, o)) { s -= 18; } }
+      for (const f of this.friends) { if (f !== this && !f.dead && Math.hypot(f.x / M - x, f.y / M - z) < 9) { s -= 20; } }
+      for (const [t, k] of this.known) { if (t !== q.t && !t.dead && this.clock - (k.seen ?? -99) < 8 && !this._hidden(x, z, { x: k.x / M, y: this.block.ground.height(k.x / M, k.y / M), z: k.y / M })) { s -= 25; } }
+      if (!q.best || s > q.best.s) { q.best = { s, x: x * M, y: z * M }; }
+    }
+    if (q.i >= q.list.length && !q.best && !q.wide) { q.wide = true; q.i = 0; q.list = this._rings(HIT.within[0] + 10, HIT.within[1]); } if (q.i < q.list.length) { return still; }
+    // nowhere to go: on with what it was about, and quickly
+    if (!q.best) { this.known.delete(q.t); this.runT = this.clock + HIT.runs; this.spot = this.hide = this.over = null; return done(); } q.to ||= q.best;
+    if (q.there || Math.hypot(q.to.x - this.x, q.to.y - this.y) < 2.6 * M) { q.there += dt; if (q.there > HIT.stays) {
+        // out again, and not to where it was hit. The first time it goes looking, the next it gets on with its route
+        const k = this.known.get(q.t), p = this.pinned, again = p && p.t === q.t && this.clock - p.at < 60; (this.poor ||= []).unshift({ x: q.at.x, y: q.at.y, at: this.clock }); this.poor.length = Math.min(this.poor.length, 4); this.pinned = { t: q.t, at: this.clock };
+        if (again) { this.known.delete(q.t); this.spot = this.hide = this.over = null; } else if (k) { k.at = this.clock; } return done();
+      } return still; }
+    return this._to(q.to, 1);
   }
 
   /** Somebody is about. */
@@ -315,7 +377,7 @@ export class Bot extends Foe {
   /** Where the gun goes, and whether this is the moment. */
   _lay(dt, t, mark, threats) {
     let aim; const sees = !!mark, k = threats.length ? threats[0][1] : null;
-    if (sees) { aim = Math.atan2(mark.y - this.y, mark.x - this.x); } else if (k) { this.sweep += dt * 1.1; aim = Math.atan2(k.y - this.y, k.x - this.x) + Math.sin(this.sweep) * Math.min(0.5, (this.clock - k.at) * 0.05); } else { this.sweep += dt * 0.55; aim = this.angle + Math.sin(this.sweep) * 0.75; }
+    if (sees) { aim = Math.atan2(mark.y - this.y, mark.x - this.x); } else if (this.hitBy) { this.sweep += dt * 1.1; aim = this.hitBy.a + Math.sin(this.sweep) * 0.1; } else if (k) { this.sweep += dt * 1.1; aim = Math.atan2(k.y - this.y, k.x - this.x) + Math.sin(this.sweep) * Math.min(0.5, (this.clock - k.at) * 0.05); } else { this.sweep += dt * 0.55; aim = this.angle + Math.sin(this.sweep) * 0.75; }
     if (this.spec.fixedTurret) { this.fixedTurn = clamp(angleDelta(this.angle, aim + (this.skew || 0)) * 4, -1, 1); if (!sees && !k) { this.fixedTurn *= 0.3; } this.turret = this.angle; } else { const step = (this.alert > 0 ? 2.8 : 1.2) * dt; this.turret = (this.turret + clamp(angleDelta(this.turret, aim), -step, step) + TAU * 2) % TAU; }
     if (this.reload > 0) { this.reload -= dt; }
     if (!sees || this.spotT < this.notice || this.reload > 0 || this.layT > 0) { this.sure = 0; return null; }

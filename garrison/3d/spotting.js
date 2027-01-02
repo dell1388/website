@@ -39,6 +39,7 @@ export const SPOT = {
     pace: 400,                                                    // km/h of your own that would leave nothing of it
     most: 1.5,
     crew: 0.4,                                                    // a bot of yours, wherever its gun points
+    hit: { zoom: 2 },                                             // a bot in the 5v5 that was hit and doesn't know by whom (bots.js, HIT): it looks where its gun points, as you would through the sight
   },
   /** V a second at best; s it stays with nobody seeing the tank; V a second it loses after that. */
   grow: 1.6, hold: 0.5, fall: 0.35,
