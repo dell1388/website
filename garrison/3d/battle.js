@@ -20,6 +20,7 @@ import { PLAYER_TANKS } from './base/content/tanks.js';
 import { TILE } from './base/world/world.js';
 import { enter, leave } from './stage.js';
 import { MAPS } from './maps.js';
+import { CLASSES } from './spotting.js';
 import { loadJSON, saveJSON } from './base/core/storage.js';
 
 const $ = (id) => document.getElementById(id);
@@ -30,6 +31,9 @@ const HOW = { shot: 'shot', blast: 'blew up', ram: 'rammed', fire: 'burned' };
 
 /** All in seconds: before the start, the whole of it, how long it goes on once it is decided, and how quiet it may get before crews are told where to look. */
 export const TIME = { ready: 5, fight: 480, over: 3.5, quiet: 30 };
+
+/** The mark of a tank's class, as over the tanks and on the map. */
+const mark = (t) => { const ns = 'http://www.w3.org/2000/svg', e = document.createElementNS(ns, 'svg'), p = document.createElementNS(ns, 'path'); e.setAttribute('viewBox', '-10 -10 20 20'); e.setAttribute('class', 'cls'); p.setAttribute('d', CLASSES[t.spec.cls].path); e.append(p); return e; };
 
 export const tierOf = (id) => TREE[nationOf(id)].indexOf(id);
 const mix = (list) => { const a = [...list]; for (let i = a.length - 1; i > 0; i--) { const k = Math.floor(Math.random() * (i + 1)); [a[i], a[k]] = [a[k], a[i]]; } return a; };
@@ -185,8 +189,20 @@ export class Battle {
 
   /* ---------------------------------------------------------------- what is said */
 
-  /** Ten marks over the picture, one a tank. */
-  _pips() { for (const [id, side] of [['usPips', this.us], ['themPips', this.them]]) { $(id).replaceChildren(...side.map((t) => { const e = document.createElement('i'); e.className = `${t.dead ? 'out' : ''}${t === this.g.me || t.human ? ' me' : ''}`; e.title = t.spec.name; return e; })); } }
+  /** Ten marks over the picture, one a tank: what class it is, and whether it still fights. */
+  _pips() { for (const [id, side] of [['usPips', this.us], ['themPips', this.them]]) { $(id).replaceChildren(...side.map((t) => { const e = document.createElement('i'); e.className = `${t.dead ? 'out' : ''}${t === this.g.me || t.human ? ' me' : ''}`; e.title = `${t.spec.name}, ${CLASSES[t.spec.cls].name}${t.dead ? ', knocked out' : ''}`; e.append(mark(t)); return e; })); } }
+
+  /** Both teams as lists, the most damage on top, into two boxes: while Tab is held, and at the end. */
+  list(...ids) {
+    const el = (tag, text, cls) => { const e = document.createElement(tag); e.textContent = text; if (cls) { e.className = cls; } return e; };
+    [['Your team', this.us], ['Theirs', this.them]].forEach(([name, side], i) => {
+      const rows = [...side].sort((a, b) => b.stat.damage - a.stat.damage);
+      $(ids[i]).replaceChildren(el('b', name, 'head'), el('b', 'damage', 'head'), el('b', 'kills', 'head'), ...rows.flatMap((t) => {
+        const c = `${t.team === 'player' ? 'me' : ''}${t.dead ? ' out' : ''}`, who = el('span', '', c); who.append(mark(t), t.team === 'player' ? `${t.spec.name} (you)` : t.person ? `${t.spec.name} (a player)` : t.spec.name);
+        return [who, el('span', Math.round(t.stat.damage).toLocaleString('en-US'), c), el('span', `${t.stat.kills}`, c)];
+      }));
+    });
+  }
 
   paint() {
     const s = Math.ceil(this.phase === 'ready' ? this.t : this.left), text = this.phase === 'ready' ? `${s}` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, el = $('clock');
@@ -194,16 +210,15 @@ export class Battle {
   }
 
   _result() {
-    const { g } = this, q = this.tally, el = (tag, text, cls) => { const e = document.createElement(tag); e.textContent = text; if (cls) { e.className = cls; } return e; };
+    const { g } = this, q = this.tally;
     $('resultWord').textContent = this.word; $('resultWhy').textContent = `${this.why} · ${q.won} won, ${q.lost} lost${q.drawn ? `, ${q.drawn} drawn` : ''} so far`;
-    const table = (id, name, side) => { const rows = [...side].sort((a, b) => b.stat.damage - a.stat.damage); $(id).replaceChildren(el('b', name, 'head'), el('b', 'damage', 'head'), el('b', 'kills', 'head'), ...rows.flatMap((t) => { const c = `${t.team === 'player' ? 'me' : ''}${t.dead ? ' out' : ''}`; return [el('span', t.team === 'player' ? `${t.spec.name} (you)` : t.person ? `${t.spec.name} (a player)` : t.spec.name, c), el('span', Math.round(t.stat.damage).toLocaleString('en-US'), c), el('span', `${t.stat.kills}`, c)]; })); };
-    table('usTable', 'Your team', this.us); table('themTable', 'Theirs', this.them);
+    this.list('usTable', 'themTable');
     g.pause(); document.body.classList.add('settled'); $('result').classList.remove('hidden'); $('again').focus({ preventScroll: true });
   }
 
   /** Everything back as it was before. */
   end() {
-    this._own(); this.watch = null; this._prompt(); const { g } = this, { me } = g; for (const b of g.crews) { b.inside.clear(); b.model3.root.visible = false; b.tag.el.remove(); b.tag.arrow.remove(); }
+    this._own(); this.watch = null; this._prompt(); const { g } = this, { me } = g; g.list(false); for (const b of g.crews) { b.inside.clear(); b.model3.root.visible = false; b.tag.el.remove(); b.tag.arrow.remove(); }
     this.feed = []; $('feed').replaceChildren(); this.ground.clear(); leave(g); g.foes = this.kept.foes; g.allies = []; g.tanks = this.kept.tanks; g.logs = this.kept.logs; g._list('dealt'); g._list('taken');
     g.battle = null; g.shells = []; g.fx.douse(); g.pads.all.visible = true; me.spawn = g.start; me.block = g.block; me.world = g.block.world; me.slower = SOLO; this._home(); me.shield = 2;
     document.body.classList.remove('battle', 'settled'); $('result').classList.add('hidden'); g.fit();

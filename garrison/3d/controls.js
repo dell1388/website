@@ -44,7 +44,8 @@ export class Controls {
       if (keys[e.code] && on.playing()) { e.preventDefault(); }
       if (e.repeat) { return; }
       this.keys.add(e.code); if (e.code === 'Space') { this.tap = true; }
-      if (e.code === 'Tab' && on.playing()) { on.chart(); }
+      if (e.code === 'Tab' && on.playing()) { on.teams(true); }
+      if (e.code === 'KeyM' && on.playing()) { on.chart(); }
       if (e.code === 'KeyX' && on.playing() && !this.touch) { this.free(); }
       if (e.code === 'KeyB') { on.beasts(); }
       if (e.code === 'KeyT') { on.tree(); }
@@ -53,7 +54,7 @@ export class Controls {
       if (e.code === 'KeyG' && on.playing()) { on.same(); }
       if (/^Digit[1-4]$/.test(e.code) && on.playing()) { on.shell(+e.code[5] - 1); }
       if (e.code === 'KeyQ' && on.playing()) { on.shell(-1); }
-      if (e.code === 'KeyM') { on.mute(); }
+      if (e.code === 'KeyN') { on.mute(); }
       if (e.code === 'KeyY' && on.playing()) { on.reset(); }
       if (e.code === 'KeyV' && on.playing()) { on.zero(); }
       if (e.code === 'KeyR' && on.playing()) { on.gear(1); }
@@ -61,7 +62,7 @@ export class Controls {
       if ((e.code === 'KeyW' || e.code === 'KeyS') && on.playing()) { on.throttle(); }
       if ((e.code === 'Escape' || e.code === 'KeyP') && !this.locked) { on.pause(); }
     });
-    addEventListener('keyup', (e) => { this.keys.delete(e.code); if (e.code === 'KeyZ') { this.hold = false; } if (e.code === 'KeyX' && this.loose) { this.take(); } });
+    addEventListener('keyup', (e) => { this.keys.delete(e.code); if (e.code === 'KeyZ') { this.hold = false; } if (e.code === 'Tab') { on.teams(false); } if (e.code === 'KeyX' && this.loose) { this.take(); } });
     addEventListener('blur', () => { this.keys.clear(); this.firing = this.hold = false; if (!this.touch && on.playing()) { this.setLoose(false); on.pause(); } });
     // while you play the mouse is the gun's: no menu, no selecting, dragging or scrolling by the middle button, and its side buttons don't leave the page
     const mute = (e) => { if (on.playing()) { e.preventDefault(); } }; for (const k of ['contextmenu', 'selectstart', 'dragstart', 'auxclick']) { document.addEventListener(k, mute); }
@@ -161,6 +162,7 @@ export class Controls {
     fire.addEventListener('touchmove', (e) => { e.preventDefault(); const t = e.changedTouches[0]; if (slide) { this.look[0] += (t.clientX - slide.x) * 1.7; this.look[1] += (t.clientY - slide.y) * 1.7; slide = { x: t.clientX, y: t.clientY }; } }, { passive: false });
     for (const k of ['touchend', 'touchcancel']) { fire.addEventListener(k, () => { this.firing = false; slide = null; }); }
     for (const id of ['map', 'chart']) { document.getElementById(id).addEventListener('touchstart', (e) => { e.preventDefault(); this.touch = true; this.on.chart(); }, { passive: false }); }
+    document.getElementById('fight').addEventListener('touchstart', (e) => { e.preventDefault(); this.touch = true; this.on.teams(); }, { passive: false });
     for (const [id, f] of Object.entries({ tMend: () => this.on.mend(), tShell: () => this.on.shell(-1), tRange: () => this.on.find(), tZero: () => this.on.zero(), tUp: () => this.on.gear(1), tDown: () => this.on.gear(-1) })) { document.getElementById(id).addEventListener('touchstart', (e) => { e.preventDefault(); f(); }, { passive: false }); }
     scope.addEventListener('touchstart', (e) => { e.preventDefault(); this.on.sight(); }, { passive: false });
   }

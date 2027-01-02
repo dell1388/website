@@ -115,7 +115,7 @@ class Game {
     this.rams = new Rams(RAM); this.aim = new Vector3(); this.layTo = this.dirNow; this.time = 0; const was = loadJSON('garrison3d.score'); this.score = [0, 1].map((i) => (was && was[i] > 0 ? Math.floor(was[i]) : 0)); this.state = 'ready'; this.reachM = small ? SEE.small : SEE.reach; haze(this.scene, this.reachM); this.showT = 0; this.stats = { fired: 0, hit: 0, px: 0, opened: 0, ...loadJSON('garrison3d.stats') }; this.logs = { dealt: [], taken: [] }; this.swapT = 0;
     this.plan = planOf(this.block, small ? 1.5 : 2); this.map = $('map'); this.chart = $('chart');
     this.controls = new Controls(this.view, {
-      playing: () => this.state === 'play', pause: () => this.pause(), mute: () => this.mute(), reset: () => { if (this.battle) { this.say('No way back', 'in a 5v5 you fight on from where you are'); return; } this.me.home(); this.look.yaw = this.start.angle; }, chart: () => this.unfold(), loose: (on) => document.body.classList.toggle('loose', on), beasts: () => { if (!this.tree.open) { this.beasts.toggle(!this.beasts.open); } }, tree: () => { if (!this.beasts.open) { this.tree.toggle(); } }, log: () => $('log').classList.toggle('shut'), gear: (by) => this._gear(by), throttle: () => { this.me.cruise = STOP; }, sight: () => this._sight(), find: () => this._find(), zero: () => this._zero(), same: () => { if (this.live.waiting) { this.live.only(); } }, take: () => { if (this.battle && this.me.dead) { this.battle.ask(); } else if (this.live.asks) { this.live.now(); } else { this._mend(); } }, mend: () => this._mend(), shell: (i) => this._arm(i),
+      playing: () => this.state === 'play', pause: () => this.pause(), mute: () => this.mute(), reset: () => { if (this.battle) { this.say('No way back', 'in a 5v5 you fight on from where you are'); return; } this.me.home(); this.look.yaw = this.start.angle; }, chart: () => this.unfold(), teams: (on) => this.list(on), loose: (on) => document.body.classList.toggle('loose', on), beasts: () => { if (!this.tree.open) { this.beasts.toggle(!this.beasts.open); } }, tree: () => { if (!this.beasts.open) { this.tree.toggle(); } }, log: () => $('log').classList.toggle('shut'), gear: (by) => this._gear(by), throttle: () => { this.me.cruise = STOP; }, sight: () => this._sight(), find: () => this._find(), zero: () => this._zero(), same: () => { if (this.live.waiting) { this.live.only(); } }, take: () => { if (this.battle && this.me.dead) { this.battle.ask(); } else if (this.live.asks) { this.live.now(); } else { this._mend(); } }, mend: () => this._mend(), shell: (i) => this._arm(i),
     });
     for (const id of ['go', 'curtain']) { $(id).addEventListener('click', (e) => { if (id === 'go' || e.target === $('curtain')) { e.stopPropagation(); this.play(); } }); }
     this.beasts = new Beasts(this); $('beastsGo').addEventListener('click', (e) => { e.stopPropagation(); this.beasts.toggle(true); }); $('logGo').addEventListener('click', () => $('log').classList.toggle('shut'));
@@ -268,12 +268,18 @@ class Game {
     if (this.state !== 'play') { return; }
     saveJSON('garrison3d.stats', this.stats); this.quests.save(); save('garrison3d.back', this.back.toFixed(2));
     $('heard').textContent = `Version ${VERSION} · sight ${this.inScope ? `open at ${this.power}×` : 'shut'} · ${this.controls.said}`;
-    this.state = 'paused'; document.body.classList.remove('playing'); this.unfold(false); this.controls.release(); this.controls.firing = false;
+    this.state = 'paused'; document.body.classList.remove('playing'); this.unfold(false); this.list(false); this.controls.release(); this.controls.firing = false;
     if (this.audio.engine) { this.audio.engineState(0, 0, this.me.spec); } this.audio.ctx?.suspend?.();
   }
 
   /** The big map. */
   unfold(on = !this.open) { this.open = on; document.body.classList.toggle('chart', on); if (on) { this._chart(); } }
+
+  /** Both teams of the 5v5: who is in what, and what they have done. Up while Tab is held; on a phone, until the next tap. */
+  list(on = !this.listed) {
+    if (on && !this.battle) { this.say('Team lists are for the 5v5', 'M shows the map'); return; }
+    this.listed = on; document.body.classList.toggle('listed', on); if (on) { this.battle.list('usNow', 'themNow'); }
+  }
 
   /** Standing on a pad long enough: off to its page. */
   _leave(t) {
@@ -998,7 +1004,7 @@ class Game {
     const s = this.struck; if (s) { s.t -= dt; $('from').style.opacity = clamp(s.t, 0, 1); $('from').style.transform = `rotate(${angleDelta(this.facing, s.a)}rad)`; $('from').classList.toggle('bad', s.bad); if (s.t <= 0) { this.struck = null; } }
     { const air = me.airT ?? DROWN, el = $('drown'), on = playing && !me.dead && air < DROWN; el.classList.toggle('on', on); if (on) { el.children[0].textContent = Math.max(0, air).toFixed(1); el.children[2].firstChild.style.width = `${(air / DROWN) * 100}%`; } }
     this.redT = Math.max(0, (this.redT || 0) - dt); $('red').style.opacity = this.seat !== me ? 0 : me.dead ? 0.35 : this.redT * 1.1 + (me.hp < me.maxHp * 0.3 ? 0.16 : 0);
-    this.planT = (this.planT || 0) - dt; if (this.planT <= 0) { this.planT = 0.06; this._plan(); if (this.open) { this._chart(); } this._where(); const q = this.stats; const o = this.battle && this.battle.yours; $('tally').textContent = o ? `${o.kills} ${o.kills === 1 ? 'kill' : 'kills'} · ${Math.round(o.damage).toLocaleString('en-US')} damage` : `${q.fired ? Math.round((q.hit / q.fired) * 100) : 0}% hit · ${q.fired} fired · ${(q.px / 8000).toFixed(1)} km`; }
+    this.planT = (this.planT || 0) - dt; if (this.planT <= 0) { this.planT = 0.06; this._plan(); if (this.open) { this._chart(); } if (this.listed && this.battle) { this.battle.list('usNow', 'themNow'); } this._where(); const q = this.stats; const o = this.battle && this.battle.yours; $('tally').textContent = o ? `${o.kills} ${o.kills === 1 ? 'kill' : 'kills'} · ${Math.round(o.damage).toLocaleString('en-US')} damage` : `${q.fired ? Math.round((q.hit / q.fired) * 100) : 0}% hit · ${q.fired} fired · ${(q.px / 8000).toFixed(1)} km`; }
   }
 
   /** What you have set: the range the gun is zeroed to, the marks under the middle of the sight, what the rangefinder says, the step of the cruise control. `at`: the gun's mark; `f`: px to the rad. */
