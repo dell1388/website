@@ -7,7 +7,8 @@ const near = (a, b, by = 1e-6) => assert.ok(Math.abs(a - b) <= by, `${a} is not 
 const open = { camo: 0, area: 10, run: 0, still: 0, shot: 99, veil: 0 };
 
 run('every tank has its class, camo and view', () => {
-  const all = [...Object.entries(PLAYER_TANKS), ...Object.entries(ENEMY_TANKS)]; for (const [id, s] of all) { assert.ok(CLASSES[s.cls], id); assert.ok(s.camo >= 0 && s.camo <= 0.25, id); assert.ok(s.view >= 130 && s.view <= 180, id); }
+  const all = [...Object.entries(PLAYER_TANKS), ...Object.entries(ENEMY_TANKS)]; for (const [id, s] of all) { assert.ok(CLASSES[s.cls], id); assert.ok(s.camo >= 0 && s.camo <= 0.25, id); assert.ok(s.view >= 140 && s.view <= 190, id); }
+  const mine = Object.values(PLAYER_TANKS).map((s) => s.view), gap = Math.max(...mine) / Math.min(...mine); assert.ok(gap >= 1.2 && gap <= 1.301, `best scout over worst: ${gap}`);
   assert.equal(PLAYER_TANKS.maus.camo, 0); assert.equal(PLAYER_TANKS.ikv103.camo, 0.25); const lights = all.filter(([, s]) => s.cls === 'light').map(([, s]) => s.view), rest = all.filter(([, s]) => s.cls !== 'light').map(([, s]) => s.view); assert.ok(Math.min(...lights) > Math.max(...rest));
 });
 run('B: 1 in the open, less when still or behind leaves, more when driving or firing', () => {
